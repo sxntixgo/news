@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.e2e.json",
-    "e2e:live": "playwright test --project=live"
+    "e2e:live": "bash ../scripts/e2e-live.sh"
   },
   "dependencies": {
     "react": "^19.2.7",

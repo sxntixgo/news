@@ -137,6 +137,23 @@ Run the test suite (Ollama and feedparser are mocked — no live services needed
 pytest tests/ --cov=app
 ```
 
+### Live end-to-end suite
+
+The Playwright `live` project is the only browser suite that crosses
+browser → Vite proxy → Flask → Postgres. One command starts a throwaway stack,
+seeds it, runs the suite and tears everything down:
+
+```bash
+bash scripts/e2e-live.sh
+```
+
+It needs Docker (for Postgres), `$NEWS_VENV` (or `.venv`) with the app's
+requirements, `npm ci` run in `web/`, and nothing else — no Ollama, no `.env`.
+Set `NEWS_E2E_DATABASE_URL` to an empty Postgres database to skip the container.
+The service-worker test still needs the deployed stack and is skipped unless you
+set `BN_E2E_ORIGIN` yourself; `scripts/e2e-token.sh` remains for pointing the
+suite at a running install by hand.
+
 ## Backups
 
 `scripts/backup.py` writes timestamped `pg_dump -Fc` archives (configurable via
