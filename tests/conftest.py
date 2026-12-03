@@ -39,7 +39,10 @@ def database_url(_admin_engine):
     with _admin_engine.connect() as c:
         c.execute(text(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-            "WHERE datname = :n AND pid <> pg_backend_pid()"), {"n": name})
+            "WHERE datname = :n AND pid <> pg_backend_pid() "
+            # Only client connections: autovacuum may be on the database too, and a
+            # non-superuser may not terminate it (DROP DATABASE handles it itself).
+            "AND backend_type = 'client backend'"), {"n": name})
         c.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
 
 
