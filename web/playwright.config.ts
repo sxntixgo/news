@@ -10,7 +10,8 @@ import { defineConfig, devices } from '@playwright/test';
 // Locally, use the Chrome that is already installed rather than downloading a
 // second browser. CI has no Chrome, so it installs Playwright's own chromium and
 // leaves the channel unset -- one env var instead of two configs.
-const channel = process.env.CI ? undefined : 'chrome';
+// The devcontainer (Linux arm64, no Chrome build) sets PW_NO_CHROME_CHANNEL and uses Playwright's chromium too.
+const channel = process.env.CI || process.env.PW_NO_CHROME_CHANNEL ? undefined : 'chrome';
 
 export default defineConfig({
   testDir: './e2e',
