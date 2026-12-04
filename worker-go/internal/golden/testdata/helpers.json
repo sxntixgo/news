@@ -1,0 +1,706 @@
+{
+ "kinds.normalize": [
+  {
+   "args": [
+    "Match Report"
+   ],
+   "kwargs": {},
+   "out": "match-report"
+  },
+  {
+   "args": [
+    "fixture"
+   ],
+   "kwargs": {},
+   "out": "fixture"
+  },
+  {
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "out": "news"
+  },
+  {
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "out": "news"
+  },
+  {
+   "args": [
+    "weird"
+   ],
+   "kwargs": {},
+   "out": "news"
+  },
+  {
+   "args": [
+    " LIVE "
+   ],
+   "kwargs": {},
+   "out": "live"
+  }
+ ],
+ "kinds.parse": [
+  {
+   "args": [
+    "fixture: list\nanalysis: deep"
+   ],
+   "kwargs": {},
+   "out": [
+    [
+     "fixture",
+     "list"
+    ],
+    [
+     "analysis",
+     "deep"
+    ]
+   ]
+  },
+  {
+   "args": [
+    "bad line\nx:y"
+   ],
+   "kwargs": {},
+   "out": [
+    [
+     "bad-line",
+     ""
+    ],
+    [
+     "x",
+     "y"
+    ]
+   ]
+  },
+  {
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "out": []
+  }
+ ],
+ "topics.normalize": [
+  {
+   "args": [
+    [
+     "Boca Juniors",
+     "Fórmula 1",
+     "AI",
+     "ai",
+     "  "
+    ]
+   ],
+   "kwargs": {},
+   "out": [
+    "boca-juniors",
+    "formula-1",
+    "ai"
+   ]
+  },
+  {
+   "args": [
+    "comma, separated, Tags"
+   ],
+   "kwargs": {},
+   "out": [
+    "comma-separated-tags"
+   ]
+  },
+  {
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "out": []
+  },
+  {
+   "args": [
+    [
+     "Copa América 2026",
+     "x"
+    ]
+   ],
+   "kwargs": {},
+   "out": [
+    "copa-america-2026",
+    "x"
+   ]
+  },
+  {
+   "args": [
+    [
+     "machine-learning",
+     "Machine Learning",
+     "the-economy"
+    ]
+   ],
+   "kwargs": {},
+   "out": [
+    "machine-learning",
+    "the-economy"
+   ]
+  }
+ ],
+ "topics.apply_rules": [
+  {
+   "args": [
+    0.6,
+    [
+     "boca-juniors"
+    ],
+    {
+     "boca-juniors": {
+      "adjustment": 0.2,
+      "muted": false
+     }
+    }
+   ],
+   "kwargs": {},
+   "out": [
+    0.8,
+    false,
+    "Topic adjustment +0.20"
+   ]
+  },
+  {
+   "args": [
+    0.6,
+    [
+     "gossip"
+    ],
+    {
+     "gossip": {
+      "adjustment": 0.0,
+      "muted": true
+     }
+    }
+   ],
+   "kwargs": {},
+   "out": [
+    0.6,
+    true,
+    "Muted topic: gossip"
+   ]
+  },
+  {
+   "args": [
+    0.95,
+    [
+     "a",
+     "b"
+    ],
+    {
+     "a": {
+      "adjustment": 0.1,
+      "muted": false
+     },
+     "b": {
+      "adjustment": 0.1,
+      "muted": false
+     }
+    }
+   ],
+   "kwargs": {},
+   "out": [
+    1.0,
+    false,
+    "Topic adjustment +0.20"
+   ]
+  },
+  {
+   "args": [
+    0.1,
+    [
+     "a"
+    ],
+    {
+     "a": {
+      "adjustment": -0.3,
+      "muted": false
+     }
+    }
+   ],
+   "kwargs": {},
+   "out": [
+    0.0,
+    false,
+    "Topic adjustment -0.30"
+   ]
+  },
+  {
+   "args": [
+    0.5,
+    [],
+    {}
+   ],
+   "kwargs": {},
+   "out": [
+    0.5,
+    false,
+    null
+   ]
+  }
+ ],
+ "affinity.adjust": [
+  {
+   "args": [
+    0.4,
+    [
+     "boca-juniors"
+    ],
+    {
+     "boca-juniors": 0.9
+    }
+   ],
+   "kwargs": {},
+   "out": [
+    0.9,
+    "Your votes on boca-juniors"
+   ]
+  },
+  {
+   "args": [
+    0.4,
+    [
+     "x"
+    ],
+    {}
+   ],
+   "kwargs": {},
+   "out": [
+    0.4,
+    null
+   ]
+  },
+  {
+   "args": [
+    0.7,
+    [
+     "a",
+     "b"
+    ],
+    {
+     "a": 0.2,
+     "b": 0.8
+    }
+   ],
+   "kwargs": {},
+   "out": [
+    0.5,
+    "Your votes on a, b"
+   ]
+  }
+ ],
+ "language.detect": [
+  {
+   "args": [
+    "The team won the match with a goal in the last minute and the fans celebrated in the street."
+   ],
+   "kwargs": {},
+   "out": "en"
+  },
+  {
+   "args": [
+    "El equipo ganó el partido con un gol en el último minuto y los hinchas celebraron en la calle."
+   ],
+   "kwargs": {},
+   "out": "es"
+  },
+  {
+   "args": [
+    "ok"
+   ],
+   "kwargs": {},
+   "out": null
+  },
+  {
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "out": null
+  },
+  {
+   "args": [
+    "Boca gana"
+   ],
+   "kwargs": {},
+   "out": null
+  }
+ ],
+ "language.same_language": [
+  {
+   "args": [
+    "El equipo ganó el partido con un gol en el último minuto y los hinchas celebraron en la calle.",
+    "The team won the match with a goal in the last minute and the fans celebrated in the street."
+   ],
+   "kwargs": {},
+   "out": false
+  },
+  {
+   "args": [
+    "El equipo ganó el partido con un gol en el último minuto y los hinchas celebraron en la calle.",
+    "El equipo ganó el partido con un gol en el último minuto y los hinchas celebraron en la calle."
+   ],
+   "kwargs": {},
+   "out": true
+  },
+  {
+   "args": [
+    "x",
+    "The team won the match with a goal in the last minute and the fans celebrated in the street."
+   ],
+   "kwargs": {},
+   "out": true
+  }
+ ],
+ "content_filter.fingerprint": [
+  {
+   "args": [
+    "Hello  World!"
+   ],
+   "kwargs": {},
+   "out": "430ce34d020724ed"
+  },
+  {
+   "args": [
+    "  Related stories "
+   ],
+   "kwargs": {},
+   "out": "aa96793d25c48e8d"
+  },
+  {
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "out": "da39a3ee5e6b4b0d"
+  }
+ ],
+ "content_filter.classify_lines": [
+  {
+   "args": [
+    [
+     "The match ended 2-1.",
+     "Related",
+     "Other story",
+     "Advertisement",
+     "Sign up for our newsletter",
+     "Otras noticias",
+     "More text."
+    ]
+   ],
+   "kwargs": {},
+   "out": [
+    null,
+    "related_links",
+    "related_links",
+    "related_links",
+    "related_links",
+    "related_links",
+    "related_links"
+   ]
+  },
+  {
+   "args": [
+    [
+     "Plain paragraph only."
+    ]
+   ],
+   "kwargs": {},
+   "out": [
+    null
+   ]
+  }
+ ],
+ "content_filter.spans_from_llm": [
+  {
+   "args": [
+    {
+     "asides": [
+      {
+       "index": 1,
+       "type": "promo"
+      }
+     ]
+    },
+    [
+     "A",
+     "B",
+     "C"
+    ]
+   ],
+   "kwargs": {},
+   "out": [
+    [
+     "e9d71f5ee7c92d6d",
+     "older_news"
+    ]
+   ]
+  },
+  {
+   "args": [
+    {
+     "asides": "bad"
+    },
+    [
+     "A"
+    ]
+   ],
+   "kwargs": {},
+   "out": []
+  },
+  {
+   "args": [
+    {},
+    [
+     "A"
+    ]
+   ],
+   "kwargs": {},
+   "out": []
+  }
+ ],
+ "content_filter.dump_spans": [
+  {
+   "args": [
+    [
+     [
+      "abc",
+      "promo"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "out": "[{\"h\":\"abc\",\"kind\":\"promo\"}]"
+  },
+  {
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "out": null
+  }
+ ],
+ "ollama_client._extract_json_object": [
+  {
+   "args": [
+    "{\"a\": 1}"
+   ],
+   "kwargs": {},
+   "out": "{\"a\": 1}"
+  },
+  {
+   "args": [
+    "Reasoning {\"draft\": 1} ... final: {\"a\": 2}"
+   ],
+   "kwargs": {},
+   "out": "{\"a\": 2}"
+  },
+  {
+   "args": [
+    "```json\n{\"a\": {\"b\": [1,2]}}\n```"
+   ],
+   "kwargs": {},
+   "out": "{\"b\": [1,2]}"
+  },
+  {
+   "args": [
+    "no json here"
+   ],
+   "kwargs": {},
+   "out": null
+  },
+  {
+   "args": [
+    "{\"unclosed\": 1"
+   ],
+   "kwargs": {},
+   "out": null
+  },
+  {
+   "args": [
+    "{\"s\": \"a } brace\"} trailing"
+   ],
+   "kwargs": {},
+   "out": "{\"s\": \"a } brace\"}"
+  }
+ ],
+ "ollama_client._validate_json": [
+  {
+   "args": [
+    "{\"score\": 0.5}"
+   ],
+   "kwargs": {},
+   "out": {
+    "score": 0.5
+   }
+  },
+  {
+   "args": [
+    "thinking {\"x\"} answer {\"score\": 0.7, \"reason\": \"r\"}"
+   ],
+   "kwargs": {},
+   "out": {
+    "score": 0.7,
+    "reason": "r"
+   }
+  },
+  {
+   "args": [
+    "[1,2]"
+   ],
+   "kwargs": {},
+   "out": null
+  },
+  {
+   "args": [
+    "nope"
+   ],
+   "kwargs": {},
+   "out": null
+  }
+ ],
+ "pipeline.llm_bool": [
+  {
+   "args": [
+    true
+   ],
+   "kwargs": {},
+   "out": true
+  },
+  {
+   "args": [
+    "true"
+   ],
+   "kwargs": {},
+   "out": true
+  },
+  {
+   "args": [
+    "False"
+   ],
+   "kwargs": {},
+   "out": false
+  },
+  {
+   "args": [
+    "no"
+   ],
+   "kwargs": {},
+   "out": false
+  },
+  {
+   "args": [
+    "0"
+   ],
+   "kwargs": {},
+   "out": false
+  },
+  {
+   "args": [
+    0
+   ],
+   "kwargs": {},
+   "out": false
+  },
+  {
+   "args": [
+    1
+   ],
+   "kwargs": {},
+   "out": true
+  },
+  {
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "out": false
+  },
+  {
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "out": false
+  }
+ ],
+ "pipeline._clean_title_from": [
+  {
+   "args": [
+    {
+     "was_clickbait": true,
+     "clean_title": "Boca beat River 2-1"
+    },
+    "You won't believe what Boca did"
+   ],
+   "kwargs": {},
+   "out": [
+    "Boca beat River 2-1",
+    1
+   ]
+  },
+  {
+   "args": [
+    {
+     "was_clickbait": "false",
+     "clean_title": "X"
+    },
+    "Y"
+   ],
+   "kwargs": {},
+   "out": [
+    null,
+    0
+   ]
+  },
+  {
+   "args": [
+    {
+     "was_clickbait": true,
+     "clean_title": "Same"
+    },
+    "Same"
+   ],
+   "kwargs": {},
+   "out": [
+    null,
+    0
+   ]
+  },
+  {
+   "args": [
+    {
+     "was_clickbait": true,
+     "clean_title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "Y"
+   ],
+   "kwargs": {},
+   "out": [
+    null,
+    0
+   ]
+  },
+  {
+   "args": [
+    {
+     "was_clickbait": true,
+     "clean_title": "Boca beat River in the derby today"
+    },
+    "Increíble lo que hizo Boca en el clásico de hoy"
+   ],
+   "kwargs": {},
+   "out": [
+    null,
+    0
+   ]
+  }
+ ]
+}
