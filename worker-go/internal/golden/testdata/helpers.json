@@ -88,6 +88,67 @@
   {
    "args": [
     [
+     "Política",
+     "Córdoba",
+     "tecnologia software desarrollo",
+     "santiago del estero",
+     "a-b-c-d",
+     "news",
+     "EEUU"
+    ]
+   ],
+   "kwargs": {},
+   "out": [
+    "politics",
+    "cordoba",
+    "santiago-del-estero",
+    "us"
+   ]
+  },
+  {
+   "args": [
+    [
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "--a--b--",
+     "Ünïcödé",
+     2026,
+     true,
+     null,
+     "f1",
+     "ai",
+     "Ai",
+     "seven",
+     "eight",
+     "nine"
+    ]
+   ],
+   "kwargs": {},
+   "out": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "a-b",
+    "unicode",
+    "2026",
+    "true",
+    "none"
+   ]
+  },
+  {
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "out": []
+  },
+  {
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "out": []
+  },
+  {
+   "args": [
+    [
      "Boca Juniors",
      "Fórmula 1",
      "AI",
@@ -294,6 +355,77 @@
     0.5,
     "Your votes on a, b"
    ]
+  },
+  {
+   "args": [
+    0.4,
+    [
+     "x"
+    ],
+    {}
+   ],
+   "kwargs": {
+    "kind": "fixture",
+    "kind_affinity_map": {
+     "fixture": 0.125
+    }
+   },
+   "out": [
+    0.125,
+    "Your votes on fixture articles"
+   ]
+  },
+  {
+   "args": [
+    0.4,
+    [
+     "b",
+     "a",
+     "c",
+     "d"
+    ],
+    {
+     "a": 0.5,
+     "b": 0.7,
+     "c": 0.1,
+     "d": 0.9
+    }
+   ],
+   "kwargs": {
+    "kind": "transfer",
+    "kind_affinity_map": {
+     "transfer": 0.6
+    }
+   },
+   "out": [
+    0.5725,
+    "Your votes on a, b and transfer articles"
+   ]
+  },
+  {
+   "args": [
+    0.4,
+    [
+     "d",
+     "c",
+     "b",
+     "a"
+    ],
+    {
+     "a": 0.5,
+     "b": 0.7,
+     "c": 0.1,
+     "d": 0.9
+    }
+   ],
+   "kwargs": {
+    "kind": "x",
+    "kind_affinity_map": {}
+   },
+   "out": [
+    0.55,
+    "Your votes on a, b, c"
+   ]
   }
  ],
  "language.detect": [
@@ -464,6 +596,53 @@
    ],
    "kwargs": {},
    "out": []
+  },
+  {
+   "args": [
+    {
+     "asides": [
+      {
+       "index": 0,
+       "kind": "promo"
+      },
+      {
+       "index": "2",
+       "kind": "related_links"
+      },
+      {
+       "index": 2.7,
+       "kind": "bogus"
+      },
+      {
+       "index": 9
+      },
+      {
+       "index": null
+      },
+      "row",
+      {
+       "index": 0,
+       "kind": "older_news"
+      }
+     ]
+    },
+    [
+     "Para  ONE",
+     "two",
+     "Three!"
+    ]
+   ],
+   "kwargs": {},
+   "out": [
+    [
+     "e3722b006ef96c18",
+     "promo"
+    ],
+    [
+     "2037a893bbf5c69e",
+     "related_links"
+    ]
+   ]
   }
  ],
  "content_filter.dump_spans": [
@@ -485,6 +664,22 @@
    ],
    "kwargs": {},
    "out": null
+  },
+  {
+   "args": [
+    [
+     [
+      "abc",
+      "promo"
+     ],
+     [
+      "def",
+      "older_news"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "out": "[{\"h\":\"abc\",\"kind\":\"promo\"},{\"h\":\"def\",\"kind\":\"older_news\"}]"
   }
  ],
  "ollama_client._extract_json_object": [

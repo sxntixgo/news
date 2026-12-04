@@ -76,6 +76,8 @@ dump("helpers", {
     "kinds.normalize": cases(kinds.normalize, [["Match Report"], ["fixture"], [""], [None], ["weird"], [" LIVE "]]),
     "kinds.parse": cases(kinds.parse, [["fixture: list\nanalysis: deep"], ["bad line\nx:y"], [""]]),
     "topics.normalize": cases(topics.normalize, [
+        [["Política", "Córdoba", "tecnologia software desarrollo", "santiago del estero", "a-b-c-d", "news", "EEUU"]],
+        [["x" * 60, "--a--b--", "Ünïcödé", 2026, True, None, "f1", "ai", "Ai", "seven", "eight", "nine"]], [""], [[]],
         [["Boca Juniors", "Fórmula 1", "AI", "ai", "  "]], ["comma, separated, Tags"], [None], [["Copa América 2026", "x"]],
         [["machine-learning", "Machine Learning", "the-economy"]]]),
     "topics.apply_rules": cases(topics.apply_rules, [
@@ -84,7 +86,11 @@ dump("helpers", {
         [0.95, ["a", "b"], {"a": {"adjustment": 0.1, "muted": False}, "b": {"adjustment": 0.1, "muted": False}}],
         [0.1, ["a"], {"a": {"adjustment": -0.3, "muted": False}}], [0.5, [], {}]]),
     "affinity.adjust": cases(affinity.adjust, [
-        [0.4, ["boca-juniors"], {"boca-juniors": 0.9}], [0.4, ["x"], {}], [0.7, ["a", "b"], {"a": 0.2, "b": 0.8}]]),
+        [0.4, ["boca-juniors"], {"boca-juniors": 0.9}], [0.4, ["x"], {}], [0.7, ["a", "b"], {"a": 0.2, "b": 0.8}],
+        {"args": [0.4, ["x"], {}], "kwargs": {"kind": "fixture", "kind_affinity_map": {"fixture": 0.125}}},
+        {"args": [0.4, ["b", "a", "c", "d"], {"a": 0.5, "b": 0.7, "c": 0.1, "d": 0.9}],
+         "kwargs": {"kind": "transfer", "kind_affinity_map": {"transfer": 0.6}}},
+        {"args": [0.4, ["d", "c", "b", "a"], {"a": 0.5, "b": 0.7, "c": 0.1, "d": 0.9}], "kwargs": {"kind": "x", "kind_affinity_map": {}}}]),
     "language.detect": cases(language.detect, [[ENGLISH], [SPANISH], ["ok"], [""], ["Boca gana"]]),
     "language.same_language": cases(language.same_language, [[SPANISH, ENGLISH], [SPANISH, SPANISH], ["x", ENGLISH]]),
     "content_filter.fingerprint": cases(content_filter.fingerprint, [["Hello  World!"], ["  Related stories "], [""]]),
@@ -92,8 +98,11 @@ dump("helpers", {
         "The match ended 2-1.", "Related", "Other story", "Advertisement", "Sign up for our newsletter",
         "Otras noticias", "More text."]], [["Plain paragraph only."]]]),
     "content_filter.spans_from_llm": cases(content_filter.spans_from_llm, [
-        [{"asides": [{"index": 1, "type": "promo"}]}, ["A", "B", "C"]], [{"asides": "bad"}, ["A"]], [{}, ["A"]]]),
-    "content_filter.dump_spans": cases(content_filter.dump_spans, [[[("abc", "promo")]], [[]]]),
+        [{"asides": [{"index": 1, "type": "promo"}]}, ["A", "B", "C"]], [{"asides": "bad"}, ["A"]], [{}, ["A"]],
+        [{"asides": [{"index": 0, "kind": "promo"}, {"index": "2", "kind": "related_links"}, {"index": 2.7, "kind": "bogus"},
+                     {"index": 9}, {"index": None}, "row", {"index": 0, "kind": "older_news"}]}, ["Para  ONE", "two", "Three!"]]]),
+    "content_filter.dump_spans": cases(content_filter.dump_spans, [[[("abc", "promo")]], [[]],
+        [[("abc", "promo"), ("def", "older_news")]]]),
     "ollama_client._extract_json_object": cases(ollama_client._extract_json_object, [
         ['{"a": 1}'], ['Reasoning {"draft": 1} ... final: {"a": 2}'], ['```json\n{"a": {"b": [1,2]}}\n```'],
         ["no json here"], ['{"unclosed": 1'], ['{"s": "a } brace"} trailing']]),
