@@ -147,8 +147,10 @@ def sql(engine, statement: str, **params):
 def run_worker(db_url, web):
     """Run one worker cycle. NEWS_WORKER_CMD overrides the Python default (e.g. the Go binary)."""
 
-    def _run(extra_env: dict | None = None, timeout: int = 180) -> subprocess.CompletedProcess:
+    def _run(extra_env: dict | None = None, timeout: int = 180,
+             args: list[str] | None = None) -> subprocess.CompletedProcess:
         cmd = shlex.split(os.environ.get("NEWS_WORKER_CMD", "")) or [sys.executable, "-m", "app.worker", "--once"]
+        cmd += list(args or [])
         env = {**os.environ, "DATABASE_URL": db_url, "OLLAMA_HOST": web.base,
                "FLASK_SECRET_KEY": "worker-contract", "OLLAMA_TIMEOUT": "10",
                **(extra_env or {})}
