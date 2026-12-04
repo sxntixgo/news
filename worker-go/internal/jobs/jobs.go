@@ -1,0 +1,58 @@
+// Package jobs is the worker's job registry: the scheduler ids --job accepts,
+// in the order app/scheduler.py registers them and app/worker.py runs them.
+package jobs
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/sxntixgo/news/worker-go/internal/config"
+	"github.com/sxntixgo/news/worker-go/internal/db"
+)
+
+// Deps is what a job needs to run: resolved config, the database, the logger.
+type Deps struct {
+	Cfg config.Config
+	DB  *db.DB
+	Log *slog.Logger
+}
+
+// Func runs one job. An error fails that step only — app/worker.py logs it and
+// still runs the rest of the cycle, because a dead feed is no reason to skip retention.
+type Func func(ctx context.Context, d *Deps) error
+
+// Job is one scheduler job: the id --job takes, whether --once includes it in the
+// full cycle, and what to run.
+type Job struct {
+	Name      string
+	FullCycle bool
+	Run       Func
+}
+
+// All is every job in the order a full cycle runs them (app/worker.py _all_steps).
+// FullCycle follows app/worker.py FULL_CYCLE: regen_prefs is nightly cron work and
+// was never part of --once.
+var All = []Job{
+	{Name: "poll_feeds", FullCycle: true, Run: pollFeeds},
+	{Name: "run_pipeline", FullCycle: true, Run: runPipeline},
+	{Name: "regen_prefs", Run: regenPrefs},
+	{Name: "retention", FullCycle: true, Run: retention},
+	{Name: "retry_paused", FullCycle: true, Run: retryPaused},
+}
+
+// Known reports whether name is one of the registry's job ids.
+func Known(name string) bool {
+	for _, j := range All {
+		if j.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// The steps are stubs until their own tasks land; each names what it will call.
+func pollFeeds(context.Context, *Deps) error   { return nil } // app/feeds.py poll_all_feeds
+func runPipeline(context.Context, *Deps) error { return nil } // app/pipeline.py run_pipeline
+func regenPrefs(context.Context, *Deps) error  { return nil } // app/pipeline.py regenerate_preferences
+func retention(context.Context, *Deps) error   { return nil } // app/retention.py run
+func retryPaused(context.Context, *Deps) error { return nil } // app/health.py retry_paused_feeds
