@@ -117,6 +117,29 @@ jobs:
           path: web/playwright-report/
           retention-days: 7
 
+  live:
+    name: web (live Playwright against a real stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: venv (.venv, what scripts/e2e-live.sh runs Flask from)
+        run: python -m venv .venv && .venv/bin/pip install -r requirements.txt
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: install web + chromium
+        working-directory: web
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: live suite (throwaway Postgres in Docker, seeded, Flask + Vite)
+        run: bash scripts/e2e-live.sh
+
   mobile:
     name: mobile (typecheck + jest)
     runs-on: ubuntu-latest
