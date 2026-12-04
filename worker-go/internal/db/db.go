@@ -40,3 +40,13 @@ func (d *DB) GetSetting(ctx context.Context, key, def string) (string, error) {
 	}
 	return value, nil
 }
+
+// Pool is the underlying pool, for packages that run their own queries.
+func (d *DB) Pool() *pgxpool.Pool { return d.pool }
+
+// SetSetting is db.set_setting: an upsert on settings.key.
+func (d *DB) SetSetting(ctx context.Context, key, value string) error {
+	_, err := d.pool.Exec(ctx, `INSERT INTO settings (key, value) VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value)
+	return err
+}

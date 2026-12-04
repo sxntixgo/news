@@ -46,7 +46,7 @@ func TestStubsSucceed(t *testing.T) {
 	// The implemented jobs are judged by their own packages and the contract
 	// suite; what remains stubbed must still shrug off an empty Deps. An
 	// implemented job failing here means it started swallowing a missing DB.
-	implemented := map[string]bool{"poll_feeds": true, "retention": true, "retry_paused": true}
+	implemented := map[string]bool{"poll_feeds": true, "retention": true, "retry_paused": true, "run_pipeline": true}
 	for _, j := range All {
 		if implemented[j.Name] {
 			continue

@@ -5,11 +5,14 @@ package jobs
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/sxntixgo/news/worker-go/internal/config"
 	"github.com/sxntixgo/news/worker-go/internal/db"
 	"github.com/sxntixgo/news/worker-go/internal/feeds"
 	"github.com/sxntixgo/news/worker-go/internal/health"
+	"github.com/sxntixgo/news/worker-go/internal/llm"
+	"github.com/sxntixgo/news/worker-go/internal/pipeline"
 	"github.com/sxntixgo/news/worker-go/internal/retention"
 )
 
@@ -60,8 +63,15 @@ func Known(name string) bool {
 func pollFeeds(ctx context.Context, d *Deps) error { return feeds.Poll(ctx, d.Cfg.DatabaseURL, d.Log) }
 
 // The remaining steps are stubs until their own tasks land; each names what it will call.
-func runPipeline(context.Context, *Deps) error { return nil } // app/pipeline.py run_pipeline
-func regenPrefs(context.Context, *Deps) error  { return nil } // app/pipeline.py regenerate_preferences
+func regenPrefs(context.Context, *Deps) error { return nil } // app/pipeline.py regenerate_preferences
+
+// runPipeline is app/pipeline.py run_pipeline: score new articles, then summarize.
+func runPipeline(ctx context.Context, d *Deps) error {
+	client := llm.NewClient(time.Duration(d.Cfg.OllamaTimeout)*time.Second, d.Cfg.OllamaHost)
+	client.Sink = llm.NewCallLog(d.DB.Pool())
+	_, err := (&pipeline.Runner{Cfg: d.Cfg, DB: d.DB, LLM: client, Log: d.Log}).Run(ctx)
+	return err
+}
 
 // runRetention is app/retention.py run: prune past the ingest window, inert
 // until Settings confirms it. It dials its own connection per cycle like
