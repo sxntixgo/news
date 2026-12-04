@@ -39,7 +39,7 @@ func TestGenerateJSONReply(t *testing.T) {
 		json.NewDecoder(r.Body).Decode(&got)
 		reply(w, map[string]any{"content": `{"score": 0.8}`})
 	})
-	text, obj, ok := c.Generate(context.Background(), "PROMPT", "test-model", true, url)
+	text, obj, ok := c.Generate(context.Background(), "PROMPT", "test-model", true, url, "test")
 	if !ok || text != `{"score": 0.8}` || obj["score"] != 0.8 {
 		t.Fatalf("text=%q obj=%v ok=%v", text, obj, ok)
 	}
@@ -58,7 +58,7 @@ func TestGenerateProseWrappedJSON(t *testing.T) {
 	c, url, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		reply(w, map[string]any{"content": "Sure! Here you go:\n{\"score\": 0.75}"})
 	})
-	if _, obj, ok := c.Generate(context.Background(), "P", "m", true, url); !ok || obj["score"] != 0.75 {
+	if _, obj, ok := c.Generate(context.Background(), "P", "m", true, url, "test"); !ok || obj["score"] != 0.75 {
 		t.Errorf("obj = %v, ok = %v", obj, ok)
 	}
 }
@@ -67,7 +67,7 @@ func TestGeneratePlainText(t *testing.T) {
 	c, url, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		reply(w, map[string]any{"content": "  hello\nworld \n"}) // .strip() on the content
 	})
-	if text, obj, ok := c.Generate(context.Background(), "P", "m", false, url); !ok || text != "hello\nworld" || obj != nil {
+	if text, obj, ok := c.Generate(context.Background(), "P", "m", false, url, "test"); !ok || text != "hello\nworld" || obj != nil {
 		t.Errorf("text = %q, obj = %v, ok = %v", text, obj, ok)
 	}
 }
@@ -87,7 +87,7 @@ func TestGenerateDropsResponseFormatOn400(t *testing.T) {
 		}
 		reply(w, map[string]any{"content": `{"score": 1}`})
 	})
-	_, obj, ok := c.Generate(context.Background(), "P", "m", true, url)
+	_, obj, ok := c.Generate(context.Background(), "P", "m", true, url, "test")
 	if !ok || obj["score"] != float64(1) || len(payloads) != 2 || payloads[1]["response_format"] != nil {
 		t.Fatalf("obj=%v ok=%v payloads=%v", obj, ok, payloads)
 	}
@@ -104,7 +104,7 @@ func TestGenerateReasoningOnly(t *testing.T) {
 			c, url, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
 				reply(w, map[string]any{"content": "", key: "deep thoughts"})
 			})
-			if text, _, ok := c.Generate(context.Background(), "P", "m", false, url); !ok || text != "deep thoughts" {
+			if text, _, ok := c.Generate(context.Background(), "P", "m", false, url, "test"); !ok || text != "deep thoughts" {
 				t.Errorf("text = %q, ok = %v", text, ok)
 			}
 		})
@@ -119,7 +119,7 @@ func TestGenerate500NoRetry(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte("boom"))
 	})
-	if _, _, ok := c.Generate(context.Background(), "P", "m", false, url); ok || attempts != 1 {
+	if _, _, ok := c.Generate(context.Background(), "P", "m", false, url, "test"); ok || attempts != 1 {
 		t.Fatalf("ok=%v attempts=%d", ok, attempts)
 	}
 	want := "HTTP 500 from the endpoint. Response: boom"
@@ -140,7 +140,7 @@ func TestGenerateConnectionRefused(t *testing.T) {
 	rec := &recorder{}
 	c := NewClient(time.Second, url)
 	c.Sink, c.retry = rec.sink, []time.Duration{0, 0}
-	if _, _, ok := c.Generate(context.Background(), "P", "m", false, ""); ok {
+	if _, _, ok := c.Generate(context.Background(), "P", "m", false, "", "test"); ok {
 		t.Fatal("ok = true against a dead endpoint")
 	}
 	want := "Could not reach the endpoint after 3 attempts."

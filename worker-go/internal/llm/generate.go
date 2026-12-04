@@ -19,8 +19,7 @@ const maxRetries = 3
 type CallError struct{ Message, Model, Endpoint string }
 
 // CallRecord carries every field _emit hands its sink; Python's Nones become zero
-// values (StatusCode 0, ResponsePreview ""). Action stays empty: Go's Generate takes
-// no action, so this port can only ever emit what Python passes as None.
+// values (StatusCode 0, ResponsePreview "", Action ""), stored as NULL by the call log.
 type CallRecord struct {
 	Model, Endpoint                      string
 	OK                                   bool
@@ -52,7 +51,7 @@ func (c *Client) LastError() *CallError { return c.lastErr } // last_error: why 
 
 // Generate posts prompt to model and returns text — parsed through validateJSON as
 // an object too when expectJSON. ok=false is Python's None: skip, log, continue.
-func (c *Client) Generate(ctx context.Context, prompt, model string, expectJSON bool, baseURL string) (string, map[string]any, bool) {
+func (c *Client) Generate(ctx context.Context, prompt, model string, expectJSON bool, baseURL, action string) (string, map[string]any, bool) {
 	payload := map[string]any{"model": model, "stream": false, // every option generate() sends
 		"messages": []map[string]string{{"role": "user", "content": prompt}}}
 	if expectJSON { // JSON mode; LM Studio rejects it and the 400 branch retries without
@@ -83,11 +82,11 @@ func (c *Client) Generate(ctx context.Context, prompt, model string, expectJSON 
 			if status == 404 { // what Ollama says when the model was never pulled
 				hint = fmt.Sprintf("Model '%s' is not installed on this server. Ollama replied: %s", model, reason)
 			}
-			return c.record(model, target, prompt, reason, status, started, false, hint)
+			return c.record(action, model, target, prompt, reason, status, started, false, hint)
 		}
 		var parsed map[string]any // the catch-all except: no JSON in the reply at all
 		if err := json.Unmarshal(body, &parsed); err != nil {
-			return c.record(model, target, prompt, "", 0, started, false, fmt.Sprintf("JSONDecodeError: %v", err))
+			return c.record(action, model, target, prompt, "", 0, started, false, fmt.Sprintf("JSONDecodeError: %v", err))
 		}
 		msg := map[string]any{} // body.get("choices") or [{}]; choices[0].get("message") or {} — nil maps read fine in Go
 		if cs, _ := parsed["choices"].([]any); len(cs) > 0 {
@@ -107,17 +106,17 @@ func (c *Client) Generate(ctx context.Context, prompt, model string, expectJSON 
 		}
 		c.lastErr = nil // clear_last_error: a reply arrived whatever it says
 		if !expectJSON {
-			c.record(model, target, prompt, preview(text), status, started, true, "")
+			c.record(action, model, target, prompt, preview(text), status, started, true, "")
 			return text, nil, true
 		}
 		obj := validateJSON(text)
 		if obj == nil {
-			return c.record(model, target, prompt, preview(text), status, started, false, badJSONWhy(model, text, fromThinking))
+			return c.record(action, model, target, prompt, preview(text), status, started, false, badJSONWhy(model, text, fromThinking))
 		}
-		c.record(model, target, prompt, preview(text), status, started, true, "")
+		c.record(action, model, target, prompt, preview(text), status, started, true, "")
 		return text, obj, true
 	}
-	return c.record(model, target, prompt, "", 0, started, false, fmt.Sprintf("Could not reach the endpoint after %d attempts.", maxRetries))
+	return c.record(action, model, target, prompt, "", 0, started, false, fmt.Sprintf("Could not reach the endpoint after %d attempts.", maxRetries))
 }
 
 // badJSONWhy is generate()'s three-part reason for an unusable expected-JSON reply.
@@ -135,13 +134,13 @@ func badJSONWhy(model, text string, fromThinking bool) string {
 // record is the _record + _emit pair: a failure stores last_error (Python's log.error
 // too); success only reaches the sink. Call sites pass exactly what Python hands as
 // response_preview — previewed reply, raw HTTP body, or "". Returns None's triple.
-func (c *Client) record(model, target, prompt, respPreview string, status int, started time.Time, ok bool, errMsg string) (string, map[string]any, bool) {
+func (c *Client) record(action, model, target, prompt, respPreview string, status int, started time.Time, ok bool, errMsg string) (string, map[string]any, bool) {
 	if !ok {
 		c.lastErr = &CallError{errMsg, model, target}
 		slog.Error("Ollama call failed", "model", model, "endpoint", target, "err", errMsg)
 	}
 	if c.Sink != nil { // Python wraps the sink in try/except; a Go sink must not panic.
-		c.Sink(CallRecord{Model: model, Endpoint: target, OK: ok, StatusCode: status, DurationMS: time.Since(started).Milliseconds(), RequestPreview: preview(prompt), ResponsePreview: respPreview, Err: errMsg})
+		c.Sink(CallRecord{Action: action, Model: model, Endpoint: target, OK: ok, StatusCode: status, DurationMS: time.Since(started).Milliseconds(), RequestPreview: preview(prompt), ResponsePreview: respPreview, Err: errMsg})
 	}
 	return "", nil, false
 }
