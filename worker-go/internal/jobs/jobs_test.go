@@ -43,7 +43,12 @@ func TestKnownRejectsUnknownNames(t *testing.T) {
 }
 
 func TestStubsSucceed(t *testing.T) {
+	// poll_feeds is implemented now — feeds' own tests and the contract suite
+	// judge it; what remains must still shrug off an empty Deps.
 	for _, j := range All {
+		if j.Name == "poll_feeds" {
+			continue
+		}
 		if err := j.Run(context.Background(), &Deps{}); err != nil {
 			t.Errorf("%s: %v", j.Name, err)
 		}

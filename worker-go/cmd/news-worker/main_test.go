@@ -38,10 +38,12 @@ func TestUnknownJobIsAUsageError(t *testing.T) {
 
 func TestEveryJobNameIsAccepted(t *testing.T) {
 	// Rejecting a registered id would mean --once could not reproduce one scheduled job.
+	// Acceptance is what this tests — the real poll_feeds legitimately fails (exit 1,
+	// never 2) without a reachable database here; its behaviour is the contract suite's.
 	for _, name := range []string{"poll_feeds", "run_pipeline", "regen_prefs", "retention", "retry_paused"} {
 		capture(t)
-		if got := run([]string{"--once", "--job", name}); got != 0 {
-			t.Errorf("run(--once --job %s) exit = %d, want 0", name, got)
+		if got := run([]string{"--once", "--job", name}); got == exitUsage {
+			t.Errorf("run(--once --job %s) rejected a registered id with exit 2", name)
 		}
 	}
 }

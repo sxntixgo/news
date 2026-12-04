@@ -14,7 +14,7 @@ import (
 
 func TestOnceRunsTheFullCycleInOrder(t *testing.T) {
 	logs := &bytes.Buffer{}
-	if got := runOnce(context.Background(), depsWith(logs), jobs.All, nil); got != 0 {
+	if got := runOnce(context.Background(), depsWith(logs), stubbedRegistry(), nil); got != 0 {
 		t.Errorf("exit code = %d, want 0", got)
 	}
 
@@ -28,7 +28,7 @@ func TestOnceRunsTheFullCycleInOrder(t *testing.T) {
 
 func TestSelectedJobsStillRunInCycleOrder(t *testing.T) {
 	logs := &bytes.Buffer{}
-	if got := runOnce(context.Background(), depsWith(logs), jobs.All, []string{"retention", "poll_feeds"}); got != 0 {
+	if got := runOnce(context.Background(), depsWith(logs), stubbedRegistry(), []string{"retention", "poll_feeds"}); got != 0 {
 		t.Errorf("exit code = %d, want 0", got)
 	}
 	if got := ranNames(logs.String()); strings.Join(got, ",") != "poll_feeds,retention" {
@@ -69,9 +69,24 @@ func TestFailingStepIsLoggedAndTheRestStillRun(t *testing.T) {
 	}
 }
 
-// depsWith returns a Deps whose log lands in w. Jobs are stubs, so it needs no database.
+// depsWith returns a Deps whose log lands in w. The registry runs here are
+// no-ops, so it needs no database — the real poll_feeds gets one from the
+// contract suite instead.
 func depsWith(w io.Writer) *jobs.Deps {
 	return &jobs.Deps{Log: config.NewLogger("", w)}
+}
+
+// stubbedRegistry copies jobs.All with every Run replaced by a no-op, so
+// runOnce's ordering rules can be tested without a database. The registry's
+// contents are asserted in internal/jobs; poll_feeds' behaviour lives in the
+// contract suite — running it for real here would need a live Postgres.
+func stubbedRegistry() []jobs.Job {
+	stubs := make([]jobs.Job, 0, len(jobs.All))
+	for _, j := range jobs.All {
+		stubs = append(stubs, jobs.Job{Name: j.Name, FullCycle: j.FullCycle,
+			Run: func(context.Context, *jobs.Deps) error { return nil }})
+	}
+	return stubs
 }
 
 // ranNames reads back the jobs runOnce logged, in order.

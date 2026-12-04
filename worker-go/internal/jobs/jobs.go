@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxntixgo/news/worker-go/internal/config"
 	"github.com/sxntixgo/news/worker-go/internal/db"
+	"github.com/sxntixgo/news/worker-go/internal/feeds"
 )
 
 // Deps is what a job needs to run: resolved config, the database, the logger.
@@ -50,8 +51,13 @@ func Known(name string) bool {
 	return false
 }
 
-// The steps are stubs until their own tasks land; each names what it will call.
-func pollFeeds(context.Context, *Deps) error   { return nil } // app/feeds.py poll_all_feeds
+// pollFeeds is app/feeds.py poll_all_feeds: it dials its own connection per
+// cycle (internal/db exposes no query API for jobs yet, and the task's file
+// list does not let me add one). A feed that fails is recorded inside the
+// poller — an error here means the database itself was unreachable.
+func pollFeeds(ctx context.Context, d *Deps) error { return feeds.Poll(ctx, d.Cfg.DatabaseURL, d.Log) }
+
+// The remaining steps are stubs until their own tasks land; each names what it will call.
 func runPipeline(context.Context, *Deps) error { return nil } // app/pipeline.py run_pipeline
 func regenPrefs(context.Context, *Deps) error  { return nil } // app/pipeline.py regenerate_preferences
 func retention(context.Context, *Deps) error   { return nil } // app/retention.py run
