@@ -9,6 +9,8 @@ import (
 	"github.com/sxntixgo/news/worker-go/internal/config"
 	"github.com/sxntixgo/news/worker-go/internal/db"
 	"github.com/sxntixgo/news/worker-go/internal/feeds"
+	"github.com/sxntixgo/news/worker-go/internal/health"
+	"github.com/sxntixgo/news/worker-go/internal/retention"
 )
 
 // Deps is what a job needs to run: resolved config, the database, the logger.
@@ -37,7 +39,7 @@ var All = []Job{
 	{Name: "poll_feeds", FullCycle: true, Run: pollFeeds},
 	{Name: "run_pipeline", FullCycle: true, Run: runPipeline},
 	{Name: "regen_prefs", Run: regenPrefs},
-	{Name: "retention", FullCycle: true, Run: retention},
+	{Name: "retention", FullCycle: true, Run: runRetention},
 	{Name: "retry_paused", FullCycle: true, Run: retryPaused},
 }
 
@@ -60,5 +62,16 @@ func pollFeeds(ctx context.Context, d *Deps) error { return feeds.Poll(ctx, d.Cf
 // The remaining steps are stubs until their own tasks land; each names what it will call.
 func runPipeline(context.Context, *Deps) error { return nil } // app/pipeline.py run_pipeline
 func regenPrefs(context.Context, *Deps) error  { return nil } // app/pipeline.py regenerate_preferences
-func retention(context.Context, *Deps) error   { return nil } // app/retention.py run
-func retryPaused(context.Context, *Deps) error { return nil } // app/health.py retry_paused_feeds
+
+// runRetention is app/retention.py run: prune past the ingest window, inert
+// until Settings confirms it. It dials its own connection per cycle like
+// pollFeeds does — internal/db exposes no query API for jobs yet.
+func runRetention(ctx context.Context, d *Deps) error {
+	return retention.Run(ctx, d.Cfg.DatabaseURL, d.Log)
+}
+
+// retryPaused is app/health.py retry_paused_feeds: probe the paused feeds whose
+// backoff elapsed, reusing feeds.Poll for the fetch itself.
+func retryPaused(ctx context.Context, d *Deps) error {
+	return health.RetryPaused(ctx, d.Cfg.DatabaseURL, d.Log)
+}

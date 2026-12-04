@@ -43,10 +43,12 @@ func TestKnownRejectsUnknownNames(t *testing.T) {
 }
 
 func TestStubsSucceed(t *testing.T) {
-	// poll_feeds is implemented now — feeds' own tests and the contract suite
-	// judge it; what remains must still shrug off an empty Deps.
+	// The implemented jobs are judged by their own packages and the contract
+	// suite; what remains stubbed must still shrug off an empty Deps. An
+	// implemented job failing here means it started swallowing a missing DB.
+	implemented := map[string]bool{"poll_feeds": true, "retention": true, "retry_paused": true}
 	for _, j := range All {
-		if j.Name == "poll_feeds" {
+		if implemented[j.Name] {
 			continue
 		}
 		if err := j.Run(context.Background(), &Deps{}); err != nil {
