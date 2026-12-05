@@ -16,16 +16,6 @@ func capture(t *testing.T) *bytes.Buffer {
 	return buf
 }
 
-func TestNoFlagsRefusesSchedulerMode(t *testing.T) {
-	out := capture(t)
-	if got := run(nil); got != 2 {
-		t.Errorf("exit code = %d, want 2", got)
-	}
-	if !strings.Contains(out.String(), "scheduler mode not implemented yet") {
-		t.Errorf("output = %q, want the scheduler-mode notice", out.String())
-	}
-}
-
 func TestUnknownJobIsAUsageError(t *testing.T) {
 	out := capture(t)
 	if got := run([]string{"--once", "--job", "prune"}); got != 2 {

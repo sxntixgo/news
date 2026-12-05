@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/sxntixgo/news/worker-go/internal/config"
 	"github.com/sxntixgo/news/worker-go/internal/db"
@@ -72,12 +75,6 @@ func run(args []string) int {
 		return exitError
 	}
 
-	if !*once {
-		// app/worker.py starts APScheduler here. Until that port lands there is no daemon to run.
-		fmt.Fprintln(stderr, "scheduler mode not implemented yet")
-		return exitUsage
-	}
-
 	pool, err := db.Open(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		fmt.Fprintf(stderr, "news-worker: %v\n", err)
@@ -86,7 +83,16 @@ func run(args []string) int {
 	defer pool.Close()
 
 	deps := &jobs.Deps{Cfg: cfg, DB: pool, Log: config.NewLogger(cfg.LogFormat, os.Stdout)}
-	return runOnce(context.Background(), deps, jobs.All, only)
+	if *once {
+		return runOnce(context.Background(), deps, jobs.All, only)
+	}
+	// app/worker.py: the scheduler runs until SIGTERM/SIGINT, then lets running jobs finish.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	period := time.Duration(cfg.PollIntervalMinutes) * time.Minute
+	runScheduler(ctx, deps, jobs.All, schedule(time.Now(), period, time.Local), time.Now)
+	deps.Log.Info("Scheduler stopped")
+	return exitOK
 }
 
 // jobNames lists the ids --job accepts, in registry order.
