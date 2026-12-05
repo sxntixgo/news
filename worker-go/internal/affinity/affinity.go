@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -116,4 +117,86 @@ func first(xs []string, n int) []string {
 		return xs[:n]
 	}
 	return xs
+}
+
+// TopicCount is one row of evidence_block's query: a topic, its votes and its likes.
+type TopicCount struct {
+	Topic    string
+	N, Likes int64
+}
+
+// FormatEvidence is the pure half of evidence_block: the counts as prose for the profile prompt.
+func FormatEvidence(rows []TopicCount, limit int) string {
+	if len(rows) == 0 {
+		return ""
+	}
+	type sc struct {
+		rate  float64
+		topic string
+		n     int64
+	}
+	s := make([]sc, len(rows))
+	for i, r := range rows {
+		s[i] = sc{float64(r.Likes) / float64(r.N), r.Topic, r.N}
+	}
+	// sorted(..., reverse=True) over (rate, topic, n) tuples.
+	sort.SliceStable(s, func(i, j int) bool {
+		if s[i].rate != s[j].rate {
+			return s[i].rate > s[j].rate
+		}
+		if s[i].topic != s[j].topic {
+			return s[i].topic > s[j].topic
+		}
+		return s[i].n > s[j].n
+	})
+	pct := func(x sc) string {
+		return fmt.Sprintf("%s (%s%% of %d)", x.topic, strconv.FormatFloat(x.rate*100, 'f', 0, 64), x.n)
+	}
+	var likes, avoids []string
+	for _, x := range s[:min(limit, len(s))] {
+		if x.rate >= 0.5 {
+			likes = append(likes, pct(x))
+		}
+	}
+	tail := s[max(0, len(s)-limit):]
+	for i := len(tail) - 1; i >= 0; i-- {
+		if tail[i].rate < 0.35 {
+			avoids = append(avoids, pct(tail[i]))
+		}
+	}
+	if len(likes) == 0 && len(avoids) == 0 {
+		return ""
+	}
+	out := "\nWHAT THIS READER ACTUALLY VOTED ON (counts, not impressions):\n"
+	if len(likes) > 0 {
+		out += "- Keeps: " + strings.Join(likes, ", ") + "\n"
+	}
+	if len(avoids) > 0 {
+		out += "- Rejects: " + strings.Join(avoids, ", ") + "\n"
+	}
+	return out + "These percentages are the reader's own record and outrank anything inferred from a headline.\n"
+}
+
+// EvidenceBlock is affinity.evidence_block (limit 14).
+func EvidenceBlock(ctx context.Context, pool *pgxpool.Pool, userID int) (string, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT unnest(topics_snapshot) AS topic, COUNT(*) AS n, COUNT(*) FILTER (WHERE value = 1) AS likes
+		FROM votes WHERE user_id = $1 AND topics_snapshot IS NOT NULL
+		GROUP BY 1 HAVING COUNT(*) >= $2 ORDER BY COUNT(*) DESC`, userID, minVotes)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var out []TopicCount
+	for rows.Next() {
+		var r TopicCount
+		if err := rows.Scan(&r.Topic, &r.N, &r.Likes); err != nil {
+			return "", err
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	return FormatEvidence(out, 14), nil
 }

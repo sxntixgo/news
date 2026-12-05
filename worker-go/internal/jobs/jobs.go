@@ -63,13 +63,21 @@ func Known(name string) bool {
 func pollFeeds(ctx context.Context, d *Deps) error { return feeds.Poll(ctx, d.Cfg.DatabaseURL, d.Log) }
 
 // The remaining steps are stubs until their own tasks land; each names what it will call.
-func regenPrefs(context.Context, *Deps) error { return nil } // app/pipeline.py regenerate_preferences
+func runner(d *Deps) *pipeline.Runner {
+	client := llm.NewClient(time.Duration(d.Cfg.OllamaTimeout)*time.Second, d.Cfg.OllamaHost)
+	client.Sink = llm.NewCallLog(d.DB.Pool())
+	return &pipeline.Runner{Cfg: d.Cfg, DB: d.DB, LLM: client, Log: d.Log}
+}
 
 // runPipeline is app/pipeline.py run_pipeline: score new articles, then summarize.
 func runPipeline(ctx context.Context, d *Deps) error {
-	client := llm.NewClient(time.Duration(d.Cfg.OllamaTimeout)*time.Second, d.Cfg.OllamaHost)
-	client.Sink = llm.NewCallLog(d.DB.Pool())
-	_, err := (&pipeline.Runner{Cfg: d.Cfg, DB: d.DB, LLM: client, Log: d.Log}).Run(ctx)
+	_, err := runner(d).Run(ctx)
+	return err
+}
+
+// regenPrefs is app/pipeline.py regenerate_preferences: every voter's profile.
+func regenPrefs(ctx context.Context, d *Deps) error {
+	_, err := runner(d).RegeneratePreferences(ctx)
 	return err
 }
 

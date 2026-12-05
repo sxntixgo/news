@@ -38,7 +38,7 @@ func TestSelectedJobsStillRunInCycleOrder(t *testing.T) {
 
 func TestOneJobRunsEvenOutsideTheFullCycle(t *testing.T) {
 	logs := &bytes.Buffer{}
-	runOnce(context.Background(), depsWith(logs), jobs.All, []string{"regen_prefs"})
+	runOnce(context.Background(), depsWith(logs), stubbedRegistry(), []string{"regen_prefs"})
 	if got := ranNames(logs.String()); strings.Join(got, ",") != "regen_prefs" {
 		t.Errorf("ran %v, want regen_prefs alone", got)
 	}
