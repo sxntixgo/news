@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // TZ works on distroless, which has no zoneinfo; scheduler cron jobs use it
 
 	"github.com/sxntixgo/news/worker-go/internal/config"
 	"github.com/sxntixgo/news/worker-go/internal/db"
