@@ -12,6 +12,7 @@ import (
 	"github.com/sxntixgo/news/worker-go/internal/affinity"
 	"github.com/sxntixgo/news/worker-go/internal/config"
 	"github.com/sxntixgo/news/worker-go/internal/db"
+	"github.com/sxntixgo/news/worker-go/internal/extract"
 	"github.com/sxntixgo/news/worker-go/internal/llm"
 	"github.com/sxntixgo/news/worker-go/internal/prompts"
 	"github.com/sxntixgo/news/worker-go/internal/topics"
@@ -24,6 +25,8 @@ type Runner struct {
 	DB  *db.DB
 	LLM *llm.Client
 	Log *slog.Logger
+	// Fetcher fetches article pages; nil means a default 10-second client.
+	Fetcher *extract.Fetcher
 }
 
 // legacyKey is llm_config's per-action fallback setting from before per-action models.
