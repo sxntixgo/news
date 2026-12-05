@@ -199,3 +199,16 @@ func (f *Fetcher) Extract(ctx context.Context, pageURL, feedContent, rawSnippet 
 	}
 	return "", og, SourceNone
 }
+
+// FromHTML runs only the extractor rungs on HTML already fetched: trafilatura, then
+// readability, each needing MinUsefulChars. For scripts/compare_extract.py, which feeds the
+// same page to both implementations so differences are the extractors', not the network's.
+func FromHTML(html, pageURL string) (string, string) {
+	if t := clean(trafilaturaText(html, pageURL)); chars(t) >= MinUsefulChars {
+		return withEmbeds(t, html), "trafilatura"
+	}
+	if t := clean(readabilityText(html, pageURL)); chars(t) >= MinUsefulChars {
+		return withEmbeds(t, html), SourceReadability
+	}
+	return "", SourceNone
+}

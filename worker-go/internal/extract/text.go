@@ -41,6 +41,16 @@ func nodeText(n *html.Node) string {
 				flush()
 				return
 			}
+			if n.Data == "pre" { // code keeps its own lines, as Python's output does
+				flush()
+				var b strings.Builder
+				collect(n, &b)
+				for _, ln := range strings.Split(b.String(), "\n") {
+					cur.WriteString(ln)
+					flush()
+				}
+				return
+			}
 		}
 		block := n.Type == html.ElementNode && blockTags[n.Data]
 		if block {
@@ -56,4 +66,17 @@ func nodeText(n *html.Node) string {
 	walk(n)
 	flush()
 	return strings.Join(lines, "\n")
+}
+
+// collect appends a subtree's raw text, newlines and all.
+func collect(n *html.Node, b *strings.Builder) {
+	if n.Type == html.TextNode {
+		b.WriteString(n.Data)
+	}
+	if n.Type == html.ElementNode && (n.Data == "br" || n.Data == "lb") {
+		b.WriteString("\n")
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		collect(c, b)
+	}
 }

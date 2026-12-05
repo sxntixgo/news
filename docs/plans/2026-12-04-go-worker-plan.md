@@ -49,3 +49,30 @@ similarity; the threshold for going ahead is agreed then.
 
 ## Not in scope
 The Flask web app and API (75 routes), the schema, the frontend.
+
+## Status (2026-12-05)
+Phases 0–3 are done on branch `go-worker`. The Go worker passes the whole worker contract suite
+(40/40, same as Python), golden tests hold the prompts byte-for-byte and the scoring helpers to
+Python's outputs, and `worker-go/Dockerfile` builds a 7.6 MB amd64 image. Written by Claude
+directly after opencode on atlas kept overflowing its context.
+
+Known differences, to settle before the swap:
+- **YouTube transcripts are not ported.** Python uses the unofficial `youtube-transcript-api`;
+  the Go `Transcript` returns no captions, which is Python's own fallback (summarize the feed's
+  description). Matters only if moon has YouTube feeds: check with
+  `SELECT count(*) FROM articles WHERE extract_source = 'youtube_transcript'`.
+- **Extraction is not identical.** go-trafilatura's plain text joins paragraphs with spaces, so
+  the Go side renders the content node itself, one line per block element as Python's txt
+  output does (the reader's padding folding and aside detection work per line).
+  `worker-go/scripts/compare_extract.py` compares both on the same fetched HTML.
+- Log lines are slog, not Python's logging format.
+
+Phase 4 (on puck): add `news-worker-go` to moon's compose, stop `news-worker`, run the Go worker
+for a week, compare memory; rollback is starting `news-worker` again.
+
+**Extraction comparison (2026-12-05, `docs/plans/2026-12-05-extract-compare.md`):** 164 pages
+from 10 feeds (infobae, La Nación, Clarín, Olé, El País, BBC, Guardian, Ars, Verge, HN). Same
+rung on 164/164; where both extracted, median word similarity 1.00 and 145/163 at ≥ 0.9. The
+outliers are mostly Go keeping *more*: on Ars Technica Python's trafilatura stops after the first
+section (2,007 chars of an 8,673-char story) and Go returns the whole article. GitHub READMEs
+differed by code-block lines, fixed since (`<pre>` keeps its lines).
