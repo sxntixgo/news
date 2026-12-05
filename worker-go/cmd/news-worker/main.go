@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -83,7 +84,9 @@ func run(args []string) int {
 	}
 	defer pool.Close()
 
-	deps := &jobs.Deps{Cfg: cfg, DB: pool, Log: config.NewLogger(cfg.LogFormat, os.Stdout)}
+	logger := config.NewLogger(cfg.LogFormat, os.Stdout)
+	slog.SetDefault(logger) // packages that log through slog's default (llm, extract) share the format
+	deps := &jobs.Deps{Cfg: cfg, DB: pool, Log: logger}
 	if *once {
 		return runOnce(context.Background(), deps, jobs.All, only)
 	}
