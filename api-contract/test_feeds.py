@@ -10,7 +10,7 @@ OPML = b"""<?xml version="1.0"?><opml version="2.0"><head><title>x</title></head
 # ── sidebar ────────────────────────────────────────────────────────────────────
 
 def test_sidebar_counts_are_per_reader(reader, admin, db):
-    f = add_feed(db, title="Zeta")
+    f = add_feed(db, title="zeta")  # lowercase: C and en_US collation agree
     g = add_feed(db, url="https://b.test/f", title=None)
     a1 = add_article(db, f, 1)
     add_article(db, f, 2)
