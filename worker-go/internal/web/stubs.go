@@ -1,5 +1,0 @@
-package web
-
-// Route groups not ported yet.
-func (s *Server) settingsRoutes(a func(string, string, int, func(*ctx))) {}
-func (s *Server) adminRoutes(a func(string, string, int, func(*ctx)))    {}
