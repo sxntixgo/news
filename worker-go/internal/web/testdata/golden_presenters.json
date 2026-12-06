@@ -1,0 +1,695 @@
+{
+ "stored": "[{\"h\": \"eb4da169041b34aa\", \"kind\": \"older_news\"}, {\"h\": \"c3a583bc06f34f0e\", \"kind\": \"bogus\"}]",
+ "cases": [
+  {
+   "text": "Headline here\nFirst paragraph.\n- one\n- two\n* three\n\nSecond paragraph.",
+   "mode": "remove",
+   "clean": "First paragraph.\n- one\n- two\n* three\nSecond paragraph.",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "First paragraph."
+      },
+      {
+       "type": "ul",
+       "items": [
+        "one",
+        "two",
+        "three"
+       ]
+      },
+      {
+       "type": "p",
+       "text": "Second paragraph."
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "Headline here\nFirst paragraph.\n- one\n- two\n* three\n\nSecond paragraph.",
+   "mode": "off",
+   "clean": "First paragraph.\n- one\n- two\n* three\nSecond paragraph.",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "First paragraph."
+      },
+      {
+       "type": "ul",
+       "items": [
+        "one",
+        "two",
+        "three"
+       ]
+      },
+      {
+       "type": "p",
+       "text": "Second paragraph."
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "5 min read\nBody starts.\nRelated: other\nMore links\nhttps://example.com/x",
+   "mode": "remove",
+   "clean": "Body starts.\nRelated: other\nMore links\nhttps://example.com/x",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Body starts."
+      }
+     ]
+    },
+    {
+     "aside": "related_links",
+     "label": "Related links",
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Related: other",
+       "aside": "related_links"
+      },
+      {
+       "type": "p",
+       "text": "More links",
+       "aside": "related_links"
+      },
+      {
+       "type": "p",
+       "text": "https://example.com/x",
+       "aside": "related_links"
+      }
+     ]
+    }
+   ],
+   "asides": 3
+  },
+  {
+   "text": "5 min read\nBody starts.\nRelated: other\nMore links\nhttps://example.com/x",
+   "mode": "off",
+   "clean": "Body starts.\nRelated: other\nMore links\nhttps://example.com/x",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Body starts."
+      },
+      {
+       "type": "p",
+       "text": "Related: other"
+      },
+      {
+       "type": "p",
+       "text": "More links"
+      },
+      {
+       "type": "p",
+       "text": "https://example.com/x"
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "Body.\nhttps://twitter.com/someone/status/12345\nhttps://x.com/a_b/status/9?s=20\nhttps://www.instagram.com/p/AbC-1_/\nAdvertisement\nMore body.",
+   "mode": "remove",
+   "clean": "Body.\nhttps://twitter.com/someone/status/12345\nhttps://x.com/a_b/status/9?s=20\nhttps://www.instagram.com/p/AbC-1_/\nAdvertisement\nMore body.",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Body."
+      }
+     ]
+    },
+    {
+     "aside": "related_links",
+     "label": "Related links",
+     "blocks": [
+      {
+       "type": "embed",
+       "platform": "twitter",
+       "url": "https://twitter.com/someone/status/12345",
+       "aside": "related_links"
+      },
+      {
+       "type": "embed",
+       "platform": "twitter",
+       "url": "https://x.com/a_b/status/9?s=20",
+       "aside": "related_links"
+      },
+      {
+       "type": "embed",
+       "platform": "instagram",
+       "url": "https://www.instagram.com/p/AbC-1_/",
+       "aside": "related_links"
+      }
+     ]
+    },
+    {
+     "aside": "promo",
+     "label": "Promotion",
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Advertisement",
+       "aside": "promo"
+      }
+     ]
+    },
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "More body."
+      }
+     ]
+    }
+   ],
+   "asides": 4
+  },
+  {
+   "text": "Body.\nhttps://twitter.com/someone/status/12345\nhttps://x.com/a_b/status/9?s=20\nhttps://www.instagram.com/p/AbC-1_/\nAdvertisement\nMore body.",
+   "mode": "off",
+   "clean": "Body.\nhttps://twitter.com/someone/status/12345\nhttps://x.com/a_b/status/9?s=20\nhttps://www.instagram.com/p/AbC-1_/\nAdvertisement\nMore body.",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Body."
+      },
+      {
+       "type": "embed",
+       "platform": "twitter",
+       "url": "https://twitter.com/someone/status/12345"
+      },
+      {
+       "type": "embed",
+       "platform": "twitter",
+       "url": "https://x.com/a_b/status/9?s=20"
+      },
+      {
+       "type": "embed",
+       "platform": "instagram",
+       "url": "https://www.instagram.com/p/AbC-1_/"
+      },
+      {
+       "type": "p",
+       "text": "Advertisement"
+      },
+      {
+       "type": "p",
+       "text": "More body."
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "Intro text word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\n1\nPage two stuff",
+   "mode": "remove",
+   "clean": "Intro text word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\n1\nPage two stuff",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Intro text word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+      }
+     ]
+    },
+    {
+     "aside": "related_links",
+     "label": "Related links",
+     "blocks": [
+      {
+       "type": "p",
+       "text": "1",
+       "aside": "related_links"
+      },
+      {
+       "type": "p",
+       "text": "Page two stuff",
+       "aside": "related_links"
+      }
+     ]
+    }
+   ],
+   "asides": 2
+  },
+  {
+   "text": "Intro text word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\n1\nPage two stuff",
+   "mode": "off",
+   "clean": "Intro text word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\n1\nPage two stuff",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Intro text word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+      },
+      {
+       "type": "p",
+       "text": "1"
+      },
+      {
+       "type": "p",
+       "text": "Page two stuff"
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "Lectura: 4 min\nTiempo de lectura 3 minutos\nNoticia.\nOtras noticias\nAlgo",
+   "mode": "remove",
+   "clean": "Noticia.\nOtras noticias\nAlgo",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Noticia."
+      }
+     ]
+    },
+    {
+     "aside": "related_links",
+     "label": "Related links",
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Otras noticias",
+       "aside": "related_links"
+      },
+      {
+       "type": "p",
+       "text": "Algo",
+       "aside": "related_links"
+      }
+     ]
+    }
+   ],
+   "asides": 2
+  },
+  {
+   "text": "Lectura: 4 min\nTiempo de lectura 3 minutos\nNoticia.\nOtras noticias\nAlgo",
+   "mode": "off",
+   "clean": "Noticia.\nOtras noticias\nAlgo",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Noticia."
+      },
+      {
+       "type": "p",
+       "text": "Otras noticias"
+      },
+      {
+       "type": "p",
+       "text": "Algo"
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "• bullet a\n• bullet b\nSign up for the newsletter\n– dash item\n— em item\nPara.",
+   "mode": "remove",
+   "clean": "• bullet a\n• bullet b\nSign up for the newsletter\n– dash item\n— em item\nPara.",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "ul",
+       "items": [
+        "bullet a",
+        "bullet b"
+       ]
+      }
+     ]
+    },
+    {
+     "aside": "promo",
+     "label": "Promotion",
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Sign up for the newsletter",
+       "aside": "promo"
+      }
+     ]
+    },
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "ul",
+       "items": [
+        "dash item",
+        "em item"
+       ]
+      },
+      {
+       "type": "p",
+       "text": "Para."
+      }
+     ]
+    }
+   ],
+   "asides": 1
+  },
+  {
+   "text": "• bullet a\n• bullet b\nSign up for the newsletter\n– dash item\n— em item\nPara.",
+   "mode": "off",
+   "clean": "• bullet a\n• bullet b\nSign up for the newsletter\n– dash item\n— em item\nPara.",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "ul",
+       "items": [
+        "bullet a",
+        "bullet b"
+       ]
+      },
+      {
+       "type": "p",
+       "text": "Sign up for the newsletter"
+      },
+      {
+       "type": "ul",
+       "items": [
+        "dash item",
+        "em item"
+       ]
+      },
+      {
+       "type": "p",
+       "text": "Para."
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "The description starts like this and goes on\nReal first line.",
+   "mode": "remove",
+   "clean": "Real first line.",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Real first line."
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "The description starts like this and goes on\nReal first line.",
+   "mode": "off",
+   "clean": "Real first line.",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Real first line."
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "  indented   \n\t\ttabs\t\n em space line \nsuscríbete ya\nTodos los derechos reservados",
+   "mode": "remove",
+   "clean": "indented\ntabs\nem space line\nsuscríbete ya\nTodos los derechos reservados",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "indented"
+      },
+      {
+       "type": "p",
+       "text": "tabs"
+      },
+      {
+       "type": "p",
+       "text": "em space line"
+      }
+     ]
+    },
+    {
+     "aside": "promo",
+     "label": "Promotion",
+     "blocks": [
+      {
+       "type": "p",
+       "text": "suscríbete ya",
+       "aside": "promo"
+      },
+      {
+       "type": "p",
+       "text": "Todos los derechos reservados",
+       "aside": "promo"
+      }
+     ]
+    }
+   ],
+   "asides": 2
+  },
+  {
+   "text": "  indented   \n\t\ttabs\t\n em space line \nsuscríbete ya\nTodos los derechos reservados",
+   "mode": "off",
+   "clean": "indented\ntabs\nem space line\nsuscríbete ya\nTodos los derechos reservados",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "indented"
+      },
+      {
+       "type": "p",
+       "text": "tabs"
+      },
+      {
+       "type": "p",
+       "text": "em space line"
+      },
+      {
+       "type": "p",
+       "text": "suscríbete ya"
+      },
+      {
+       "type": "p",
+       "text": "Todos los derechos reservados"
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "Some paragraph we stored as older news.\nAnother paragraph.\nMás  información aquí",
+   "mode": "remove",
+   "clean": "Some paragraph we stored as older news.\nAnother paragraph.\nMás  información aquí",
+   "blocks": [
+    {
+     "aside": "older_news",
+     "label": "Older coverage",
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Some paragraph we stored as older news.",
+       "aside": "older_news"
+      }
+     ]
+    },
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Another paragraph."
+      }
+     ]
+    },
+    {
+     "aside": "related_links",
+     "label": "Related links",
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Más  información aquí",
+       "aside": "related_links"
+      }
+     ]
+    }
+   ],
+   "asides": 2
+  },
+  {
+   "text": "Some paragraph we stored as older news.\nAnother paragraph.\nMás  información aquí",
+   "mode": "off",
+   "clean": "Some paragraph we stored as older news.\nAnother paragraph.\nMás  información aquí",
+   "blocks": [
+    {
+     "aside": null,
+     "label": null,
+     "blocks": [
+      {
+       "type": "p",
+       "text": "Some paragraph we stored as older news."
+      },
+      {
+       "type": "p",
+       "text": "Another paragraph."
+      },
+      {
+       "type": "p",
+       "text": "Más  información aquí"
+      }
+     ]
+    }
+   ],
+   "asides": 0
+  },
+  {
+   "text": "",
+   "mode": "remove",
+   "clean": "",
+   "blocks": [],
+   "asides": 0
+  },
+  {
+   "text": "",
+   "mode": "off",
+   "clean": "",
+   "blocks": [],
+   "asides": 0
+  }
+ ],
+ "times": {
+  "A 5 min read": "5",
+  "12 minutos de lectura": "12",
+  "lectura: 7 min": "7",
+  "tiempo de lectura": null,
+  "nothing": null,
+  "3 mins reading": "3",
+  "- 10 min read": "10",
+  "٣ min read": "٣"
+ },
+ "titles": [
+  {
+   "title": "Orig",
+   "clean": "Clean",
+   "flag": true,
+   "on": true,
+   "shown": "Clean",
+   "original": "Orig"
+  },
+  {
+   "title": "Orig",
+   "clean": "Clean",
+   "flag": true,
+   "on": false,
+   "shown": "Orig",
+   "original": null
+  },
+  {
+   "title": "Orig",
+   "clean": "Clean",
+   "flag": false,
+   "on": true,
+   "shown": "Orig",
+   "original": null
+  },
+  {
+   "title": "Orig",
+   "clean": "  ",
+   "flag": true,
+   "on": true,
+   "shown": "Orig",
+   "original": null
+  },
+  {
+   "title": "Orig",
+   "clean": "Orig",
+   "flag": true,
+   "on": true,
+   "shown": "Orig",
+   "original": null
+  },
+  {
+   "title": "Orig",
+   "clean": null,
+   "flag": null,
+   "on": true,
+   "shown": "Orig",
+   "original": null
+  }
+ ]
+}

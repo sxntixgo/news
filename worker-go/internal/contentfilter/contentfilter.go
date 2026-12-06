@@ -16,7 +16,7 @@ const kindOlder = "older_news"
 
 var (
 	labels = map[string]bool{"related_links": true, "promo": true, kindOlder: true}
-	spaces = regexp.MustCompile(`\s+`)
+	spaces = regexp.MustCompile(`[\t-\r\x{1c}-\x{1f}\p{Z}\x{85}]+`)
 )
 
 // Pair is one stored aside: a paragraph fingerprint and its kind.
@@ -24,7 +24,7 @@ type Pair struct{ H, Kind string }
 
 // Fingerprint is content_filter.fingerprint.
 func Fingerprint(text string) string {
-	norm := []rune(spaces.ReplaceAllString(strings.ToLower(strings.TrimSpace(text)), " "))
+	norm := []rune(spaces.ReplaceAllString(strings.ToLower(PyStrip(text)), " "))
 	if len(norm) > 200 {
 		norm = norm[:200]
 	}
