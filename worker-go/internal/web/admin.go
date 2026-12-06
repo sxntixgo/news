@@ -149,8 +149,8 @@ const buckets = 20
 func pyRound(x float64) int64 { return int64(math.RoundToEven(x)) }
 
 func (s *Server) scoreThreshold() float64 {
-	if s.Jobs != nil {
-		return s.Jobs.Cfg.ScoreThreshold
+	if s.Cfg != nil {
+		return s.Cfg.ScoreThreshold
 	}
 	return 0.35
 }

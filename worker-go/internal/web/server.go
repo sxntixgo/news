@@ -18,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/sxntixgo/news/worker-go/internal/jobs"
+	"github.com/sxntixgo/news/worker-go/internal/config"
 )
 
 const sessionLifetime = 90 * 24 * time.Hour
@@ -30,9 +30,7 @@ type Server struct {
 	OllamaEnv  string        // OLLAMA_HOST, normalized
 	LLMTimeout time.Duration // OLLAMA_TIMEOUT
 	Getenv     func(string) string
-	// Background runs work the Python server starts on a thread (poll, rescore, regenerate).
-	Background func(name string, fn func(ctx context.Context) error)
-	Jobs       *jobs.Deps
+	Cfg        *config.Config // model defaults, threshold, snippet size; nil in tests
 
 	codec  *sessionCodec
 	router *router

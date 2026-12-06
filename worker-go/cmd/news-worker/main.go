@@ -94,7 +94,10 @@ func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	period := time.Duration(cfg.PollIntervalMinutes) * time.Minute
+	listening := make(chan struct{})
+	go func() { listen(ctx, deps); close(listening) }()
 	runScheduler(ctx, deps, jobs.All, schedule(time.Now(), period, time.Local), time.Now)
+	<-listening
 	deps.Log.Info("Scheduler stopped")
 	return exitOK
 }

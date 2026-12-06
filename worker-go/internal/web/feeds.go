@@ -16,7 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/sxntixgo/news/worker-go/internal/jobs"
+	"github.com/sxntixgo/news/worker-go/internal/jobqueue"
 	"github.com/sxntixgo/news/worker-go/internal/topics"
 )
 
@@ -611,18 +611,13 @@ func (s *Server) status(c *ctx) {
 }
 
 func (s *Server) poll(c *ctx) {
-	s.background("Manual poll", func(ctx context.Context) error {
-		if err := jobs.PollFeeds(ctx, s.Jobs); err != nil {
-			return err
-		}
-		return jobs.RunPipeline(ctx, s.Jobs)
-	})
+	s.request(c.Context(), jobqueue.Request{Kind: jobqueue.Poll})
 	c.json(map[string]any{"started": true})
 }
 
 func (s *Server) rescoreHidden(c *ctx) {
 	tag, err := s.DB.Exec(c.Context(), "UPDATE articles SET status = 'new' WHERE status = 'hidden'")
 	must(err)
-	s.background("Rescore-hidden", func(ctx context.Context) error { return jobs.RunPipeline(ctx, s.Jobs) })
+	s.request(c.Context(), jobqueue.Request{Kind: jobqueue.Pipeline})
 	c.json(map[string]any{"requeued": tag.RowsAffected()})
 }

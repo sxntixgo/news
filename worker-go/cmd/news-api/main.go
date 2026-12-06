@@ -16,7 +16,6 @@ import (
 
 	"github.com/sxntixgo/news/worker-go/internal/config"
 	"github.com/sxntixgo/news/worker-go/internal/db"
-	"github.com/sxntixgo/news/worker-go/internal/jobs"
 	"github.com/sxntixgo/news/worker-go/internal/web"
 )
 
@@ -65,7 +64,7 @@ func run() error {
 	s := web.New(database.Pool(), secret, log)
 	s.OllamaEnv = cfg.OllamaHost
 	s.LLMTimeout = time.Duration(cfg.OllamaTimeout) * time.Second
-	s.Jobs = &jobs.Deps{Cfg: cfg, DB: database, Log: log}
+	s.Cfg = &cfg
 
 	srv := &http.Server{Addr: host + ":" + port, Handler: s.Handler(staticDir),
 		ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 130 * time.Second}

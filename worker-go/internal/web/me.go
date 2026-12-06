@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sxntixgo/news/worker-go/internal/jobs"
+	"github.com/sxntixgo/news/worker-go/internal/jobqueue"
 )
 
 // GET /me
@@ -130,27 +130,16 @@ func (s *Server) savePreferences(c *ctx) {
 	c.json(map[string]any{"profile_text": text})
 }
 
-// POST /me/preferences/regenerate — this reader's profile only, in the background.
+// POST /me/preferences/regenerate — this reader's profile only, run by the worker.
 func (s *Server) regeneratePreferences(c *ctx) {
-	uid := int(c.userID)
-	s.background("API preference regeneration", func(ctx context.Context) error {
-		_, err := jobs.Runner(s.Jobs).RegenerateFor(ctx, uid)
-		return err
-	})
+	s.request(c.Context(), jobqueue.Request{Kind: jobqueue.RegenPrefs, UserID: int(c.userID)})
 	c.json(map[string]any{"started": true})
 }
 
-// background runs fn detached from the request, logging a failure as the Python thread does.
-func (s *Server) background(name string, fn func(ctx context.Context) error) {
-	if s.Background != nil {
-		s.Background(name, fn)
-		return
+// request hands work to the worker (internal/jobqueue). Fire and forget, like the Flask thread:
+// a failure is logged, the caller still hears "started".
+func (s *Server) request(ctx context.Context, r jobqueue.Request) {
+	if err := jobqueue.Send(ctx, s.DB, r); err != nil {
+		s.Log.Error("job request failed", "kind", r.Kind, "err", err)
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
-		defer cancel()
-		if err := fn(ctx); err != nil {
-			s.Log.Error(name+" failed", "err", err)
-		}
-	}()
 }

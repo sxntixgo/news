@@ -82,13 +82,13 @@ func modelSizeB(name string) (float64, bool) {
 }
 
 func (s *Server) defaultModel(actionID string) string {
-	if s.Jobs == nil {
+	if s.Cfg == nil {
 		return "llama3.2:3b"
 	}
 	if actionID == "scoring" {
-		return s.Jobs.Cfg.ScoringModel
+		return s.Cfg.ScoringModel
 	}
-	return s.Jobs.Cfg.SummaryModel
+	return s.Cfg.SummaryModel
 }
 
 func (s *Server) modelFor(ctx context.Context, a llmAction) string {

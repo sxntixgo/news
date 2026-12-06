@@ -488,8 +488,8 @@ func (s *Server) promptsGet(c *ctx) {
 		t, sn = deref(title), deref(snippet)
 	}
 	chars := 2000
-	if s.Jobs != nil {
-		chars = s.Jobs.Cfg.ScoringSnippetChars
+	if s.Cfg != nil {
+		chars = s.Cfg.ScoringSnippetChars
 	}
 	sn = runePrefix(sn, chars)
 	var profile *string
