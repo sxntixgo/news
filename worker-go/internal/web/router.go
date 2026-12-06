@@ -36,7 +36,15 @@ func match(parts []string, path []string) (map[string]string, bool) {
 	}
 	var params map[string]string
 	for i, p := range parts {
-		if strings.HasPrefix(p, "{") {
+		if strings.HasPrefix(p, "<") { // a string segment, as Flask's default converter
+			if path[i] == "" || path[i] == "\x00" {
+				return nil, false
+			}
+			if params == nil {
+				params = map[string]string{}
+			}
+			params[p[1:len(p)-1]] = path[i]
+		} else if strings.HasPrefix(p, "{") {
 			seg := path[i]
 			if seg == "" {
 				return nil, false
