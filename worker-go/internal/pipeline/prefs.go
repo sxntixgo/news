@@ -12,6 +12,23 @@ import (
 // RegeneratePreferences is regenerate_preferences: rebuild each voter's profile from their
 // own votes. Returns how many profiles were written.
 func (r *Runner) RegeneratePreferences(ctx context.Context) (int, error) {
+	return r.regenerate(ctx, 0)
+}
+
+// RegenerateFor rebuilds one reader's profile (the profile page's Regenerate button).
+func (r *Runner) RegenerateFor(ctx context.Context, userID int) (bool, error) {
+	n, err := r.regenerate(ctx, userID)
+	return n > 0, err
+}
+
+func (r *Runner) regenerate(ctx context.Context, only int) (int, error) {
+	if only != 0 {
+		ok, err := r.regenerateOne(ctx, only)
+		if ok {
+			return 1, err
+		}
+		return 0, err
+	}
 	rows, err := r.DB.Pool().Query(ctx, "SELECT DISTINCT user_id FROM votes ORDER BY user_id")
 	if err != nil {
 		return 0, err

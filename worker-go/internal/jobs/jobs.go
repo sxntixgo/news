@@ -93,3 +93,16 @@ func runRetention(ctx context.Context, d *Deps) error {
 func retryPaused(ctx context.Context, d *Deps) error {
 	return health.RetryPaused(ctx, d.Cfg.DatabaseURL, d.Log)
 }
+
+// Exported for the web server, which starts the same work from a button (POST /poll,
+// /rescore-hidden, /me/preferences/regenerate) on a background goroutine, as the Flask app
+// does on a thread.
+
+// PollFeeds polls every feed once.
+func PollFeeds(ctx context.Context, d *Deps) error { return pollFeeds(ctx, d) }
+
+// RunPipeline scores and summarizes whatever is waiting.
+func RunPipeline(ctx context.Context, d *Deps) error { return runPipeline(ctx, d) }
+
+// Runner is a pipeline runner wired like the worker's.
+func Runner(d *Deps) *pipeline.Runner { return runner(d) }

@@ -1,0 +1,83 @@
+// Command news-api is the Go port of the Flask web server (app/): the JSON API, the sign-in
+// pages, /health and SSO. See docs/plans/2026-12-06-go-api-plan.md.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+	_ "time/tzdata"
+
+	"github.com/sxntixgo/news/worker-go/internal/config"
+	"github.com/sxntixgo/news/worker-go/internal/db"
+	"github.com/sxntixgo/news/worker-go/internal/jobs"
+	"github.com/sxntixgo/news/worker-go/internal/web"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "news-api:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+	log := config.NewLogger(cfg.LogFormat, os.Stderr)
+	slog.SetDefault(log)
+	secret := os.Getenv("FLASK_SECRET_KEY")
+	if secret == "" {
+		secret = "dev-secret-change-me" // the Flask default, so a dev setup behaves the same
+	}
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "5000"
+	}
+	host := os.Getenv("HOST")
+	if host == "" {
+		host = "0.0.0.0"
+	}
+	staticDir := os.Getenv("STATIC_DIR")
+	if staticDir == "" {
+		staticDir = "static"
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	database, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+
+	s := web.New(database.Pool(), secret, log)
+	s.OllamaEnv = cfg.OllamaHost
+	s.LLMTimeout = time.Duration(cfg.OllamaTimeout) * time.Second
+	s.Jobs = &jobs.Deps{Cfg: cfg, DB: database, Log: log}
+
+	srv := &http.Server{Addr: host + ":" + port, Handler: s.Handler(staticDir),
+		ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 130 * time.Second}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	log.Info("news-api listening", "addr", srv.Addr)
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	shut, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shut); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
