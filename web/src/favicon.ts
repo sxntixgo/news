@@ -1,61 +1,51 @@
 /**
  * The unread count, drawn into the tab icon.
  *
- * A canvas rather than a set of pre-rendered PNGs: the count is unbounded and
- * the colours follow the theme, so the only way to keep it honest is to draw it
- * when it changes.
+ * Built as an SVG string, never on a canvas. A canvas read back with
+ * `toDataURL()` is exactly what fingerprinting protection intercepts: LibreWolf
+ * ships `privacy.resistFingerprinting` on, Firefox and Tor Browser offer it, and
+ * there the read-back returns a blank or randomised image, so the tab showed
+ * noise instead of the icon. Building the markup touches no pixels, so there is
+ * nothing to intercept, and it stays sharp at any tab size.
  */
+export function faviconSvg(unread: number, dark: boolean): string {
+  const fg = dark ? '#f0f0f0' : '#1a1a1a';
+  const bg = dark ? '#1a1a1a' : '#f0f0f0';
+  const font = 'system-ui, -apple-system, sans-serif';
+  let badge = '';
+  if (unread > 0) {
+    const label = unread > 99 ? '99+' : String(unread);
+    // Three digits at 11px do not fit in a 16px circle.
+    const size = unread > 99 ? 8 : 11;
+    badge =
+      `<circle cx="24" cy="8" r="8" fill="#ef4444"/>` +
+      `<text x="24" y="9" fill="#ffffff" font-family="${font}" font-size="${size}" font-weight="700" ` +
+      `text-anchor="middle" dominant-baseline="central">${label}</text>`;
+  }
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">` +
+    `<rect width="32" height="32" rx="6" fill="${fg}"/>` +
+    `<text x="16" y="17" fill="${bg}" font-family="${font}" font-size="20" font-weight="700" ` +
+    `text-anchor="middle" dominant-baseline="central">B</text>` +
+    badge +
+    `</svg>`
+  );
+}
+
 export function drawFavicon(unread: number): void {
   const link = document.getElementById('favicon') as HTMLLinkElement | null;
   if (!link) return;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = 32;
-  canvas.height = 32;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
   const dark = document.documentElement.dataset.theme === 'dark';
-  const fg = dark ? '#f0f0f0' : '#1a1a1a';
-  const bg = dark ? '#1a1a1a' : '#f0f0f0';
-
-  ctx.fillStyle = fg;
-  if (ctx.roundRect) {
-    ctx.beginPath();
-    ctx.roundRect(0, 0, 32, 32, 6);
-    ctx.fill();
-  } else {
-    ctx.fillRect(0, 0, 32, 32);
-  }
-
-  ctx.fillStyle = bg;
-  ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('B', 16, 17);
-
-  if (unread > 0) {
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(24, 8, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    // Three digits at 11px do not fit in a 16px circle.
-    ctx.font = `bold ${unread > 99 ? 8 : 11}px system-ui, sans-serif`;
-    ctx.fillText(unread > 99 ? '99+' : String(unread), 24, 9);
-  }
 
   // Replace the element; do not mutate it. Chrome repaints the tab when `href`
   // changes on the existing <link>, and Firefox often does not -- it keeps the
-  // icon it first parsed, or renders nothing, which is what "the favicon looks
-  // broken in Firefox" turned out to be. Swapping the node makes the browser
-  // parse a fresh declaration, and the `type` has to change with it: this one
-  // is a PNG where the markup declared an SVG.
+  // icon it first parsed, or renders nothing. Swapping the node makes the
+  // browser parse a fresh declaration.
   const fresh = document.createElement('link');
   fresh.id = 'favicon';
   fresh.rel = 'icon';
-  fresh.type = 'image/png';
-  fresh.href = canvas.toDataURL('image/png');
+  fresh.type = 'image/svg+xml';
+  fresh.href = 'data:image/svg+xml,' + encodeURIComponent(faviconSvg(unread, dark));
   link.replaceWith(fresh);
 
   // Installed as a PWA, the OS badge is the one people actually see.
