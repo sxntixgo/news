@@ -44,23 +44,32 @@ PYTHON_SERVER = (
 
 # ── the shared contract ────────────────────────────────────────────────────────
 
-def declared_fields(interface: str) -> set[str]:
-    """Field names of `export interface <name> { ... }` in shared/api.ts (as tests/test_api_contract.py)."""
+def _interface(interface: str) -> tuple[str, list[str]]:
+    """(body without comments, parent interfaces) of `export interface <name> [extends A, B] { ... }`."""
     src = CONTRACT.read_text()
-    m = re.search(rf"export interface {interface}\b[^{{]*\{{(.*?)\n\}}", src, re.S)
+    m = re.search(rf"export interface {interface}\b([^{{]*)\{{(.*?)\n\}}", src, re.S)
     assert m, f"{interface} not found in shared/api.ts"
-    body = re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S)
-    body = re.sub(r"//.*", "", body)
-    return set(re.findall(r"^\s*([a-z_]+)\??:", body, re.M))
+    parents = re.findall(r"\b([A-Z]\w*)", m.group(1).replace("extends", ""))
+    body = re.sub(r"/\*.*?\*/", "", m.group(2), flags=re.S)
+    return re.sub(r"//.*", "", body), parents
+
+
+def declared_fields(interface: str) -> set[str]:
+    """Field names of an interface in shared/api.ts, inherited ones included."""
+    body, parents = _interface(interface)
+    out = set(re.findall(r"^\s*([a-z_]+)\??:", body, re.M))
+    for p in parents:
+        out |= declared_fields(p)
+    return out
 
 
 def required_fields(interface: str) -> set[str]:
     """Fields declared without `?`: present in every response."""
-    src = CONTRACT.read_text()
-    m = re.search(rf"export interface {interface}\b[^{{]*\{{(.*?)\n\}}", src, re.S)
-    body = re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S)
-    body = re.sub(r"//.*", "", body)
-    return set(re.findall(r"^\s*([a-z_]+):", body, re.M))
+    body, parents = _interface(interface)
+    out = set(re.findall(r"^\s*([a-z_]+):", body, re.M))
+    for p in parents:
+        out |= required_fields(p)
+    return out
 
 
 def assert_shape(obj: dict, interface: str):
