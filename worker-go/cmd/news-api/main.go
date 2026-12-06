@@ -21,6 +21,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
+		os.Exit(healthcheck())
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "news-api:", err)
 		os.Exit(1)
@@ -80,4 +83,25 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+// healthcheck is the container healthcheck: GET /health on this host's port, 0 when it answers
+// 200. /health is 503 when ingestion is stale, which marks the container unhealthy as before.
+func healthcheck() int {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "5000"
+	}
+	c := &http.Client{Timeout: 8 * time.Second}
+	resp, err := c.Get("http://127.0.0.1:" + port + "/health")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "health:", resp.Status)
+		return 1
+	}
+	return 0
 }

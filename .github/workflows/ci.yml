@@ -59,6 +59,54 @@ jobs:
           FLASK_SECRET_KEY: ci-not-a-secret
         run: pytest tests/ -q --cov=app --cov-report=term-missing --cov-fail-under=100
 
+  go:
+    name: go (vet, unit tests, worker + API contract suites on the Go binaries)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: betterread
+          POSTGRES_PASSWORD: betterread
+          POSTGRES_DB: betterread
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U betterread"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://betterread:betterread@localhost:5432/betterread
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: worker-go/go.mod
+          cache-dependency-path: worker-go/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: vet and unit tests
+        working-directory: worker-go
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test ./...
+      - name: build
+        working-directory: worker-go
+        run: go build -o "$RUNNER_TEMP/news-api" ./cmd/news-api && go build -o "$RUNNER_TEMP/news-worker" ./cmd/news-worker
+      # The same black-box suites judge both implementations: Python here, Go below.
+      - name: API contract on Python
+        run: pytest api-contract -q -p no:cacheprovider -o addopts=""
+      - name: API contract on Go
+        env:
+          NEWS_API_CMD: ${{ runner.temp }}/news-api
+        run: pytest api-contract -q -p no:cacheprovider -o addopts=""
+      - name: worker contract on Go
+        env:
+          NEWS_WORKER_CMD: ${{ runner.temp }}/news-worker --once
+        run: pytest worker-contract -q -p no:cacheprovider -o addopts=""
+
   web:
     name: web (typecheck + playwright)
     runs-on: ubuntu-latest
