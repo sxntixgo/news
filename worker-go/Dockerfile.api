@@ -1,0 +1,20 @@
+# The news web server in Go (cmd/news-api): a static binary on distroless (no shell, non-root).
+# Build from the repo root, because the sign-in page's stylesheet lives in static/:
+#   docker build -f worker-go/Dockerfile.api -t news-api .
+# Migrations stay with the Python image (alembic): run them before this starts.
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY worker-go/go.mod worker-go/go.sum ./
+RUN go mod download
+COPY worker-go/ .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /news-api ./cmd/news-api
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /news-api /news-api
+COPY static/ /static/
+ENV STATIC_DIR=/static PORT=5000
+USER nonroot
+EXPOSE 5000
+# No curl on distroless: the binary checks itself.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s CMD ["/news-api", "-healthcheck"]
+ENTRYPOINT ["/news-api"]

@@ -1,0 +1,178 @@
+"""Worker contract suite: black-box tests of one worker cycle, judged by the database.
+
+The worker (Python `python -m app.worker --once`, or the Go port) is run as a subprocess against
+a fresh, migrated Postgres, with feeds, article pages and Ollama all served by one local fake HTTP
+server. Tests seed rows, run the worker, and assert on rows and on what was sent to Ollama — never
+on Python internals, so the same tests judge the Go worker (NEWS_WORKER_CMD).
+
+    TEST_DATABASE_URL=postgresql+psycopg://betterread:betterread@127.0.0.1:15461/betterread \
+      .venv/bin/pytest worker-contract -q
+"""
+
+import json
+import os
+import shlex
+import subprocess
+import sys
+import threading
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from sqlalchemy import create_engine, text
+
+REPO = Path(__file__).resolve().parent.parent
+ADMIN_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+psycopg://betterread:betterread@127.0.0.1:15461/betterread"
+)
+
+
+class FakeWeb:
+    """Feeds, article pages and an OpenAI-compatible Ollama on one local server.
+
+    - `serve(path, body, status=200, headers=None)` registers a static response.
+    - `ollama(fn)` sets the chat responder: fn(payload: dict) -> str (the assistant's content).
+    - `requests` records (method, path, headers, json-or-None) for every request.
+    """
+
+    def __init__(self):
+        self.routes: dict[str, tuple[int, dict, bytes]] = {}
+        self.requests: list[tuple[str, str, dict, object]] = []
+        self.models = ["llama3.2:3b"]
+        self.responder = lambda payload: "{}"
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):  # quiet
+                pass
+
+            def _record(self, body: bytes | None):
+                try:
+                    parsed = json.loads(body) if body else None
+                except ValueError:
+                    parsed = None
+                fake.requests.append((self.command, self.path, dict(self.headers), parsed))
+                return parsed
+
+            def _send(self, status, headers, body: bytes):
+                self.send_response(status)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                self._record(None)
+                if self.path == "/v1/models":
+                    data = {"object": "list", "data": [{"id": m, "object": "model"} for m in fake.models]}
+                    return self._send(200, {"Content-Type": "application/json"}, json.dumps(data).encode())
+                status, headers, body = fake.routes.get(self.path, (404, {}, b"not found"))
+                self._send(status, headers, body)
+
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                payload = self._record(self.rfile.read(n))
+                if self.path == "/v1/chat/completions":
+                    content = fake.responder(payload or {})
+                    data = {"choices": [{"index": 0, "message": {"role": "assistant", "content": content}}]}
+                    return self._send(200, {"Content-Type": "application/json"}, json.dumps(data).encode())
+                self._send(404, {}, b"not found")
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def serve(self, path: str, body: str | bytes, status: int = 200, headers: dict | None = None):
+        if isinstance(body, str):
+            body = body.encode()
+        self.routes[path] = (status, headers or {"Content-Type": "text/html; charset=utf-8"}, body)
+        return self.base + path
+
+    def ollama(self, fn):
+        self.responder = fn
+
+    def chat_requests(self) -> list[dict]:
+        return [p for (m, path, _h, p) in self.requests if path == "/v1/chat/completions"]
+
+    def close(self):
+        self.server.shutdown()
+
+
+@pytest.fixture
+def web():
+    w = FakeWeb()
+    yield w
+    w.close()
+
+
+@pytest.fixture
+def db_url():
+    """A fresh database per test, migrated with the Python migrations (they own the schema)."""
+    admin = create_engine(ADMIN_URL, isolation_level="AUTOCOMMIT", future=True)
+    name = f"wc_{uuid.uuid4().hex[:16]}"
+    with admin.connect() as c:
+        c.execute(text(f'CREATE DATABASE "{name}"'))
+    url = ADMIN_URL.rsplit("/", 1)[0] + "/" + name
+    subprocess.run(
+        [sys.executable, "-c", "from app.db import init_db; init_db()"],
+        cwd=REPO, env={**os.environ, "DATABASE_URL": url}, check=True,
+    )
+    yield url
+    with admin.connect() as c:
+        c.execute(text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                       "WHERE datname = :n AND pid <> pg_backend_pid() AND backend_type = 'client backend'"),
+                  {"n": name})
+        c.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
+    admin.dispose()
+
+
+@pytest.fixture
+def db(db_url):
+    """SQLAlchemy engine on the test database, for seeding and asserting (autocommit)."""
+    eng = create_engine(db_url, isolation_level="AUTOCOMMIT", future=True)
+    yield eng
+    eng.dispose()
+
+
+def sql(engine, statement: str, **params):
+    """Run one statement; returns a list of row mappings (empty for writes without RETURNING)."""
+    with engine.connect() as c:
+        res = c.execute(text(statement), params)
+        return [dict(r) for r in res.mappings()] if res.returns_rows else []
+
+
+@pytest.fixture
+def run_worker(db_url, web):
+    """Run one worker cycle. NEWS_WORKER_CMD overrides the Python default (e.g. the Go binary)."""
+
+    def _run(extra_env: dict | None = None, timeout: int = 180,
+             args: list[str] | None = None) -> subprocess.CompletedProcess:
+        cmd = shlex.split(os.environ.get("NEWS_WORKER_CMD", "")) or [sys.executable, "-m", "app.worker", "--once"]
+        cmd += list(args or [])
+        env = {**os.environ, "DATABASE_URL": db_url, "OLLAMA_HOST": web.base,
+               "FLASK_SECRET_KEY": "worker-contract", "OLLAMA_TIMEOUT": "10",
+               **(extra_env or {})}
+        proc = subprocess.run(cmd, cwd=REPO, env=env, capture_output=True, text=True, timeout=timeout)
+        if proc.returncode not in (0, 1):
+            pytest.fail(f"worker crashed ({proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
+        return proc
+
+    return _run
+
+
+def rss(items: list[dict], title: str = "Fake feed") -> str:
+    """A minimal RSS 2.0 document. Each item: title, link, guid, description, pubDate, content."""
+    out = []
+    for it in items:
+        content = f"<content:encoded><![CDATA[{it['content']}]]></content:encoded>" if it.get("content") else ""
+        out.append(
+            f"<item><title>{it['title']}</title><link>{it['link']}</link>"
+            f"<guid>{it.get('guid', it['link'])}</guid>"
+            f"<description><![CDATA[{it.get('description', '')}]]></description>"
+            f"<pubDate>{it.get('pubDate', 'Thu, 03 Dec 2026 10:00:00 +0000')}</pubDate>{content}</item>"
+        )
+    return ('<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+            f"<channel><title>{title}</title><link>http://example.invalid/</link>"
+            f"<description>d</description>{''.join(out)}</channel></rss>")

@@ -1,0 +1,50 @@
+{
+ "secret": "golden-secret",
+ "cookies": [
+  {
+   "session": {
+    "user_id": 7,
+    "_permanent": true
+   },
+   "cookie": "eyJ1c2VyX2lkIjo3LCJfcGVybWFuZW50Ijp0cnVlfQ.axU46w.cSyrHQ0OpOMRPTQLe9gWE-c-l0Q"
+  },
+  {
+   "session": {
+    "oidc_pending": {
+     "state": "ssssssssssssssssssssssssssssssss",
+     "verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+    }
+   },
+   "cookie": ".eJyrVsrPTEmOL0jNS8nMS1eyqlYqLkksSVWyUiomAJR0lMpSizLTMlOLgKrLKARKtbUAWSY6Xw.axU46w.aSnCcX9UZVGkHeSERqBWMOi1q8M"
+  },
+  {
+   "session": {
+    "user_id": 1,
+    "_permanent": true,
+    "oidc_pending": {
+     "state": "abc",
+     "verifier": "def"
+    }
+   },
+   "cookie": ".eJwNyDEOgCAMBdC7_JnFtZchSIvpYDWluBDuLm98E6OLZ2XQkZBf8buYWIDChyQ8ynWvsdoFmuhRQkAoZ0XCJ65NxXewNKz1A0tZGy0.axU46w.cveredEsShxfAOlxMy2-67pSUGA"
+  }
+ ],
+ "hashes": [
+  {
+   "password": "correct horse battery",
+   "hash": "scrypt:32768:8:1$mBS35akRUDsTbv8J$4137ce9b7296caa58b64e49053972e9b713f236fb50e9de342db1fc624a5d849ad4178055e534b9b39743c04e45346d572ae4bde601738b243b8a0d081ae8223"
+  },
+  {
+   "password": "correct horse battery",
+   "hash": "pbkdf2:sha256:1000000$moBnSejSGnhcs7ak$0aac1a2b8cfada05a4ac258400dec232651b4afcc1e2350c66c5e1aea8ecf4f0"
+  },
+  {
+   "password": "correct horse battery",
+   "hash": "pbkdf2:sha256:1000$0SHn1LxPco0riHu9$678373ce713766ae9aafab47ea1613eea49a580e32cd2509e52d6d90c2438dbf"
+  },
+  {
+   "password": "correct horse battery",
+   "hash": "pbkdf2:sha512:1000$tptNJIEA2lPxrTmn$8c09188cd447f95c671174718e9c48c3f760237849af8a06830ea68cb53bbaaff4aab785c627ff00afe9de70098cf2c8bbb9c3184195aca2a4272abdacce8d9b"
+  }
+ ]
+}
