@@ -118,11 +118,11 @@ test.describe('theme', () => {
 });
 
 test('the favicon carries the unread count', async ({ page }) => {
-  // Drawn on a canvas, so the only observable is that the href became a data URL.
+  // An SVG data URL, so the count is readable straight out of the href.
   await expect
     .poll(() => page.evaluate(() =>
-      (document.getElementById('favicon') as HTMLLinkElement | null)?.href ?? ''))
-    .toMatch(/^data:image\/png/);
+      decodeURIComponent((document.getElementById('favicon') as HTMLLinkElement | null)?.href ?? '')))
+    .toMatch(/^data:image\/svg\+xml,<svg[\s\S]*<circle[\s\S]*>\d+\+?<\/text><\/svg>$/);
 });
 
 test.describe('touch', () => {
@@ -211,10 +211,25 @@ test.describe('the tab icon', () => {
     const icon = page.locator('link#favicon');
     await expect(icon).toHaveCount(1);          // exactly one, never a stray pair
     await expect.poll(
-      async () => (await icon.getAttribute('href'))?.startsWith('data:image/png'),
+      async () => (await icon.getAttribute('href'))?.startsWith('data:image/svg+xml,'),
       { timeout: 10_000 }).toBe(true);
-    // The declared type has to follow the content: the markup ships an SVG and
-    // this is a PNG.
-    await expect(icon).toHaveAttribute('type', 'image/png');
+    await expect(icon).toHaveAttribute('type', 'image/svg+xml');
+  });
+
+  test('never reads pixels back from a canvas (fingerprinting protection blanks them)', async ({ page }) => {
+    // LibreWolf ships privacy.resistFingerprinting on: toDataURL() then returns a
+    // blank or randomised image, and the tab showed noise. Make any read-back fail
+    // loudly, the way that protection effectively does, and the icon must still be right.
+    await page.addInitScript(() => {
+      HTMLCanvasElement.prototype.toDataURL = () => { throw new Error('canvas read-back blocked'); };
+      HTMLCanvasElement.prototype.toBlob = () => { throw new Error('canvas read-back blocked'); };
+    });
+    await signedIn(page);
+    await mockApi(page);
+    await page.goto('/');
+    await page.waitForSelector('.article-row');
+    await expect.poll(
+      async () => decodeURIComponent((await page.locator('link#favicon').getAttribute('href')) ?? ''),
+      { timeout: 10_000 }).toContain('>B</text>');
   });
 });
