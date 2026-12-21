@@ -31,6 +31,7 @@ type Server struct {
 	LLMTimeout time.Duration // OLLAMA_TIMEOUT
 	Getenv     func(string) string
 	Cfg        *config.Config // model defaults, threshold, snippet size; nil in tests
+	WebDir     string         // WEB_DIR: built SPA (web/dist); empty disables serving it
 
 	codec  *sessionCodec
 	router *router

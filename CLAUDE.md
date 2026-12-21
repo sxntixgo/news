@@ -32,7 +32,7 @@ Flask app in Docker; Ollama on Windows host; **Postgres 16** in the `db` compose
 - `templates/base.html` unregisters service workers, and **the scope is
   load-bearing**. It clears the pre-cut-over worker, which lived under
   `/static/`. It used to call `getRegistrations()` and unregister everything —
-  which returns every registration for the *origin*, and Caddy serves these pages
+  which returns every registration for the *origin*, and news-api serves these pages
   and the SPA from the same one, so signing in destroyed the SPA's own worker.
   Self-healing, therefore invisible, therefore it survived for months.
   `tests/test_auth.py` asserts the scoping, and `e2e/live.spec.ts` proves it
@@ -186,7 +186,7 @@ both clients.
 - Ollama calls are serialized intentionally — concurrent requests contend for GPU VRAM.
 
 ## Frontend
-- **`web/` is the reader**: Vite + React + TypeScript, served at `/` by Caddy. `shared/api.ts` is the one API contract, imported by both `web/` and `mobile/`.
+- **`web/` is the reader**: Vite + React + TypeScript, served at `/` by news-api itself (`WEB_DIR`, `worker-go/internal/web/spa.go`). `shared/api.ts` is the one API contract, imported by both `web/` and `mobile/`.
 - **`web/src/index.css` is the design system** — ~30 tokens whose *structure* still
   follows `job-application-tracker`, the file it was lifted from, but whose values are
   the whitespace redesign's warm cream and gold, not the blue-grey it replaced; do not
@@ -416,7 +416,7 @@ both clients.
   are different levers for different reasons.
 - **Every action needs a visible control**, not only a command-palette entry. Sign-out, Settings, Users, Insights, the Ollama log and Manage feeds were all palette-only at one point, which put the whole admin surface behind a shortcut. `design-system.spec.ts` asserts each is clickable without the palette, that a plain reader sees none of the admin ones, and that no icon-only button is nameless.
 - **The PWA is real again**: `public/manifest.webmanifest`, `public/sw.js` (app shell only — offline *reading* is still deferred, D2), and a production-only registration in `src/pwa.ts`. Registering on the dev server caches module URLs Vite is rewriting, and Playwright reuses a developer's own server.
-- Caddy sends `/api`, `/login`, `/register`, `/logout`, `/health` and `/static` to Flask; **everything else is the SPA**, so a deep link the SPA owns gets the SPA's routing rather than Flask's 404. `~/Dev/homestack/caddy/Caddyfile`.
+- **news-api serves the SPA itself.** `WEB_DIR` points at a built `web/dist`, and every path the router does not own — anything outside `/api/v1`, `/login*`, `/register*`, `/logout*`, `/health` and `/static` — gets an existing file or the `index.html` shell back, so a deep link the SPA owns gets the SPA's routing rather than a 404. Empty `WEB_DIR` disables it (the plain 404s of before). This is what news-web's Caddy did (`web/Caddyfile`, and `~/Dev/homestack/caddy/Caddyfile` sending `/api`, `/login`, `/register`, `/logout`, `/health` and `/static` to Flask and everything else to the static build); with one container there is no front-door split left to keep in sync.
 - `vite.config.ts` builds with `base: '/'`. It used to be `/app/` while both UIs coexisted; leaving that would emit asset URLs nothing serves.
 - **`localStorage` holds five keys, all display preferences**: `theme`, `density`, `photos`, `tags` and `sidebar-collapsed`. This line claimed only `theme` for a long time, and was wrong for three of them — the claim it was reaching for is the one below it, which is the one that matters. **Nothing credential-shaped is ever stored.** Auth is an HttpOnly + `SameSite=Strict` cookie the page cannot read, which is why the shell asks `/api/v1/me` whether it is signed in rather than looking.
 - **An empty list says why.** `GET /api/v1/articles` carries a `diagnosis` on an empty *first* page — `no_feeds`, `ollama_unreachable`, `model_missing`, `processing`, `all_hidden`, `caught_up` and so on. A bare "Nothing to read" is how a misconfigured model went unnoticed three times. The server decides the wording and whether it is admin-only; the client decides which screen the button opens, because the server has no idea this client is modal-based.

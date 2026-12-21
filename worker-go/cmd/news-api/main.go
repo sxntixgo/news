@@ -52,6 +52,7 @@ func run() error {
 	if staticDir == "" {
 		staticDir = "static"
 	}
+	webDir := os.Getenv("WEB_DIR") // built SPA (web/dist); empty = no SPA served, today's behaviour
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
@@ -65,6 +66,7 @@ func run() error {
 	s.OllamaEnv = cfg.OllamaHost
 	s.LLMTimeout = time.Duration(cfg.OllamaTimeout) * time.Second
 	s.Cfg = &cfg
+	s.WebDir = webDir
 
 	srv := &http.Server{Addr: host + ":" + port, Handler: s.Handler(staticDir),
 		ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 130 * time.Second}

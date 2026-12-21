@@ -104,6 +104,10 @@ func (rt *router) serve(s *Server, w http.ResponseWriter, r *http.Request) {
 	case api:
 		writeError(w, "No such endpoint.", 404)
 	default:
+		if s.WebDir != "" {
+			s.handleSPA(w, r)
+			return
+		}
 		http.NotFound(w, r)
 	}
 }
