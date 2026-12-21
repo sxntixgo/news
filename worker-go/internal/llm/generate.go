@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -33,49 +34,84 @@ type CallSink func(CallRecord) // set_call_sink's slot: one record per finished 
 
 // Client calls /v1/chat/completions on an OpenAI-compatible server; use NewClient.
 type Client struct {
-	http    *http.Client
-	baseURL string // env fallback endpoint: config's OLLAMA_HOST
-	Sink    CallSink
-	retry   []time.Duration // test seam for the _RETRY_BACKOFF waits
-	lastErr *CallError
+	http         *http.Client
+	baseURL      string // env fallback endpoint: config's OLLAMA_HOST
+	Sink         CallSink
+	retry        []time.Duration // test seam for the _RETRY_BACKOFF waits
+	mu           sync.Mutex      // guards the two fields below: one Client is shared across goroutines
+	lastErr      *CallError
+	jsonRejected map[string]bool // targets that 400'd on response_format: never send it to them again
 }
 
 // NewClient sets the timeout per call (OLLAMA_TIMEOUT) and default endpoint. The
 // http.Client follows redirects like follow_redirects=True: without it a proxy
 // upgrading HTTP to HTTPS 308s every call in silence.
 func NewClient(timeout time.Duration, baseURL string) *Client {
-	return &Client{http: &http.Client{Timeout: timeout}, baseURL: strings.TrimRight(baseURL, "/"), retry: []time.Duration{time.Second, 3 * time.Second}} // _RETRY_BACKOFF sans the never-slept 7s
+	return &Client{http: &http.Client{Timeout: timeout}, baseURL: strings.TrimRight(baseURL, "/"), retry: []time.Duration{time.Second, 3 * time.Second}, jsonRejected: map[string]bool{}} // _RETRY_BACKOFF sans the never-slept 7s
 }
 
-func (c *Client) LastError() *CallError { return c.lastErr } // last_error: why the last call failed; nil once a reply arrived
+func (c *Client) LastError() *CallError { // last_error: why the last call failed; nil once a reply arrived
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lastErr
+}
+
+func (c *Client) setLastErr(e *CallError) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lastErr = e
+}
+
+// acceptsJSONMode: has target never rejected response_format? LM Studio answers it
+// with a 400 on every call, so once one has, Generate stops paying for the rejection.
+func (c *Client) acceptsJSONMode(target string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.jsonRejected[target]
+}
+
+// rejectJSONMode remembers that target refused JSON mode; true is the first time for
+// it, which earns one Info log — later rejections (a racing twin) are Debug.
+func (c *Client) rejectJSONMode(target string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	first := !c.jsonRejected[target]
+	c.jsonRejected[target] = true
+	return first
+}
 
 // Generate posts prompt to model and returns text — parsed through validateJSON as
 // an object too when expectJSON. ok=false is Python's None: skip, log, continue.
 func (c *Client) Generate(ctx context.Context, prompt, model string, expectJSON bool, baseURL, action string) (string, map[string]any, bool) {
-	payload := map[string]any{"model": model, "stream": false, // every option generate() sends
-		"messages": []map[string]string{{"role": "user", "content": prompt}}}
-	if expectJSON { // JSON mode; LM Studio rejects it and the 400 branch retries without
-		payload["response_format"] = map[string]string{"type": "json_object"}
-	}
 	if baseURL == "" { // _base: an explicit URL beats the env default, no trailing slash matters
 		baseURL = c.baseURL
 	}
 	target := strings.TrimRight(baseURL, "/")
+	payload := map[string]any{"model": model, "stream": false, // every option generate() sends
+		"messages": []map[string]string{{"role": "user", "content": prompt}}}
+	if expectJSON && c.acceptsJSONMode(target) { // JSON mode; a remembered 400 (LM Studio) never sends it again
+		payload["response_format"] = map[string]string{"type": "json_object"}
+	}
 	started := time.Now()
-	for attempt := 0; attempt < maxRetries; attempt++ {
+	for attempt := 0; attempt < maxRetries; { // the JSON-mode retry below is free: only network failures count here
 		status, body, err := c.post(ctx, target, payload)
 		if err != nil { // ConnectError/TimeoutException: the only retryable failures.
-			slog.Warn("llm attempt failed", "attempt", attempt+1, "of", maxRetries, "err", err)
-			if attempt < maxRetries-1 {
-				time.Sleep(c.retry[attempt])
+			attempt++
+			slog.Warn("llm attempt failed", "attempt", attempt, "of", maxRetries, "err", err)
+			if attempt < maxRetries {
+				time.Sleep(c.retry[attempt-1])
 			}
 			continue
 		}
 		if status >= 400 { // raise_for_status's HTTPStatusError.
 			reason := strings.TrimSpace(clip(string(body), 300))
 			if _, sendingJSON := payload["response_format"]; status == 400 && sendingJSON && strings.Contains(reason, "response_format") {
-				slog.Info("server rejected JSON mode; retrying without it") // a server without JSON mode (LM Studio)
-				delete(payload, "response_format")                          // retrying without it is not our failure
+				if c.rejectJSONMode(target) { // a server without JSON mode (LM Studio): say it once per target
+					slog.Info("server rejected JSON mode; retrying without it")
+				} else {
+					slog.Debug("server rejected JSON mode; retrying without it")
+				}
+				delete(payload, "response_format") // retrying without it is not our failure, and costs no attempt
 				continue
 			}
 			hint := fmt.Sprintf("HTTP %d from the endpoint. Response: %s", status, reason)
@@ -104,7 +140,7 @@ func (c *Client) Generate(ctx context.Context, prompt, model string, expectJSON 
 			slog.Info("llm model answered only in thinking", "model", model, "chars", len(thinking))
 			text, fromThinking = thinking, true // whole budget went to reasoning; the answer, if any, is in it
 		}
-		c.lastErr = nil // clear_last_error: a reply arrived whatever it says
+		c.setLastErr(nil) // clear_last_error: a reply arrived whatever it says
 		if !expectJSON {
 			c.record(action, model, target, prompt, preview(text), status, started, true, "")
 			return text, nil, true
@@ -136,7 +172,7 @@ func badJSONWhy(model, text string, fromThinking bool) string {
 // response_preview — previewed reply, raw HTTP body, or "". Returns None's triple.
 func (c *Client) record(action, model, target, prompt, respPreview string, status int, started time.Time, ok bool, errMsg string) (string, map[string]any, bool) {
 	if !ok {
-		c.lastErr = &CallError{errMsg, model, target}
+		c.setLastErr(&CallError{errMsg, model, target})
 		slog.Error("Ollama call failed", "model", model, "endpoint", target, "err", errMsg)
 	}
 	if c.Sink != nil { // Python wraps the sink in try/except; a Go sink must not panic.

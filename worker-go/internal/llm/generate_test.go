@@ -1,11 +1,16 @@
 package llm
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -93,6 +98,188 @@ func TestGenerateDropsResponseFormatOn400(t *testing.T) {
 	}
 	if len(rec.recs) != 1 || c.LastError() != nil {
 		t.Errorf("recs = %+v", rec.recs)
+	}
+}
+
+// rejectingServer refuses response_format with a 400 naming it and answers anything
+// else normally, recording every payload it saw.
+func rejectingServer(payloads *[]map[string]any) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var p map[string]any
+		json.NewDecoder(r.Body).Decode(&p)
+		*payloads = append(*payloads, p)
+		if _, wantsJSON := p["response_format"]; wantsJSON {
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(`{"error":"Unsupported response_format"}`))
+			return
+		}
+		reply(w, map[string]any{"content": `{"score": 1}`})
+	}
+}
+
+// The rejection is remembered per target: the first call pays for the 400 (2 requests),
+// a second call to the same server never sends response_format again (1 request).
+func TestGenerateRemembersJSONModeRejection(t *testing.T) {
+	var payloads []map[string]any
+	c, url, _ := newClient(t, rejectingServer(&payloads))
+	for _, wantReqs := range []int{2, 3} {
+		if _, obj, ok := c.Generate(context.Background(), "P", "m", true, url, "test"); !ok || obj["score"] != float64(1) {
+			t.Fatalf("call ended obj=%v ok=%v", obj, ok)
+		}
+		if len(payloads) != wantReqs {
+			t.Fatalf("after call at %d requests: got %d payloads, want %d", wantReqs-1, len(payloads), wantReqs)
+		}
+	}
+	if payloads[2]["response_format"] != nil {
+		t.Errorf("second call still sent response_format: %v", payloads[2])
+	}
+}
+
+// A server that accepts JSON mode keeps getting it on every call.
+func TestGenerateKeepsJSONModeWhenAccepted(t *testing.T) {
+	var payloads []map[string]any
+	c, url, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		var p map[string]any
+		json.NewDecoder(r.Body).Decode(&p)
+		payloads = append(payloads, p)
+		reply(w, map[string]any{"content": `{"score": 1}`})
+	})
+	for i := 0; i < 2; i++ {
+		if _, _, ok := c.Generate(context.Background(), "P", "m", true, url, "test"); !ok {
+			t.Fatalf("call %d ended ok=false", i+1)
+		}
+	}
+	if len(payloads) != 2 {
+		t.Fatalf("payloads = %v", payloads)
+	}
+	for i, p := range payloads {
+		if p["response_format"] == nil {
+			t.Errorf("call %d stopped sending response_format: %v", i+1, p)
+		}
+	}
+}
+
+// Two targets are remembered independently: A's rejection must not silence JSON mode
+// for B (B pays its own 400), and afterwards neither pays again.
+func TestJSONRejectedIsPerTarget(t *testing.T) {
+	var aPayloads, bPayloads []map[string]any
+	srvA := httptest.NewServer(rejectingServer(&aPayloads))
+	t.Cleanup(srvA.Close)
+	srvB := httptest.NewServer(rejectingServer(&bPayloads))
+	t.Cleanup(srvB.Close)
+	c := NewClient(5*time.Second, "http://env-default:9")
+	c.retry = []time.Duration{0, 0}
+	for _, round := range []struct {
+		url          string
+		wantA, wantB int
+	}{
+		{srvA.URL, 2, 0}, // A rejects; B untouched
+		{srvB.URL, 2, 2}, // a global flag would have answered this with 2, 1 requests
+		{srvA.URL, 3, 2}, // both remembered: no further 400s anywhere
+		{srvB.URL, 3, 3},
+	} {
+		if _, _, ok := c.Generate(context.Background(), "P", "m", true, round.url, "test"); !ok {
+			t.Fatalf("call to %s ended ok=false", round.url)
+		}
+		if len(aPayloads) != round.wantA || len(bPayloads) != round.wantB {
+			t.Fatalf("after call: A=%d B=%d payloads, want A=%d B=%d", len(aPayloads), len(bPayloads), round.wantA, round.wantB)
+		}
+	}
+	if aPayloads[2]["response_format"] != nil || bPayloads[2]["response_format"] != nil {
+		t.Error("a remembered target sent response_format again")
+	}
+}
+
+// Only the first rejection per target makes noise; the line stays Info and repeats nothing.
+func TestJSONRejectionLoggedOncePerTarget(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	var payloads []map[string]any
+	c, url, _ := newClient(t, rejectingServer(&payloads))
+	for i := 0; i < 2; i++ {
+		if _, _, ok := c.Generate(context.Background(), "P", "m", true, url, "test"); !ok {
+			t.Fatalf("call %d ended ok=false", i+1)
+		}
+	}
+	out := logs.String()
+	if n := strings.Count(out, "server rejected JSON mode; retrying without it"); n != 1 {
+		t.Errorf("log has %d rejection lines, want exactly 1:\n%s", n, out)
+	}
+	if !strings.Contains(out, `level=INFO msg="server rejected JSON mode; retrying without it"`) {
+		t.Errorf("the one rejection line is not INFO:\n%s", out)
+	}
+}
+
+// The JSON-mode retry must not spend a network retry: the server rejects once then
+// dies mid-request, and the full maxRetries of real attempts remain.
+func TestJSONRejectionDoesNotSpendNetworkRetries(t *testing.T) {
+	var requests atomic.Int64 // an aborted connection's cleanup can overlap the next request
+	c, url, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		var p map[string]any
+		json.NewDecoder(r.Body).Decode(&p)
+		if _, wantsJSON := p["response_format"]; requests.Add(1) == 1 && wantsJSON {
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(`{"error":"Unsupported response_format"}`))
+			return
+		}
+		panic(http.ErrAbortHandler) // connection dies before any reply: the retryable class
+	})
+	if _, _, ok := c.Generate(context.Background(), "P", "m", true, url, "test"); ok {
+		t.Fatal("ok=true against a server that died")
+	}
+	if got := requests.Load(); got != 1+maxRetries { // the rejection alone must not have cost one of maxRetries
+		t.Errorf("server saw %d requests, want %d (1 rejection + %d attempts)", got, 1+maxRetries, maxRetries)
+	}
+	if le := c.LastError(); le == nil || le.Message != "Could not reach the endpoint after 3 attempts." {
+		t.Errorf("lastErr = %+v", le)
+	}
+}
+
+// One Client serves concurrent Generate calls: run this under -race — shared state
+// (the remembered rejections, last error) must be mutex-guarded.
+func TestConcurrentGenerate(t *testing.T) {
+	var requests, jsonMode atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		var p map[string]any
+		json.NewDecoder(r.Body).Decode(&p)
+		if _, wantsJSON := p["response_format"]; wantsJSON {
+			jsonMode.Add(1)
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(`{"error":"Unsupported response_format"}`))
+			return
+		}
+		reply(w, map[string]any{"content": `{"score": 1}`})
+	}))
+	t.Cleanup(srv.Close)
+	c := NewClient(5*time.Second, "http://env-default:9")
+	c.retry = []time.Duration{0, 0}
+	ok := make([]bool, 8)
+	var wg sync.WaitGroup
+	for i := range ok {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, _, ok[i] = c.Generate(context.Background(), "P", "m", true, srv.URL, "test")
+		}(i)
+	}
+	wg.Wait()
+	for i, pass := range ok {
+		if !pass {
+			t.Errorf("concurrent call %d ended ok=false", i)
+		}
+	}
+	reqs, jsonReqs := requests.Load(), jsonMode.Load() // every handler incremented before replying
+	if _, _, pass := c.Generate(context.Background(), "P", "m", true, srv.URL, "test"); !pass {
+		t.Fatal("call after the concurrent round ended ok=false")
+	}
+	if got := requests.Load(); got != reqs+1 { // a forgotten rejection costs 2 requests here
+		t.Errorf("post-race call cost %d requests, want 1", got-reqs)
+	}
+	if got := jsonMode.Load(); got != jsonReqs {
+		t.Errorf("post-race call sent response_format again (%d total)", got-jsonReqs)
 	}
 }
 
