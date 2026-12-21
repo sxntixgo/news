@@ -37,7 +37,10 @@ def test_ollama_probe_does_not_save(admin, web, db):
 
 def test_models_panel(admin, web, db):
     body = admin.get("/api/v1/settings/models").json()
-    assert_shape(body, "ModelSettings")
+    assert_shape(body, "ModelSettingsWithReason")
+    # "" means the list loaded; a non-empty string is why it did not. Optional
+    # in the contract because only the Go port sends it so far.
+    assert body.get("installed_error", "") == ""
     for a in body["actions"]:
         assert_shape(a, "ModelAction")
     ids = [a["id"] for a in body["actions"]]

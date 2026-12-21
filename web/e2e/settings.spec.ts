@@ -61,6 +61,35 @@ test('a model that is configured but not installed is called out', async ({ page
   await expect(row).toContainText('Suggested: llama3.2:3b');
 });
 
+test('a busy LLM server says so, and promises nothing was changed', async ({ page }) => {
+  // Registered after mockApi on purpose: a later route wins, so this replaces
+  // only the models response and everything else stays fixture-default.
+  await page.route('**/api/v1/settings/models', (r) => r.fulfill({ json: {
+    actions: [], installed: [], defaults: { scoring: 'llama3.2:3b', summary: 'llama3.2:3b' },
+    installed_error: 'ollama:11434 is busy (HTTP 503): LLM Bench is running a benchmark; retry in a few minutes.',
+  } }));
+  await openSettings(page);
+  const panel = page.locator('.settings-panel').nth(1);
+  // Busy is not dead. The server's own words carry the wait time, and the
+  // "check your setup" advice would send someone to fix nothing.
+  await expect(panel.locator('.error')).toContainText('is busy (HTTP 503)');
+  await expect(panel.locator('.error')).toContainText('stay as they are');
+  await expect(panel.locator('.error')).not.toContainText('Check the connection');
+});
+
+test('an unreachable LLM server still gives advice when no reason came back', async ({ page }) => {
+  // Flask does not send installed_error yet; the panel must degrade to the
+  // generic wording, not to an empty paragraph.
+  await page.route('**/api/v1/settings/models', (r) => r.fulfill({ json: {
+    actions: [], installed: [], defaults: { scoring: 'llama3.2:3b', summary: 'llama3.2:3b' },
+  } }));
+  await openSettings(page);
+  const panel = page.locator('.settings-panel').nth(1);
+  await expect(panel.locator('.error')).toContainText(
+    'Could not reach the LLM server, so the installed models are unknown.');
+  await expect(panel.locator('.error')).toContainText('Check the connection');
+});
+
 test('the panel explains why a job wants what it wants', async ({ page }) => {
   await openSettings(page);
   // The single most load-bearing text in Settings, and it was dropped entirely

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type {
-  ModelSettings, OllamaSettings, PromptSettings, ReaderSettings,
+  ModelSettingsWithReason, OllamaSettings, PromptSettings, ReaderSettings,
   RetentionSettings, TopicRule,
 } from '@shared/api';
 import { api } from '../api/client';
@@ -21,7 +21,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
         <strong>Settings</strong>
       </nav>
       <div className="modal-body">
-        <h3>Ollama</h3>
+        <h3>LLM server</h3>
         <OllamaPanel />
         <h3>Models</h3>
         <ModelsPanel />
@@ -82,26 +82,32 @@ function OllamaPanel() {
 }
 
 function ModelsPanel() {
-  const [state, setState] = useState<ModelSettings | null>(null);
+  const [state, setState] = useState<ModelSettingsWithReason | null>(null);
   useEffect(() => { api.modelSettings().then(setState).catch(() => {}); }, []);
   if (!state) return <p className="loading">Loading…</p>;
 
   const unreachable = state.installed.length === 0;
+  // The server says why it could not be listed, in the same words as Test
+  // connection. Busy is not dead: it asks for patience, and it must not read
+  // like a broken setup that needs fixing.
+  const problem = state.installed_error || '';
+  const busy = /\bis busy \(HTTP (503|429)\)/.test(problem);
 
   return (
     <div className="settings-panel">
       {unreachable && (
         <p className="error">
-          Could not reach Ollama, so the installed models are unknown and no
-          recommendation can be made. Check the connection above — a model
-          configured here but not installed there fails silently on every call.
+          {problem || 'Could not reach the LLM server, so the installed models are unknown.'}{' '}
+          {busy
+            ? 'Nothing has been changed: your saved model choices stay as they are until it answers again.'
+            : 'Check the connection above — a model configured here but not installed there fails silently on every call.'}
         </p>
       )}
       {/* The most load-bearing paragraph in Settings: it is the knowledge that
           stops someone picking a model that fails on every call, and it was
           dropped entirely when this panel was ported from the server UI. */}
       <p className="muted">
-        Each job can use a different model, chosen from what your Ollama
+        Each job can use a different model, chosen from what your LLM server
         actually has. Recommendations weigh two things: whether the job needs
         structured JSON, and whether it runs on every article or only
         occasionally. <strong>Reasoning models</strong> (gpt-oss, deepseek-r1
@@ -143,9 +149,8 @@ function ModelsPanel() {
 
             {a.installed === false && (
               <p className="ollama-result ollama-result-bad">
-                <strong>{a.current}</strong> is not installed on this Ollama
-                server, so this job fails every time. Pick one of the models
-                listed.
+                <strong>{a.current}</strong> is not installed on this LLM server,
+                so this job fails every time. Pick one of the models listed.
               </p>
             )}
             {a.suboptimal && (
@@ -393,7 +398,7 @@ function PromptsPanel() {
 
       <h4>What is actually sent</h4>
       <p className="muted">
-        Rendered with a real article. The Ollama log truncates at 1,500
+        Rendered with a real article. The LLM server log truncates at 1,500
         characters and the scoring prompt is about twice that, so this is the
         only place the whole thing is visible.
       </p>

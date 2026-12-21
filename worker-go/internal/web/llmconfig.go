@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -206,9 +207,59 @@ func (s *Server) envBase() string { return strings.TrimRight(s.OllamaEnv, "/") }
 
 var modelsClient = &http.Client{Timeout: 10 * time.Second}
 
-type httpStatusError struct{ code int }
+// httpStatusError is a server that answered and refused. The message is the
+// server's own explanation — "busy, retry in a few minutes" asks for patience,
+// a bare status code asks for a fix, and only the body says which.
+type httpStatusError struct {
+	code    int
+	message string
+}
 
-func (e httpStatusError) Error() string { return fmt.Sprintf("HTTP %d", e.code) }
+func (e httpStatusError) Error() string {
+	if e.message == "" {
+		return fmt.Sprintf("HTTP %d", e.code)
+	}
+	return fmt.Sprintf("HTTP %d: %s", e.code, e.message)
+}
+
+// busyStatus is a server that is up and simply cannot serve right now.
+func busyStatus(code int) bool {
+	return code == http.StatusServiceUnavailable || code == http.StatusTooManyRequests
+}
+
+// errorDetail is why an OpenAI-compatible server says it failed: error.message,
+// or a plain error string, or the first 200 characters of whatever it sent —
+// quoted so a proxy's whole HTML page cannot become the reader's diagnosis.
+func errorDetail(body io.Reader) string {
+	raw, err := io.ReadAll(io.LimitReader(body, 4096))
+	if err != nil {
+		return ""
+	}
+	text := strings.TrimSpace(string(raw))
+	if text == "" {
+		return ""
+	}
+	var payload struct {
+		Error any `json:"error"`
+	}
+	if json.Unmarshal([]byte(text), &payload) == nil {
+		switch e := payload.Error.(type) {
+		case map[string]any:
+			if msg, _ := e["message"].(string); strings.TrimSpace(msg) != "" {
+				return strings.TrimSpace(msg)
+			}
+		case string:
+			if strings.TrimSpace(e) != "" {
+				return strings.TrimSpace(e)
+			}
+		}
+	}
+	runes := []rune(text)
+	if len(runes) > 200 {
+		runes = runes[:200]
+	}
+	return string(runes)
+}
 
 func fetchModels(target string) ([]string, error) {
 	resp, err := modelsClient.Get(target + "/v1/models")
@@ -217,7 +268,7 @@ func fetchModels(target string) ([]string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return nil, httpStatusError{resp.StatusCode}
+		return nil, httpStatusError{code: resp.StatusCode, message: errorDetail(resp.Body)}
 	}
 	var data struct {
 		Data []map[string]any `json:"data"`
@@ -237,11 +288,20 @@ func fetchModels(target string) ([]string, error) {
 
 // listModels is list_models: empty on any failure.
 func listModels(base string) []string {
-	m, err := fetchModels(strings.TrimRight(base, "/"))
-	if err != nil {
-		return []string{}
-	}
+	m, _ := listModelsWithReason(base)
 	return m
+}
+
+// listModelsWithReason is list_models plus why it failed, in the same words the
+// connection test uses: a panel that only knows "no models" cannot tell a busy
+// server from a dead one either. "" means the list loaded.
+func listModelsWithReason(base string) ([]string, string) {
+	target := strings.TrimRight(base, "/")
+	m, err := fetchModels(target)
+	if err != nil {
+		return []string{}, unreachableMessage(target, err)
+	}
+	return m, ""
 }
 
 // probe is ollama_client.probe: (ok, message, models), saying why it failed.
@@ -249,22 +309,35 @@ func probe(base string) (bool, string, []string) {
 	target := strings.TrimRight(base, "/")
 	models, err := fetchModels(target)
 	if err != nil {
-		var se httpStatusError
-		var ne net.Error
-		switch {
-		case errors.Is(err, syscall.ECONNREFUSED):
-			return false, "Connection refused — nothing listening on " + target + ".", []string{}
-		case errors.As(err, &ne) && ne.Timeout(), errors.Is(err, os.ErrDeadlineExceeded):
-			return false, "Timed out reaching " + target + ".", []string{}
-		case errors.As(err, &se):
-			return false, fmt.Sprintf("%s returned HTTP %d.", target, se.code), []string{}
-		}
-		return false, fmt.Sprintf("Could not reach %s: %v", target, err), []string{}
+		return false, unreachableMessage(target, err), []string{}
 	}
 	if len(models) == 0 {
 		return true, "Reachable, but no models are installed on " + target + ".", []string{}
 	}
 	return true, fmt.Sprintf("Connected to %s — %d model(s) installed.", target, len(models)), models
+}
+
+// unreachableMessage is probe's failure wording: what could not be used about
+// the server, and why.
+func unreachableMessage(target string, err error) string {
+	var se httpStatusError
+	var ne net.Error
+	switch {
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "Connection refused — nothing listening on " + target + "."
+	case errors.As(err, &ne) && ne.Timeout(), errors.Is(err, os.ErrDeadlineExceeded):
+		return "Timed out reaching " + target + "."
+	case errors.As(err, &se):
+		suffix := ""
+		if se.message != "" {
+			suffix = ": " + se.message
+		}
+		if busyStatus(se.code) {
+			return fmt.Sprintf("%s is busy (HTTP %d)%s.", target, se.code, suffix)
+		}
+		return fmt.Sprintf("%s returned HTTP %d%s.", target, se.code, suffix)
+	}
+	return fmt.Sprintf("Could not reach %s: %v", target, err)
 }
 
 // ── why the list is empty ──────────────────────────────────────────────────────

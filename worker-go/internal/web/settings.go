@@ -95,7 +95,7 @@ func (s *Server) ollamaTest(c *ctx) {
 
 func (s *Server) modelsGet(c *ctx) {
 	ctx := c.Context()
-	installed := listModels(s.ollamaBase(ctx))
+	installed, installedErr := listModelsWithReason(s.ollamaBase(ctx))
 	actions := []map[string]any{}
 	for _, r := range s.currentModels(ctx, installed) {
 		var inst any
@@ -109,7 +109,8 @@ func (s *Server) modelsGet(c *ctx) {
 			"recommended": r.Suggested, "why": r.Why, "suboptimal": r.Suboptimal})
 	}
 	c.json(map[string]any{"actions": actions, "installed": installed,
-		"defaults": map[string]any{"scoring": s.defaultModel("scoring"), "summary": s.defaultModel("summary")}})
+		"installed_error": installedErr,
+		"defaults":        map[string]any{"scoring": s.defaultModel("scoring"), "summary": s.defaultModel("summary")}})
 }
 
 func (s *Server) modelsSave(c *ctx) {

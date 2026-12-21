@@ -264,6 +264,16 @@ export interface ModelSettings {
   defaults: { scoring: string; summary: string };
 }
 
+/** What GET and POST /settings/models actually answer. The Go port also says
+ *  *why* the installed list could not be loaded, in the same words as the
+ *  connection test ("… is busy (HTTP 503): retry in a few minutes"); "" when it
+ *  loaded. It is not inside `ModelSettings` because that interface is pinned to
+ *  Flask's exact keys by `tests/test_api_contract.py`, and Python does not send
+ *  this yet — the field moves up when it does. */
+export interface ModelSettingsWithReason extends ModelSettings {
+  installed_error?: string;
+}
+
 export interface ReaderSettings {
   declickbait: boolean;
   content_filter_mode: string;
