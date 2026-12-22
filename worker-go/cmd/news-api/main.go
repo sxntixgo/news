@@ -16,12 +16,25 @@ import (
 
 	"github.com/sxntixgo/news/worker-go/internal/config"
 	"github.com/sxntixgo/news/worker-go/internal/db"
+	"github.com/sxntixgo/news/worker-go/internal/migrate"
 	"github.com/sxntixgo/news/worker-go/internal/web"
 )
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
 		os.Exit(healthcheck())
+	}
+	// `news-api migrate` upgrades the database to head and exits; compose will run
+	// it as a one-shot service before web/worker start. It dispatches ahead of
+	// everything (and needs only DATABASE_URL, not the API's full config) because
+	// migrations belong while nothing else is touching the schema — the server
+	// itself never self-migrates on startup.
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if err := migrate.UpFromURL(context.Background(), os.Getenv("DATABASE_URL")); err != nil {
+			fmt.Fprintln(os.Stderr, "news-api:", err)
+			os.Exit(1)
+		}
+		return
 	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "news-api:", err)

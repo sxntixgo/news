@@ -137,6 +137,21 @@ Run the test suite (Ollama and feedparser are mocked — no live services needed
 pytest tests/ --cov=app
 ```
 
+### Schema migrations
+
+`migrations/versions/` is the Alembic chain. `worker-go/internal/migrate/` carries
+the same revisions as embedded SQL for the Go API binary, which applies them with:
+
+```bash
+cd worker-go && go run ./cmd/news-api migrate   # or: news-api migrate in a container
+```
+
+Both stamp the same `alembic_version` table, so either runner picks up where the
+other stopped. **The server never migrates itself on boot** — run `migrate` as a
+one-shot (compose: `command: ["migrate"]`) before web/worker start. When you add an
+Alembic revision, port it to `worker-go/internal/migrate/sql/` too, and verify with
+`bash worker-go/scripts/migrations-equal.sh`.
+
 ### Live end-to-end suite
 
 The Playwright `live` project is the only browser suite that crosses
