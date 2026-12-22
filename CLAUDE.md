@@ -2,7 +2,11 @@
 
 ## What this is
 Single-user, self-hosted RSS reader with LLM-powered relevance ranking.
-Flask app in Docker; Ollama on Windows host; **Postgres 16** in the `db` compose service.
+**Production (moon, since 2026-12-21) is Go only**: `news-api` (worker-go/cmd/news-api; also serves the built SPA via
+`WEB_DIR`) and `news-worker` (the scheduler), plus a one-shot `news-api migrate`. The database is `betterread` in moon's
+shared Postgres 17; the LLM endpoint is `http://ollama-proxy:11434`, which is moon's edge Caddy (adds the bearer token,
+forwards to LM Studio on atlas). The Flask app under `app/` and the repo's own `docker-compose.yml` (Flask, Python
+worker, Postgres 16 `db`) remain for local development and the Python test suite until Python is removed.
 
 ## Key files
 - `app/__init__.py` — Flask app factory (`create_app`). Start here.
@@ -68,7 +72,7 @@ Flask app in Docker; Ollama on Windows host; **Postgres 16** in the `db` compose
 - `app/pipeline_status.py` — why the reading list is empty. Ordered by what the reader should act on first: no feeds, then Ollama unreachable, then a model that is not installed, then simply waiting, then everything hidden, then caught up. The list only shows `status='summarized'`, so poll -> score -> summarize must all complete before anything appears; a blank page for every one of those states is how a misconfigured model went unnoticed three times.
 - `app/worker.py` — the scheduler **process** (`python -m app.worker`). APScheduler is in-process, so hosting it in gunicorn means one scheduler per worker and every job firing N times. `RUN_SCHEDULER_IN_WEB=1` opts back into the old behaviour.
 - `app/retention.py` — pruning + bulk clear-read. **Touches `articles` and per-user state only** (see the scope test in `tests/test_retention.py`).
-- `worker-go/internal/migrate/` — the Alembic chain ported into Go: 14 revisions as embedded SQL (`sql/NN_<revision>.sql`) plus the two row-touching steps as Go data migrations, applied by **`news-api migrate`** (one-shot; exits non-zero on failure). It stamps **Alembic's own `alembic_version` table**, created with Alembic's exact DDL when missing, so a database migrated by either runner is adoptable by the other; an unknown stamp aborts rather than guessing, and a session advisory lock serializes concurrent runs. **The server never self-migrates** — run `migrate` as a one-shot (compose: `command: ["migrate"]`) before web/worker start. **A new revision must be added in both places**: `migrations/versions/` *and* a numbered file plus the chain slice here; `bash worker-go/scripts/migrations-equal.sh` proves both runners still build one schema (pg_dump diff, empty = equal).
+- `worker-go/internal/migrate/` — the Alembic chain ported into Go: 14 revisions as embedded SQL (`sql/NN_<revision>.sql`) plus the two row-touching steps (title entities: a Go step; per-user preferences: SQL), applied by **`news-api migrate`** (one-shot; exits non-zero on failure). It stamps **Alembic's own `alembic_version` table**, created with Alembic's exact DDL when missing, so a database migrated by either runner is adoptable by the other; an unknown stamp aborts rather than guessing, and a session advisory lock serializes concurrent runs. **The server never self-migrates** — run `migrate` as a one-shot (compose: `command: ["migrate"]`) before web/worker start. **A new revision must be added in both places**: `migrations/versions/` *and* a numbered file plus the chain slice here; `bash worker-go/scripts/migrations-equal.sh` proves both runners still build one schema (pg_dump diff, empty = equal).
 
 ## Running locally
 ```
