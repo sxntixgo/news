@@ -1,4 +1,4 @@
-// Command news-worker is the Go port of app/worker.py (see docs/plans/2026-12-04-go-worker-plan.md).
+// Command news-worker is the Go port of the removed worker.py (see docs/plans/2026-12-04-go-worker-plan.md).
 package main
 
 import (
@@ -20,7 +20,7 @@ import (
 	"github.com/sxntixgo/news/worker-go/internal/jobs"
 )
 
-// Exit codes follow app/worker.py under argparse: a usage error is 2, and main()
+// Exit codes follow worker.py under argparse: a usage error is 2, and main()
 // turns a failed step of --once into a 1 that SystemExit carries out.
 const (
 	exitOK    = 0
@@ -33,7 +33,7 @@ var stderr io.Writer = os.Stderr
 
 func main() { os.Exit(run(os.Args[1:])) }
 
-// jobFlags collects a repeatable --job, which is what app/worker.py's action="append" is.
+// jobFlags collects a repeatable --job, which is what worker.py's action="append" is.
 type jobFlags []string
 
 func (j *jobFlags) String() string         { return strings.Join(*j, ",") }
@@ -90,7 +90,7 @@ func run(args []string) int {
 	if *once {
 		return runOnce(context.Background(), deps, jobs.All, only)
 	}
-	// app/worker.py: the scheduler runs until SIGTERM/SIGINT, then lets running jobs finish.
+	// worker.py: the scheduler runs until SIGTERM/SIGINT, then lets running jobs finish.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	period := time.Duration(cfg.PollIntervalMinutes) * time.Minute

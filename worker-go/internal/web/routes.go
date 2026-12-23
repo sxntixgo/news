@@ -11,7 +11,7 @@ const (
 	del  = http.MethodDelete
 )
 
-// routes is the whole URL map: app/views (four pages + SSO) and app/api (66 under /api/v1).
+// routes is the whole URL map: views (four pages + SSO) and api (66 under /api/v1).
 func (s *Server) routes() {
 	rt := &router{}
 	s.router = rt

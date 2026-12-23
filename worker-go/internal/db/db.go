@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// DB wraps the pool app/db.py's engine is: one per process, handed to every job.
+// DB wraps the pool db.py's engine is: one per process, handed to every job.
 type DB struct {
 	pool *pgxpool.Pool
 }
@@ -28,7 +28,7 @@ func Open(ctx context.Context, dsn string) (*DB, error) {
 // Close releases every connection in the pool.
 func (d *DB) Close() { d.pool.Close() }
 
-// GetSetting reads settings.value, or def when the key has no row — app/db.py get_setting.
+// GetSetting reads settings.value, or def when the key has no row — db.py get_setting.
 func (d *DB) GetSetting(ctx context.Context, key, def string) (string, error) {
 	var value string
 	err := d.pool.QueryRow(ctx, `SELECT value FROM settings WHERE key = $1`, key).Scan(&value)

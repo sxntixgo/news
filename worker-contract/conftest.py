@@ -1,19 +1,18 @@
 """Worker contract suite: black-box tests of one worker cycle, judged by the database.
 
-The worker (Python `python -m app.worker --once`, or the Go port) is run as a subprocess against
-a fresh, migrated Postgres, with feeds, article pages and Ollama all served by one local fake HTTP
-server. Tests seed rows, run the worker, and assert on rows and on what was sent to Ollama — never
-on Python internals, so the same tests judge the Go worker (NEWS_WORKER_CMD).
+The Go worker (NEWS_WORKER_CMD — a command that runs one cycle and exits) is run as a subprocess
+against a fresh, migrated Postgres, with feeds, article pages and Ollama all served by one local
+fake HTTP server. Tests seed rows, run the worker, and assert on rows and on what was sent to
+Ollama — never on internals, so the suite keeps describing behavior rather than implementation.
 
     TEST_DATABASE_URL=postgresql+psycopg://betterread:betterread@127.0.0.1:15461/betterread \
-      .venv/bin/pytest worker-contract -q
+      .venv-contracts/bin/pytest worker-contract -q
 """
 
 import json
 import os
 import shlex
 import subprocess
-import sys
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -109,15 +108,15 @@ def web():
 
 @pytest.fixture
 def db_url():
-    """A fresh database per test, migrated with the Python migrations (they own the schema)."""
+    """A fresh database per test, migrated by `news-api migrate` (it owns the schema now)."""
     admin = create_engine(ADMIN_URL, isolation_level="AUTOCOMMIT", future=True)
     name = f"wc_{uuid.uuid4().hex[:16]}"
     with admin.connect() as c:
         c.execute(text(f'CREATE DATABASE "{name}"'))
     url = ADMIN_URL.rsplit("/", 1)[0] + "/" + name
     subprocess.run(
-        [sys.executable, "-c", "from app.db import init_db; init_db()"],
-        cwd=REPO, env={**os.environ, "DATABASE_URL": url}, check=True,
+        shlex.split(os.environ.get("NEWS_MIGRATE_CMD") or "go run ./cmd/news-api") + ["migrate"],
+        cwd=REPO / "worker-go", env={**os.environ, "DATABASE_URL": url}, check=True, capture_output=True,
     )
     yield url
     with admin.connect() as c:
@@ -145,16 +144,17 @@ def sql(engine, statement: str, **params):
 
 @pytest.fixture
 def run_worker(db_url, web):
-    """Run one worker cycle. NEWS_WORKER_CMD overrides the Python default (e.g. the Go binary)."""
+    """Run one worker cycle. NEWS_WORKER_CMD names the command — a Go news-worker build."""
 
     def _run(extra_env: dict | None = None, timeout: int = 180,
              args: list[str] | None = None) -> subprocess.CompletedProcess:
-        cmd = shlex.split(os.environ.get("NEWS_WORKER_CMD", "")) or [sys.executable, "-m", "app.worker", "--once"]
-        cmd += list(args or [])
+        raw = (os.environ.get("NEWS_WORKER_CMD") or "").strip()
+        assert raw, "set NEWS_WORKER_CMD to a command that runs one worker cycle and exits"
+        cmd = shlex.split(raw) + list(args or [])
         env = {**os.environ, "DATABASE_URL": db_url, "OLLAMA_HOST": web.base,
                "FLASK_SECRET_KEY": "worker-contract", "OLLAMA_TIMEOUT": "10",
                **(extra_env or {})}
-        proc = subprocess.run(cmd, cwd=REPO, env=env, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(cmd, cwd=REPO / "worker-go", env=env, capture_output=True, text=True, timeout=timeout)
         if proc.returncode not in (0, 1):
             pytest.fail(f"worker crashed ({proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
         return proc

@@ -9,7 +9,7 @@ import (
 	"github.com/sxntixgo/news/worker-go/internal/jobs"
 )
 
-// trigger says when a job next fires after a given moment (app/scheduler.py's triggers).
+// trigger says when a job next fires after a given moment (scheduler.py's triggers).
 type trigger func(after time.Time) time.Time
 
 // every is APScheduler's "interval" trigger: anchor + k·period, first fire strictly after `after`.

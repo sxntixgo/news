@@ -86,7 +86,7 @@ func TestEnvOverrides(t *testing.T) {
 }
 
 func TestScoringBatchSizeHasFloorOfOne(t *testing.T) {
-	// app/pipeline.py: max(1, int(SCORING_BATCH_SIZE)).
+	// pipeline.py: max(1, int(SCORING_BATCH_SIZE)).
 	for _, raw := range []string{"0", "-4"} {
 		cfg, err := Load(env(map[string]string{"SCORING_BATCH_SIZE": raw}))
 		if err != nil {

@@ -1,6 +1,6 @@
 package web
 
-// User administration, ranking insights and the Ollama call log (app/api/admin.py), admin-only.
+// User administration, ranking insights and the Ollama call log (api/admin.py), admin-only.
 // The guard rails: the last admin cannot be demoted or deleted, and nobody deletes themselves.
 
 import (

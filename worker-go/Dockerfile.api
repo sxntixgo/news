@@ -2,7 +2,7 @@
 # on distroless (no shell, non-root) — one image, so no separate news-web container is needed.
 # Build from the repo root, because static/, web/ and shared/ all come into it:
 #   docker build -f worker-go/Dockerfile.api -t news-api .
-# Migrations stay with the Python image (alembic): run them before this starts.
+# Schema first: run `news-api migrate` (this same image, command ["migrate"]) before booting the server.
 
 # The SPA build, exactly as web/Dockerfile does it; two stages so the host needs no Node.
 FROM node:22-alpine AS web

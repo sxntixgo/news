@@ -1,14 +1,15 @@
 """API contract suite: black-box HTTP tests of the news web server.
 
-The server (Python by default, or the Go port via NEWS_API_CMD) runs as a subprocess on a fresh
-database cloned from a migrated template, with Ollama, feeds and an OpenID provider served by one
-local fake HTTP server. Tests talk HTTP and assert on status codes, JSON bodies (shapes checked
-against shared/api.ts) and database rows -- never on Python internals.
+The server -- the Go news-api (worker-go/internal/web), since Python left the stack on
+2026-12-22 -- runs as a subprocess on a fresh database cloned from a migrated template, with
+Ollama, feeds and an OpenID provider served by one local fake HTTP server. Tests talk HTTP and
+assert on status codes, JSON bodies (shapes checked against shared/api.ts) and database rows.
 
     TEST_DATABASE_URL=postgresql+psycopg://betterread:betterread@127.0.0.1:15461/betterread \\
-      .venv/bin/pytest api-contract -q
+      .venv-contracts/bin/pytest api-contract -q
 
-NEWS_API_CMD is a command line that serves on $PORT (e.g. the Go binary).
+NEWS_API_CMD is a command line that serves on $PORT; unset, the harness builds one with
+`go build ./cmd/news-api`. The same binary's `migrate` subcommand builds each template database.
 """
 
 import json
@@ -17,7 +18,7 @@ import re
 import shlex
 import socket
 import subprocess
-import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -36,10 +37,25 @@ ADMIN_URL = os.environ.get(
 )
 SECRET = "api-contract-secret"
 PASSWORD = "correct horse battery"  # >= 10 characters, the app's minimum
-PYTHON_SERVER = (
-    "import os; from app import create_app; "
-    "create_app().run(host='127.0.0.1', port=int(os.environ['PORT']), threaded=True)"
-)
+
+
+# ── the server command ─────────────────────────────────────────────────────────
+
+_API_CMD = None
+
+
+def _api_cmd():
+    """Command line that starts a news-api: NEWS_API_CMD, else one `go build` per run."""
+    global _API_CMD
+    raw = (os.environ.get("NEWS_API_CMD") or "").strip()
+    if raw:
+        return shlex.split(raw)
+    if _API_CMD is None:
+        out = Path(tempfile.gettempdir()) / f"news-api-contract-{os.getpid()}"
+        subprocess.run(["go", "build", "-o", str(out), "./cmd/news-api"],
+                       cwd=REPO / "worker-go", check=True)
+        _API_CMD = [str(out)]
+    return list(_API_CMD)
 
 
 # ── the shared contract ────────────────────────────────────────────────────────
@@ -194,9 +210,10 @@ def template_db():
     with admin.connect() as c:
         c.execute(text(f'CREATE DATABASE "{name}"'))
     url = ADMIN_URL.rsplit("/", 1)[0] + "/" + name
-    subprocess.run([sys.executable, "-c", "from app.db import init_db; init_db()"],
-                   cwd=REPO, env={**os.environ, "DATABASE_URL": url}, check=True,
-                   capture_output=True)
+    # `news-api migrate` is the only migrator since Python was dropped: it reads
+    # DATABASE_URL and applies worker-go/internal/migrate/sql in Alembic's order.
+    subprocess.run(_api_cmd() + ["migrate"], cwd=REPO / "worker-go",
+                   env={**os.environ, "DATABASE_URL": url}, check=True, capture_output=True)
     _drop_connections = create_engine(url)  # make sure nothing is left connected
     _drop_connections.dispose()
     yield name
@@ -240,14 +257,17 @@ class Server:
     def __init__(self, db_url, web, extra_env):
         self.port = _free_port()
         self.base = f"http://127.0.0.1:{self.port}"
-        cmd = shlex.split(os.environ.get("NEWS_API_CMD", "")) or [sys.executable, "-c", PYTHON_SERVER]
+        cmd = _api_cmd()
         env = {**os.environ, "DATABASE_URL": db_url, "PORT": str(self.port),
                "FLASK_SECRET_KEY": SECRET, "OLLAMA_HOST": web.base, "OLLAMA_TIMEOUT": "10",
-               "RUN_SCHEDULER_IN_WEB": "", **extra_env}
+               # the binary resolves STATIC_DIR relative to its cwd (worker-go/); the
+               # login pages themselves are embedded in the Go binary.
+               "STATIC_DIR": str(REPO / "static"), **extra_env}
         for k in [k for k, v in env.items() if v is None]:
             del env[k]
         self.log = open(Path(os.environ.get("TMPDIR", "/tmp")) / f"news-api-{self.port}.log", "w+")
-        self.proc = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.proc = subprocess.Popen(cmd, cwd=REPO / "worker-go", env=env, stdout=self.log,
+                                     stderr=subprocess.STDOUT)
         deadline = time.time() + 30
         while time.time() < deadline:
             if self.proc.poll() is not None:

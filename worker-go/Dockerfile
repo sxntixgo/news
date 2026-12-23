@@ -1,6 +1,6 @@
 # The news worker in Go: a static binary on distroless (no shell, non-root).
-# Migrations stay with the Python web service (alembic on boot): start this after `news` is healthy.
-# Same command line as `python -m app.worker`: no flags runs the scheduler, --once one cycle.
+# Start this after `news-api migrate` has run; the server does not self-migrate.
+# Same command line as the old Python worker: no flags runs the scheduler, --once one cycle.
 FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./

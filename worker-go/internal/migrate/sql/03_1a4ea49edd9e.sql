@@ -1,4 +1,4 @@
--- Source: migrations/versions/1a4ea49edd9e_pipeline_runs.py
+-- Source revision: Alembic 1a4ea49edd9e_pipeline_runs.py (migrations/ was deleted with Python on 2026-12-22)
 -- Generated with: alembic upgrade 832d3649d98b:1a4ea49edd9e --sql
 
 CREATE TABLE pipeline_runs (

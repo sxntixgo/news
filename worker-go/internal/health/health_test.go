@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// The backoff ladder from app/health.py RETRY_BACKOFF_HOURS, indexed by
+// The backoff ladder from health.py RETRY_BACKOFF_HOURS, indexed by
 // failures past AUTO_PAUSE_AFTER_FAILURES (5). A feed that keeps failing is
 // probed ever more slowly rather than hammered or abandoned.
 func TestBackoffWidensWithFailures(t *testing.T) {
@@ -27,7 +27,7 @@ func TestBackoffWidensWithFailures(t *testing.T) {
 	}
 }
 
-// dueForRetry is app/health.py due_for_retry: a feed never probed is always
+// dueForRetry is health.py due_for_retry: a feed never probed is always
 // due; otherwise its own window must have elapsed — at the boundary inclusive.
 func TestDueForRetry(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)

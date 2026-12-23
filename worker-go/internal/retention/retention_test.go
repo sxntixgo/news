@@ -2,7 +2,7 @@ package retention
 
 import "testing"
 
-// app/retention.py retention_days: max(0, int(raw)) with the default on any
+// retention.py retention_days: max(0, int(raw)) with the default on any
 // unparsable value. A negative setting clamps to 0, which disables pruning —
 // it never becomes a zero-day window that hoovers the table.
 func TestRetentionDaysParsing(t *testing.T) {

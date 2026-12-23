@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// goldenCase is one call recorded by worker-go/scripts/golden.py.
+// goldenCase is one recorded Python call. The recorder (scripts/golden.py) was
+// deleted with Python on 2026-12-22; these vectors are now fixed reference data.
 type goldenCase struct {
 	Args   []json.RawMessage          `json:"args"`
 	Kwargs map[string]json.RawMessage `json:"kwargs"`

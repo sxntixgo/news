@@ -7,9 +7,6 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-betterread}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # Old SQLite file stays mounted read-only so the one-shot import can
-      # reach it. Safe to drop once the migration is done and verified.
-      - ./data:/legacy:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-betterread} -d ${POSTGRES_DB:-betterread}"]
       interval: 5s
@@ -17,14 +14,30 @@ services:
       retries: 10
     restart: unless-stopped
 
-  web:
-    build: .
+  # One-shot schema runner. `news-api migrate` (worker-go/internal/migrate) is the only
+  # migrator since Python was dropped on 2026-12-22; the server never self-migrates.
+  migrate:
+    build:
+      context: .
+      dockerfile: worker-go/Dockerfile.api
+    command: ["migrate"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://betterread:betterread@db:5432/betterread}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: worker-go/Dockerfile.api
     # Bound to localhost: Tailscale reaches it from there, the rest of the LAN
     # does not. Matches what docs/plan.md specified originally.
     ports:
       - "127.0.0.1:5001:5000"
-    volumes:
-      - ./data:/app/data
     env_file:
       - .env
     environment:
@@ -32,25 +45,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     extra_hosts:
       - "host.docker.internal:host-gateway"  # Required for Linux containers to reach Windows host
     restart: unless-stopped
-    healthcheck:
-      # /health is 503 when feeds are all paused or nothing has been ingested
-      # for hours — a container that answers HTTP but ingests nothing is not healthy.
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 15s
+    # The image carries its own /news-api -healthcheck (distroless has no shell).
 
-  # APScheduler lives here, not in a gunicorn worker: one scheduler per worker
-  # means every job fires once per worker.
+  # APScheduler lived here so it would not run once per gunicorn worker; the Go
+  # news-worker keeps the same separation as a static binary of its own.
   worker:
-    build: .
-    command: ["python", "-m", "app.worker"]
-    volumes:
-      - ./data:/app/data
+    build:
+      context: worker-go
+      dockerfile: Dockerfile
     env_file:
       - .env
     environment:
@@ -58,6 +65,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

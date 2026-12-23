@@ -1,4 +1,4 @@
-// Package retention is app/retention.py in Go: prune articles past the ingest
+// Package retention is retention.py in Go: prune articles past the ingest
 // window, inert until confirmed in Settings. The protections carry over — favorites
 // are never pruned, the window keys on created_at and never published_at (feeds
 // carry wrong dates), and each deleted article keeps its seen_guids tombstone (fed
@@ -17,13 +17,13 @@ import (
 )
 
 const (
-	defaultDays      = 15   // app/retention.py DEFAULT_RETENTION_DAYS
+	defaultDays      = 15   // retention.py DEFAULT_RETENTION_DAYS
 	batch            = 1000 // BATCH: one huge DELETE holds a long lock with FK cascades
 	settingDays      = "retention_days"
 	settingConfirmed = "retention_confirmed"
 )
 
-// Run is app/retention.py run(): the scheduled entry point, inert until Settings
+// Run is retention.py run(): the scheduled entry point, inert until Settings
 // confirms it. It dials its own connection per cycle like feeds.Poll does.
 func Run(ctx context.Context, dsn string, log *slog.Logger) error {
 	pool, err := pgxpool.New(ctx, dsn)
@@ -69,7 +69,7 @@ func Run(ctx context.Context, dsn string, log *slog.Logger) error {
 	return nil
 }
 
-// retentionDays is app/retention.py retention_days(): max(0, int(raw)) with the
+// retentionDays is retention.py retention_days(): max(0, int(raw)) with the
 // default on anything unparsable; a negative setting disables pruning.
 func retentionDays(raw string) int {
 	n, err := strconv.Atoi(strings.TrimSpace(raw)) // Python's int() strips space too
@@ -107,7 +107,7 @@ func prunable(ctx context.Context, pool *pgxpool.Pool, days int) ([]int32, error
 	return ids, rows.Err()
 }
 
-// setting reads one settings row — app/db.py get_setting, re-implemented because
+// setting reads one settings row — db.py get_setting, re-implemented because
 // internal/db hands out no pool to jobs and is not in this task's file list.
 func setting(ctx context.Context, pool *pgxpool.Pool, key, def string) (string, error) {
 	var value string

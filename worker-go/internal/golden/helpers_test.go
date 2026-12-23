@@ -1,4 +1,5 @@
-// Package golden holds vectors generated from the Python worker (scripts/golden.py) and the
+// Package golden holds vectors recorded against the Python worker before it was
+// deleted on 2026-12-22 (its recorder scripts/golden.py went with it); they are
 // tests that hold the Go helpers to them.
 package golden
 

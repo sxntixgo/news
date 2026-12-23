@@ -1,6 +1,6 @@
 package web
 
-// app/presenters.py: what the reader sees, decided once for every client: reading time, the
+// presenters.py: what the reader sees, decided once for every client: reading time, the
 // headline after de-clickbait, and the article body as classified blocks.
 
 import (

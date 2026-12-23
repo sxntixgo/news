@@ -1,6 +1,6 @@
 package web
 
-// Reading: app/api/articles.py over app/repo/articles.py. Article rows are shared; read, saved,
+// Reading: the removed Python api/articles.py over repo/articles.py. Article rows are shared; read, saved,
 // dismissed and opinion are per reader (user_article_state), and every query takes the reader.
 
 import (

@@ -1,4 +1,5 @@
-// Code generated from app/prompts.py by worker-go/scripts/gen_prompts.py. DO NOT EDIT.
+// Derived from the removed Python prompts.py, deleted with Python on 2026-12-22;
+// its generator script is gone too. Edit here and keep the tests honest.
 // Templates keep Python's f-string placeholders as {expr}; render.go fills them in one pass.
 
 package prompts

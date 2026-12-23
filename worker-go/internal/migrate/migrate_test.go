@@ -5,8 +5,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -92,98 +90,14 @@ func tableExists(t *testing.T, pool *pgxpool.Pool, table string) bool {
 	return name != nil && *name == table
 }
 
-// --- Alembic (the reference runner) -----------------------------------------
+// --- dumps for the data steps --------------------------------------------------
 
-// repoRoot is the checkout root; this package lives in worker-go/internal/migrate.
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return root
-}
-
-func gitCommonDir(t *testing.T, root string) string {
-	t.Helper()
-	out, err := exec.Command("git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
-}
-
-// alembicUpgrade runs the repo's own pinned Alembic online against dbURL at
-// target ("head" or a revision id). A linked git worktree has no .venv of its
-// own, so the main checkout (via the common dir) is the fallback; ALEMBIC_BIN
-// overrides both. DATABASE_URL is passed explicitly so it can never inherit the
-// caller's — that env var points at production here.
-func alembicUpgrade(t *testing.T, dbURL, target string) {
-	t.Helper()
-	root := repoRoot(t)
-	candidates := []string{os.Getenv("ALEMBIC_BIN"), filepath.Join(root, ".venv", "bin", "alembic")}
-	if common := gitCommonDir(t, root); common != "" {
-		candidates = append(candidates, filepath.Join(filepath.Dir(common), ".venv", "bin", "alembic"))
-	}
-	for _, bin := range candidates {
-		if bin == "" {
-			continue
-		}
-		if _, err := os.Stat(bin); err != nil {
-			continue
-		}
-		sqlaURL := strings.Replace(dbURL, "postgres://", "postgresql+psycopg://", 1)
-		cmd := exec.Command(bin, "-c", filepath.Join(root, "alembic.ini"), "upgrade", target)
-		cmd.Dir = root
-		cmd.Env = append(os.Environ(), "DATABASE_URL="+sqlaURL)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("alembic upgrade %s: %v\n%s", target, err, out)
-		}
-		return
-	}
-	t.Fatalf("no alembic found (set ALEMBIC_BIN); tried %v", candidates)
-}
-
-// --- dumps for equivalence ----------------------------------------------------
-
-// pgDumpSchema returns the normalized schema-only dump. Only two normalizations,
-// per the plan: the \connect line (it names the throwaway database, which differs
-// between runs by construction) and pg_dump 18's \restrict/\unrestrict fencing
-// tokens (random strings; absent on 17). Anything else that differs is a real
-// schema difference.
-func pgDumpSchema(t *testing.T, url string) string {
-	t.Helper()
-	cmd := exec.Command("pg_dump", "--schema-only", "--no-owner", "--no-privileges", "-d", url)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("pg_dump: %v", err)
-	}
-	return normalizeDump(string(out))
-}
-
-func normalizeDump(dump string) string {
-	var kept []string
-	for _, line := range strings.Split(dump, "\n") {
-		t := strings.TrimSpace(line)
-		if strings.HasPrefix(t, `\connect`) || strings.HasPrefix(t, `\restrict`) || strings.HasPrefix(t, `\unrestrict`) {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	return strings.Join(kept, "\n")
-}
-
-// prefsDump and articlesDump are the data comparisons for the two Go-portable
-// steps. updated_at is excluded: it defaults to now() and legitimately differs
+// prefsDump is the data comparison for the preferences rewrite step.
+// updated_at is excluded: it defaults to now() and legitimately differs
 // between two runs minutes apart.
 func prefsDump(t *testing.T, url string) string {
 	t.Helper()
 	return queryDump(t, url, `SELECT user_id, profile_text FROM preferences ORDER BY user_id`)
-}
-
-func articlesDump(t *testing.T, url string) string {
-	t.Helper()
-	return queryDump(t, url, `SELECT id, title, COALESCE(clean_title, '<NULL>') FROM articles ORDER BY id`)
 }
 
 func queryDump(t *testing.T, url, q string) string {
@@ -333,29 +247,16 @@ func TestUpFailsLoudlyOnBrokenRevision(t *testing.T) {
 	}
 }
 
-// --- adoption: Alembic-created databases ----------------------------------------
+// --- adoption: databases stamped mid-chain ---------------------------------------
 
-func TestUpOnAlembicHeadIsNoOp(t *testing.T) {
-	url, pool := newDB(t)
-	alembicUpgrade(t, url, "head")
-
-	buf := captureOutput(t)
-	if err := Up(context.Background(), pool); err != nil {
-		t.Fatalf("Up on Alembic head: %v", err)
-	}
-	if got := buf.String(); got != "No migrations to apply.\n" {
-		t.Errorf("output = %q, want the no-op line — Go must not re-apply Alembic's revisions", got)
-	}
-}
-
-func TestUpAdoptsPartialAlembicRun(t *testing.T) {
-	url, pool := newDB(t)
+func TestUpResumesFromStampedRevision(t *testing.T) {
+	_, pool := newDB(t)
 	partial := "7e07fa49fd95" // the 7th revision
-	alembicUpgrade(t, url, partial)
+	upTo(t, pool, partial)
 
 	buf := captureOutput(t)
 	if err := Up(context.Background(), pool); err != nil {
-		t.Fatalf("Up after alembic @ %s: %v", partial, err)
+		t.Fatalf("Up at stamped %s: %v", partial, err)
 	}
 	if n := strings.Count(buf.String(), "applied "); n != len(revisions)-7 {
 		t.Errorf("applied lines = %d, want %d:\n%s", n, len(revisions)-7, buf.String())
@@ -365,38 +266,7 @@ func TestUpAdoptsPartialAlembicRun(t *testing.T) {
 	}
 }
 
-// --- equivalence to Alembic ------------------------------------------------------
-
-func TestSchemaEquivalentToAlembic(t *testing.T) {
-	goURL, goPool := newDB(t)
-	if err := Up(context.Background(), goPool); err != nil {
-		t.Fatalf("Go Up: %v", err)
-	}
-	alURL, alPool := newDB(t)
-	alembicUpgrade(t, alURL, "head")
-
-	goDump, alDump := pgDumpSchema(t, goURL), pgDumpSchema(t, alURL)
-	if goDump != alDump {
-		gd, ad := strings.Split(goDump, "\n"), strings.Split(alDump, "\n")
-		var sb strings.Builder
-		for i := 0; i < len(gd) || i < len(ad); i++ {
-			g, a := "<eof>", "<eof>"
-			if i < len(gd) {
-				g = gd[i]
-			}
-			if i < len(ad) {
-				a = ad[i]
-			}
-			if g != a {
-				fmt.Fprintf(&sb, "%4d  go=%q\n%4d  alembic=%q\n", i+1, g, i+1, a)
-			}
-		}
-		t.Errorf("schema dumps differ (go vs alembic):\n%s", sb.String())
-	}
-	_ = alPool
-}
-
-// --- data parity for the two Go-ported steps --------------------------------------
+// --- data steps on a half-migrated database ----------------------------------------
 
 // seedAtC8a seeds one owner, one plain reader and the singleton preferences row at
 // revision c8a1f5e29b74 (the one right before d4b8e91c37a2 rewrites that table).
@@ -412,13 +282,16 @@ func seedAtC8a(t *testing.T, url string, withOwner bool) {
 	}
 }
 
-func TestPreferencesParityWithAlembic(t *testing.T) {
+func TestPreferenceRewriteStep(t *testing.T) {
 	cases := []struct {
 		name      string
 		withOwner bool
+		want      string // prefsDump after the rewrite: user_id|profile_text rows
 	}{
-		{"owner exists", true},
-		{"no users at all", false}, // Alembic's else-branch: DELETE FROM preferences
+		// The row survives and claims the oldest account's id.
+		{"owner exists", true, "1|shared profile\n"},
+		// The step's else-branch: no accounts, nothing to own a profile.
+		{"no users at all", false, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -428,23 +301,8 @@ func TestPreferencesParityWithAlembic(t *testing.T) {
 			if err := Up(context.Background(), goPool); err != nil {
 				t.Fatalf("Go Up to head: %v", err)
 			}
-
-			alURL, alPool := newDB(t)
-			defer alPool.Close()
-			alembicUpgrade(t, alURL, "c8a1f5e29b74")
-			seedAtC8a(t, alURL, tc.withOwner)
-			alembicUpgrade(t, alURL, "head")
-
-			goDump, alDump := prefsDump(t, goURL), prefsDump(t, alURL)
-			if goDump != alDump {
-				t.Errorf("preferences differ:\ngo:      %q\nalembic: %q", goDump, alDump)
-			}
-			// The comparison alone would pass if both runners emptied the table.
-			switch {
-			case tc.withOwner && goDump == "":
-				t.Error("owner case left preferences empty — the row should carry user_id = min(users.id)")
-			case !tc.withOwner && goDump != "":
-				t.Errorf("no-users case kept rows, want none: %q", goDump)
+			if got := prefsDump(t, goURL); got != tc.want {
+				t.Errorf("preferences = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -468,7 +326,7 @@ INSERT INTO articles (feed_id, guid, url, title, clean_title) VALUES
 	}
 }
 
-func TestEntityStepParityWithAlembic(t *testing.T) {
+func TestEntityDecodeStep(t *testing.T) {
 	goURL, goPool := newDB(t)
 	upTo(t, goPool, "7e07fa49fd95")
 	seedArticlesAt7e07(t, goURL)
@@ -476,18 +334,7 @@ func TestEntityStepParityWithAlembic(t *testing.T) {
 		t.Fatalf("Go Up to head: %v", err)
 	}
 
-	alURL, alPool := newDB(t)
-	defer alPool.Close()
-	alembicUpgrade(t, alURL, "7e07fa49fd95")
-	seedArticlesAt7e07(t, alURL)
-	alembicUpgrade(t, alURL, "head")
-
-	goDump, alDump := articlesDump(t, goURL), articlesDump(t, alURL)
-	if goDump != alDump {
-		t.Errorf("articles differ:\ngo:\n%s\nalembic:\n%s", goDump, alDump)
-	}
-	// Parity would also pass if both runners decoded nothing — pin what the Go
-	// step must actually have produced (the task's common-entity list).
+	// What the step must actually produce (the task's common-entity list).
 	want := map[int64]string{
 		1: "Ben &amp; Jerry's", // one layer peeled, &amp;amp; → &amp;, &apos; → '
 		2: "Tom & Jerry",       // bare & untouched

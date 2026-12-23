@@ -19,48 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
-    name: backend (pytest)
-    runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        # Matches the compose stack. The suite creates and drops a throwaway
-        # database per test, so there is no in-memory shortcut and no fixture
-        # database to keep in step.
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: betterread
-          POSTGRES_PASSWORD: betterread
-          POSTGRES_DB: betterread
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U betterread"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'          # the version the Dockerfile builds on
-          cache: pip
-
-      - run: pip install -r requirements.txt
-
-      - name: pytest
-        env:
-          TEST_DATABASE_URL: postgresql+psycopg://betterread:betterread@localhost:5432/betterread
-          # Pinned, not inherited. Seven tests read these and assert on what the
-          # pipeline reports; leaving them unset made them fail against whatever
-          # Ollama the environment happened to describe.
-          OLLAMA_HOST: http://127.0.0.1:1
-          SCORING_MODEL: llama3.2:3b
-          SUMMARY_MODEL: llama3.2:3b
-          FLASK_SECRET_KEY: ci-not-a-secret
-        run: pytest tests/ -q --cov=app --cov-report=term-missing --cov-fail-under=100
-
   go:
-    name: go (vet, unit tests, worker + API contract suites on the Go binaries)
+    name: go (vet, unit tests, worker + API contract suites on the binaries)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -81,11 +41,15 @@ jobs:
         with:
           go-version-file: worker-go/go.mod
           cache-dependency-path: worker-go/go.sum
+      # The contract suites are plain Python over HTTP and psycopg; this list
+      # is their whole manifest now that requirements.txt is gone (it belonged
+      # to the Flask app). werkzeug stays because test_auth asserts the
+      # production password hashes verify forever.
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install pytest httpx requests sqlalchemy "psycopg[binary]" werkzeug
       - name: vet and unit tests
         working-directory: worker-go
         run: |
@@ -95,14 +59,13 @@ jobs:
       - name: build
         working-directory: worker-go
         run: go build -o "$RUNNER_TEMP/news-api" ./cmd/news-api && go build -o "$RUNNER_TEMP/news-worker" ./cmd/news-worker
-      # The same black-box suites judge both implementations: Python here, Go below.
-      - name: API contract on Python
-        run: pytest api-contract -q -p no:cacheprovider -o addopts=""
-      - name: API contract on Go
+      # Black-box suites: they boot the server under test from the env vars,
+      # talk to it over HTTP only, and never import it.
+      - name: API contract
         env:
           NEWS_API_CMD: ${{ runner.temp }}/news-api
         run: pytest api-contract -q -p no:cacheprovider -o addopts=""
-      - name: worker contract on Go
+      - name: worker contract
         env:
           NEWS_WORKER_CMD: ${{ runner.temp }}/news-worker --once
         run: pytest worker-contract -q -p no:cacheprovider -o addopts=""
@@ -171,12 +134,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-go@v6
         with:
-          python-version: '3.11'
-          cache: pip
-      - name: venv (.venv, what scripts/e2e-live.sh runs Flask from)
-        run: python -m venv .venv && .venv/bin/pip install -r requirements.txt
+          go-version-file: worker-go/go.mod
+          cache-dependency-path: worker-go/go.sum
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -185,7 +146,10 @@ jobs:
       - name: install web + chromium
         working-directory: web
         run: npm ci && npx playwright install --with-deps chromium
-      - name: live suite (throwaway Postgres in Docker, seeded, Flask + Vite)
+      # scripts/e2e-live.sh owns the whole stack: Postgres in Docker, a Go
+      # news-api it builds and migrates itself, seeded over the real API plus
+      # psql, torn down on exit. Needs docker + psql + curl, all on ubuntu-latest.
+      - name: live suite (throwaway Postgres in Docker, seeded, Go news-api + Vite)
         run: bash scripts/e2e-live.sh
 
   mobile:

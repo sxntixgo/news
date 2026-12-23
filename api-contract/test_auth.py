@@ -105,8 +105,11 @@ def test_login_records_last_login(admin, new_client, db):
     assert sql(db, "SELECT last_login_at FROM users WHERE username = 'admin'")[0]["last_login_at"]
 
 
-def test_hashes_written_by_python_verify(new_client, db, server):
-    """An account whose hash Werkzeug wrote (as every existing account's was) can sign in."""
+def test_legacy_werkzeug_hashes_verify(new_client, db, server):
+    """An account whose hash Werkzeug wrote (as every production account's was) can sign in.
+
+    Python left the stack on 2026-12-22 but its hashes are still in the database: Go must
+    keep verifying them or nobody signs in."""
     from werkzeug.security import generate_password_hash
     for i, method in enumerate(("scrypt", "pbkdf2:sha256")):
         sql(db, "INSERT INTO users (username, password_hash, role) VALUES (:u, :h, 'user')",
@@ -114,7 +117,8 @@ def test_hashes_written_by_python_verify(new_client, db, server):
         new_client().login(f"legacy{i}")
 
 
-def test_hashes_written_by_the_server_verify_in_python(client, db):
+def test_hashes_written_by_the_server_verify_with_werkzeug(client, db):
+    """The Go server writes hashes that Werkzeug (and therefore any future stack) verifies."""
     from werkzeug.security import check_password_hash
     client.register("fresh")
     stored = sql(db, "SELECT password_hash FROM users WHERE username = 'fresh'")[0]["password_hash"]

@@ -1,27 +1,27 @@
 // Package config reads the worker's environment, one-to-one with the Python
 // worker: same variables, same defaults.
 //
-// Every variable app/ reads, with what it gets when unset:
+// Every variable  reads, with what it gets when unset:
 //
-//	DATABASE_URL           postgresql+psycopg://betterread:betterread@db:5432/betterread (app/db.py)
+//	DATABASE_URL           postgresql+psycopg://betterread:betterread@db:5432/betterread (db.py)
 //	OLLAMA_HOST            http://host.docker.internal:11434 (app/ollama_client.py)
-//	OLLAMA_TIMEOUT         180 seconds (app/ollama_client.py)
-//	POLL_INTERVAL_MINUTES  30 (app/scheduler.py)
-//	SCORE_THRESHOLD        0.35 (app/pipeline.py)
-//	SCORING_BATCH_SIZE     8, floored at 1 (app/pipeline.py)
-//	SCORING_SNIPPET_CHARS  2000 (app/pipeline.py)
-//	SCORING_MODEL          llama3.2:3b (app/pipeline.py)
-//	SUMMARY_MODEL          llama3.2:3b (app/pipeline.py)
-//	HIGH_SCORE_NOTIFY      0.8 (app/pipeline.py) — not read here yet
-//	LOG_FORMAT             unset = human-readable text; "json" = one JSON object per line (app/__init__.py)
-//	FLASK_SECRET_KEY       dev-secret-change-me (app/__init__.py) — web tier only, never the worker
-//	RUN_SCHEDULER_IN_WEB   unset (app/__init__.py) — web tier only: "1" hosts APScheduler in gunicorn
-//	WERKZEUG_RUN_MAIN      unset (app/__init__.py) — Flask dev-server reloader marker only
-//	OIDC_ISSUER            unset = SSO disabled (app/views/oidc.py) — login screen only
-//	OIDC_NAME              "SSO" (app/views/oidc.py) — login screen only
-//	OIDC_CLIENT_ID         no default; required alongside OIDC_ISSUER (app/views/oidc.py) — login screen only
-//	OIDC_CLIENT_SECRET     no default; required alongside OIDC_ISSUER (app/views/oidc.py) — login screen only
-//	OIDC_REDIRECT_URI      no default; required alongside OIDC_ISSUER (app/views/oidc.py) — login screen only
+//	OLLAMA_TIMEOUT         180 seconds (ollama_client.py)
+//	POLL_INTERVAL_MINUTES  30 (scheduler.py)
+//	SCORE_THRESHOLD        0.35 (pipeline.py)
+//	SCORING_BATCH_SIZE     8, floored at 1 (pipeline.py)
+//	SCORING_SNIPPET_CHARS  2000 (pipeline.py)
+//	SCORING_MODEL          llama3.2:3b (pipeline.py)
+//	SUMMARY_MODEL          llama3.2:3b (pipeline.py)
+//	HIGH_SCORE_NOTIFY      0.8 (pipeline.py) — not read here yet
+//	LOG_FORMAT             unset = human-readable text; "json" = one JSON object per line (the old Flask app factory)
+//	FLASK_SECRET_KEY       dev-secret-change-me (the old Flask app factory) — web tier only, never the worker
+//	RUN_SCHEDULER_IN_WEB   unset (the old Flask app factory) — web tier only: "1" hosts APScheduler in gunicorn
+//	WERKZEUG_RUN_MAIN      unset (the old Flask app factory) — Flask dev-server reloader marker only
+//	OIDC_ISSUER            unset = SSO disabled (views/oidc.py) — login screen only
+//	OIDC_NAME              "SSO" (views/oidc.py) — login screen only
+//	OIDC_CLIENT_ID         no default; required alongside OIDC_ISSUER (views/oidc.py) — login screen only
+//	OIDC_CLIENT_SECRET     no default; required alongside OIDC_ISSUER (views/oidc.py) — login screen only
+//	OIDC_REDIRECT_URI      no default; required alongside OIDC_ISSUER (views/oidc.py) — login screen only
 package config
 
 import (
@@ -70,7 +70,7 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 
-	// app/pipeline.py: max(1, int(SCORING_BATCH_SIZE)) — 1 is one call per article.
+	// pipeline.py: max(1, int(SCORING_BATCH_SIZE)) — 1 is one call per article.
 	if cfg.ScoringBatchSize < 1 {
 		cfg.ScoringBatchSize = 1
 	}

@@ -37,7 +37,8 @@ export interface Article {
    *  showing as text rather than hiding in a tooltip. */
   hidden: boolean;
   topics: string[];
-  /** What *kind* of story: fixture, transfer, analysis… See app/kinds.py.
+  /** What *kind* of story: fixture, transfer, analysis… See the server's
+   *  kinds registry (worker-go/internal/prompts/kinds.go).
    *  Null on articles scored before kinds existed. */
   kind: string | null;
   feed_id: number | null;
@@ -267,9 +268,9 @@ export interface ModelSettings {
 /** What GET and POST /settings/models actually answer. The Go port also says
  *  *why* the installed list could not be loaded, in the same words as the
  *  connection test ("… is busy (HTTP 503): retry in a few minutes"); "" when it
- *  loaded. It is not inside `ModelSettings` because that interface is pinned to
- *  Flask's exact keys by `tests/test_api_contract.py`, and Python does not send
- *  this yet — the field moves up when it does. */
+ *  loaded. It is not inside `ModelSettings` because that interface is pinned to an exact key set
+ *  by `api-contract/test_api_contract.py`, and this field was added after the pin — it moves up
+ *  when the contract is updated with it. */
 export interface ModelSettingsWithReason extends ModelSettings {
   installed_error?: string;
 }

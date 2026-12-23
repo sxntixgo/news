@@ -1,4 +1,4 @@
--- Source: migrations/versions/b3f1c07d4a52_decode_title_entities.py
+-- Source revision: Alembic b3f1c07d4a52_decode_title_entities.py (migrations/ was deleted with Python on 2026-12-22)
 -- No DDL: this revision only rewrites rows, and Alembic does it in Python
 -- (html.unescape over articles.title/clean_title). The Go port runs that step
 -- as code instead — see decodeTitleEntities in entity.go.

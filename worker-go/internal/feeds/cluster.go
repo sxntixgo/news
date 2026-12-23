@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// clusterWindowDays mirrors app/dedupe.py cluster_for's window: only recent
+// clusterWindowDays mirrors dedupe.py cluster_for's window: only recent
 // articles count, because the same headline six months apart is a different
 // story — and it keeps the scan bounded.
 const clusterWindowDays = 3
@@ -19,7 +19,7 @@ type querier interface {
 }
 
 // clusterFor finds or mints the cluster id for an incoming article —
-// app/dedupe.py cluster_for. A URL already seen clusters onto its key; else a
+// dedupe.py cluster_for. A URL already seen clusters onto its key; else a
 // title at least similarityThreshold alike to a recent clustered headline
 // joins that cluster; anything new gets its own urlKey.
 func clusterFor(ctx context.Context, q querier, link, title string) (string, error) {

@@ -1,6 +1,6 @@
 // Package web is the news web server: the JSON API under /api/v1, the four server-rendered routes
 // (/login, /register, /logout, /health) and single sign-on. It is a port of the Flask app in
-// app/, judged by the black-box suite in api-contract/: same routes, statuses, bodies, cookies.
+// , judged by the black-box suite in api-contract/: same routes, statuses, bodies, cookies.
 package web
 
 import (

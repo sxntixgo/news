@@ -1,4 +1,4 @@
--- Source: migrations/versions/0e7efcda2468_digests.py
+-- Source revision: Alembic 0e7efcda2468_digests.py (migrations/ was deleted with Python on 2026-12-22)
 -- Generated with: alembic upgrade ab6a87caa616:0e7efcda2468 --sql
 
 CREATE TABLE digests (

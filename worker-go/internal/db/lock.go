@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PipelineLockKey is app/pipeline.py _PIPELINE_LOCK_KEY. Both ports must use the
+// PipelineLockKey is pipeline.py _PIPELINE_LOCK_KEY. Both ports must use the
 // same number or a Python and a Go worker happily run the pipeline at once,
 // double-summarizing and contending for the same GPU.
 const PipelineLockKey = 0x7B5EAD01
@@ -19,7 +19,7 @@ type Lock struct {
 }
 
 // TryLock takes the pipeline lock without waiting. It reports false when another
-// process already holds it, which is how app/pipeline.py skips a run rather than queueing.
+// process already holds it, which is how pipeline.py skips a run rather than queueing.
 func (d *DB) TryLock(ctx context.Context) (*Lock, bool, error) {
 	conn, err := d.pool.Acquire(ctx)
 	if err != nil {

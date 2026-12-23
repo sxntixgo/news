@@ -1,4 +1,4 @@
--- Source: migrations/versions/d4b8e91c37a2_per_user_preferences.py
+-- Source revision: Alembic d4b8e91c37a2_per_user_preferences.py (migrations/ was deleted with Python on 2026-12-22)
 -- Hand-written from the Python (Alembic offline mode fails on its row reads).
 -- The owner is min(users.id), Alembic's "SELECT id FROM users ORDER BY id LIMIT 1".
 -- With no users the subselect yields NULL, so the UPDATE leaves user_id NULL and
@@ -7,8 +7,8 @@
 
 ALTER TABLE preferences ADD COLUMN user_id INTEGER;
 
--- The Python says drop_constraint("singleton", ...); under the naming convention in
--- app/models.py Alembic expands that short name, and Postgres knows the constraint as
+-- The Python says drop_constraint("singleton", ...); under the naming convention the old
+-- models.py used, Alembic expanded that short name, and Postgres knows the constraint as
 -- ck_preferences_singleton (its name in 3200ee6cd13a's CREATE TABLE).
 ALTER TABLE preferences DROP CONSTRAINT ck_preferences_singleton;
 

@@ -1,7 +1,7 @@
 package web
 
-// app/llm_config.py (which model runs which job), the Ollama probe from app/ollama_client.py, and
-// app/pipeline_status.py (why the reading list is empty).
+// llm_config.py (which model runs which job), the Ollama probe from ollama_client.py, and
+// pipeline_status.py (why the reading list is empty).
 
 import (
 	"context"

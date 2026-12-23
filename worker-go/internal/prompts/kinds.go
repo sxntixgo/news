@@ -5,10 +5,10 @@ import (
 	"strings"
 )
 
-// Kind is one entry of the closed story-kind vocabulary (app/kinds.py KINDS).
+// Kind is one entry of the closed story-kind vocabulary (kinds.py KINDS).
 type Kind struct{ Slug, Desc string }
 
-// Kinds is app/kinds.py KINDS, in order: the tagger takes the first that fits.
+// Kinds is kinds.py KINDS, in order: the tagger takes the first that fits.
 var Kinds = []Kind{
 	{"fixture", "when or where to watch: kick-off times, TV channels, streaming, " +
 		"line-ups announced before play, schedules, draw brackets"},

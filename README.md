@@ -2,18 +2,18 @@
 
 A single-user, self-hosted RSS reader with **LLM-powered relevance ranking**. It polls your feeds, uses a local [Ollama](https://ollama.com/) model to score each article against a profile it learns from your likes/dislikes, and surfaces what's actually worth reading — with generated summaries so you can decide fast.
 
-Flask + HTMX, no build step, Postgres storage, runs in Docker.
+Go API + worker, React SPA front end, Postgres storage, runs in Docker. (The original Flask app was removed on 2026-12-22; everything below is the Go stack.)
 
 ## Features
 
 - **LLM relevance scoring** — every article is scored 0–1 against a preference profile; low-scoring items are hidden automatically.
 - **Learned preferences** — the profile is rebuilt from your like/dislike votes, so ranking improves as you use it.
 - **Generated summaries** — articles above the threshold get an LLM summary.
-- **HTMX-first UI** — single page, fragment updates, no page reloads, no JavaScript framework.
+- **React SPA** — one API (`/api/v1`), one contract (`shared/api.ts`) shared with the mobile client; the Go binary serves the built SPA itself.
 - **Feed management** — tag/group feeds in the sidebar, OPML import & export.
-- **Reader mode** — in-app reader modal with full-text extraction ([trafilatura](https://trafilatura.readthedocs.io/)), falling back to feed-provided content.
+- **Reader mode** — in-app reader modal with full-text extraction (ordered chain: feed content, HTTP fetch + readability), falling back to feed-provided content.
 - **PWA-ready** — manifest + service worker for install-to-homescreen.
-- **Background polling** — APScheduler polls feeds and runs the scoring/summary pipeline on an interval, in its own worker process.
+- **Background polling** — `news-worker` polls feeds and runs the scoring/summary pipeline on an interval, as its own static binary.
 - **Retention** — old articles are pruned on a schedule; favorites and your voting history are never touched.
 - **Personal topic preferences** — boost or hide topics from your profile; it changes only your list, never anyone else's.
 - **Offline reading** — articles you've opened stay readable with no network; votes queue and sync on reconnect.
@@ -25,17 +25,20 @@ Flask + HTMX, no build step, Postgres storage, runs in Docker.
 ## Architecture
 
 ```
-Browser (HTMX) ──► Flask app ─┐
-                              ├──► Postgres
-        worker (APScheduler) ─┘        │
-              ├─ feedparser (poll feeds)
+Browser (SPA) ──► news-api (Go) ──┐
+                  ├─ /api/v1      ├──► Postgres
+                  ├─ sign-in pages│
+                  └─ built SPA    │
+        news-worker (Go) ─────────┘
+              ├─ feed poll + dedupe
               ├─ pipeline ──► Ollama (score + summarize)
               └─ retention (prune old articles)
 ```
 
-- **Flask app** in Docker serving HTML fragments.
-- **Ollama** (or any server with the OpenAI-compatible API, such as LM Studio) runs on the host or any reachable host and does all the LLM work. The app calls `/v1/chat/completions` and `/v1/models`; `OLLAMA_HOST` is the server's base URL without `/v1`.
-- **Postgres 16** persists feeds, articles, votes, preferences and settings in a named volume.
+- **news-api** (`worker-go/cmd/news-api`) serves the JSON API, the server-rendered sign-in pages and the built SPA from one static binary; `WEB_DIR` points at the SPA build.
+- **news-worker** (`worker-go/cmd/news-worker`) runs the scheduler: polling, scoring, summarization, retention.
+- **Ollama** (or any server with the OpenAI-compatible API, such as LM Studio) runs on the host or any reachable host and does all the LLM work. The worker calls `/v1/chat/completions` and `/v1/models`; `OLLAMA_HOST` is the server's base URL without `/v1`.
+- **Postgres** persists feeds, articles, votes, preferences and settings; migrations are owned by `news-api migrate` (see below).
 
 See [`CLAUDE.md`](CLAUDE.md) for a detailed codebase guide (key files, routes, DB schema, article status flow).
 
@@ -57,7 +60,7 @@ cp .env.example .env      # then edit .env — at minimum set FLASK_SECRET_KEY a
 docker compose up --build
 ```
 
-The app is served on **http://localhost:5001** (mapped from the container's port 5000 in `docker-compose.yml`).
+`up` runs the one-shot `migrate` service first (the server never migrates itself), then starts `api` and `worker`. The app is served on **http://localhost:5001** (mapped from the container's port 5000 in `docker-compose.yml`).
 
 ## Configuration
 
@@ -71,9 +74,9 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | `SUMMARY_MODEL` | `llama3.2:3b` | Model used for summaries (overridable in Settings) |
 | `SCORE_THRESHOLD` | `0.35` | Articles below this score are hidden |
 | `POLL_INTERVAL_MINUTES` | `30` | How often feeds are polled |
-| `FLASK_SECRET_KEY` | — | **Set this to a random string** |
+| `FLASK_SECRET_KEY` | — | **Set this to a random string** (name kept: it signs the same session cookies as before the Go cutover) |
 
-Additional tuning vars (`SCORING_SNIPPET_CHARS`, `LOG_FORMAT`, `DB_PATH`/`BACKUP_DIR`/`KEEP`) are documented in `CLAUDE.md`.
+Additional tuning vars (`SCORING_SNIPPET_CHARS`, `SCORING_BATCH_SIZE`, `LOG_FORMAT`) are documented in `CLAUDE.md`.
 
 ### Hiding article padding
 
@@ -125,58 +128,62 @@ back to the environment variable. Changes apply on the next pipeline run; no res
 ## Usage
 
 1. Add feeds (or import an OPML file) from the **Manage Feeds** page.
-2. Click **Refresh** to poll feeds and run the pipeline; the page auto-updates as scoring completes.
+2. Click **Refresh** to poll feeds and run the pipeline; the page updates as scoring completes.
 3. **Like / dislike** articles to teach the ranker, then regenerate the profile from Preferences.
 4. Tag feeds to group them in the sidebar.
 
 ## Development
 
-Run the test suite (Ollama and feedparser are mocked — no live services needed):
+The stack is Go plus Node; the only Python left is the two black-box contract
+suites (`api-contract/`, `worker-contract/`), which never import anything — they
+boot a built binary and talk HTTP.
 
 ```bash
-pytest tests/ --cov=app
+(cd worker-go && gofmt -l . && go vet ./... && go test ./...)   # unit tests
+cd web && npm run typecheck && npm run build                    # SPA + contract types
+cd mobile && npm run typecheck && npm test                      # pure functions
+```
+
+`go test ./...` skips the DB-backed migrate suite unless
+`NEWS_GO_TEST_DATABASE_URL` points at a Postgres it may create databases on. The
+contract suites need `TEST_DATABASE_URL` (same privileges) and a
+Python with `pytest httpx requests sqlalchemy "psycopg[binary]" werkzeug`:
+
+```bash
+NEWS_API_CMD=<path-to-news-api-build> pytest api-contract -q      # or unset: conftest builds it
+NEWS_WORKER_CMD="<path-to-news-worker> --once" pytest worker-contract -q
 ```
 
 ### Schema migrations
 
-`migrations/versions/` is the Alembic chain. `worker-go/internal/migrate/` carries
-the same revisions as embedded SQL for the Go API binary, which applies them with:
+`worker-go/internal/migrate/` is the **only** migrator: every revision as embedded
+SQL (`sql/NN_*.sql`), applied by a one-shot command:
 
 ```bash
 cd worker-go && go run ./cmd/news-api migrate   # or: news-api migrate in a container
 ```
 
-Both stamp the same `alembic_version` table, so either runner picks up where the
-other stopped. **The server never migrates itself on boot** — run `migrate` as a
-one-shot (compose: `command: ["migrate"]`) before web/worker start. When you add an
-Alembic revision, port it to `worker-go/internal/migrate/sql/` too, and verify with
-`bash worker-go/scripts/migrations-equal.sh`.
+It stamps Alembic's own `alembic_version` table — created with Alembic's exact DDL
+when missing — so databases migrated by the old Python runner are adopted as-is,
+and an unknown stamp aborts rather than guessing. **The server never migrates
+itself on boot** — run `migrate` as a one-shot (compose: the `migrate` service)
+before api/worker start; concurrent runs are serialized by an advisory lock.
 
 ### Live end-to-end suite
 
 The Playwright `live` project is the only browser suite that crosses
-browser → Vite proxy → Flask → Postgres. One command starts a throwaway stack,
+browser → Vite proxy → news-api → Postgres. One command starts a throwaway stack,
 seeds it, runs the suite and tears everything down:
 
 ```bash
 bash scripts/e2e-live.sh
 ```
 
-It needs Docker (for Postgres), `$NEWS_VENV` (or `.venv`) with the app's
-requirements, `npm ci` run in `web/`, and nothing else — no Ollama, no `.env`.
-Set `NEWS_E2E_DATABASE_URL` to an empty Postgres database to skip the container.
-The service-worker test still needs the deployed stack and is skipped unless you
-set `BN_E2E_ORIGIN` yourself; `scripts/e2e-token.sh` remains for pointing the
-suite at a running install by hand.
-
-## Backups
-
-`scripts/backup.py` writes timestamped `pg_dump -Fc` archives (configurable via
-`DATABASE_URL`, `BACKUP_DIR`, `KEEP`).
-
-**Coming from the SQLite version?** `scripts/import_sqlite.py --sqlite data/rss.db
---dry-run` reports what would move; drop `--dry-run` to import. The SQLite file is
-opened read-only and is your rollback.
+It needs Docker (for Postgres), Go, `psql`, `curl` and `npm ci` run in `web/` —
+no Python, no Ollama, no `.env`. Set `NEWS_E2E_DATABASE_URL` to an empty Postgres
+database to skip the container. The service-worker test still needs the deployed
+stack and is skipped unless you set `BN_E2E_ORIGIN` yourself; `scripts/e2e-token.sh`
+remains for pointing the suite at a running install by hand.
 
 ## License
 

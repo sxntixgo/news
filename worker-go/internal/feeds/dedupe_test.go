@@ -2,7 +2,7 @@ package feeds
 
 import "testing"
 
-// Expected values are the Python app/dedupe.py outputs, generated with:
+// Expected values are the Python dedupe.py outputs, generated with:
 //
 //	canonical_url("https://example.com/a/b/")                  -> https://example.com/a/b
 //	canonical_url("https://www.Example.COM/a?utm_source=x&b=2") -> https://example.com/a?b=2

@@ -1,4 +1,4 @@
--- Source: migrations/versions/7e07fa49fd95_ollama_call_log.py
+-- Source revision: Alembic 7e07fa49fd95_ollama_call_log.py (migrations/ was deleted with Python on 2026-12-22)
 -- Generated with: alembic upgrade 14c87b572311:7e07fa49fd95 --sql
 
 CREATE TABLE ollama_calls (

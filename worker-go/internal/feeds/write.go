@@ -2,7 +2,7 @@ package feeds
 
 // The write side of a good poll: refresh the feed row (title, timestamps and
 // the validators to send next time), then insert every unseen entry. One
-// transaction per feed — app/feeds.py opens one connection per cycle and
+// transaction per feed — feeds.py opens one connection per cycle and
 // commits once after all entries.
 
 import (
@@ -55,7 +55,7 @@ func writeSuccess(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, f f
 }
 
 // insertArticle inserts one article unless its guid was already seen — the
-// same guarded INSERT app/feeds.py uses: the seen_guids check outlives deleted
+// same guarded INSERT feeds.py uses: the seen_guids check outlives deleted
 // articles (retention takes the row, not the tombstone), and the unique index
 // catches what a concurrent poller raced in. The tombstone is written only for
 // rows actually inserted; it reports whether one was.

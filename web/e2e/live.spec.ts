@@ -5,14 +5,14 @@ import { chromium, expect, test } from '@playwright/test';
  *
  * Every other spec mocks the API, so none of them crosses the boundary where
  * this application has actually broken: the dev-server proxy, bearer auth
- * against real Flask, real serialization, and the real collapse-and-paginate
+ * against the real Go API, real serialization, and the real collapse-and-paginate
  * query over a real corpus.
  *
  *   export BN_E2E_TOKEN=$(../scripts/e2e-token.sh)
  *   npx playwright test --project=live
  *
  * One test needs the *deployed* stack rather than the dev server, because it is
- * about the production bundle and the Flask-rendered pages:
+ * about the production bundle and the server-rendered sign-in pages:
  *
  *   BN_E2E_TOKEN=unused BN_E2E_ORIGIN=https://news.lan \
  *     npx playwright test --project=live --grep "service worker"
@@ -23,7 +23,7 @@ import { chromium, expect, test } from '@playwright/test';
 const TOKEN = process.env.BN_E2E_TOKEN;
 // The *deployed* origin, e.g. https://news.lan. Separate from `baseURL`, which
 // points at the Vite dev server: that proxies only `/api`, so it never serves
-// Flask's `/login`, and `registerServiceWorker()` is production-only so no
+// news-api's `/login`, and `registerServiceWorker()` is production-only so no
 // worker exists there either. A service-worker test against the dev server
 // would pass while proving nothing.
 const ORIGIN = process.env.BN_E2E_ORIGIN;
@@ -145,7 +145,7 @@ test.describe('the deployed stack', () => {
     // It self-heals on the next SPA load, which is exactly why it survived for
     // months: nothing looked broken, the offline shell just kept evaporating.
     //
-    // Only reproducible here. The mocked projects never reach Flask, and the
+    // Only reproducible here. The mocked projects never reach news-api, and the
     // dev server serves neither the production bundle nor `/login`.
     // Its own browser, with `--ignore-certificate-errors`. The stack serves a
     // private CA, and `ignoreHTTPSErrors` is not enough: it covers page and

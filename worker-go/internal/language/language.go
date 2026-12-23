@@ -1,4 +1,4 @@
-// Package language is app/language.py: Spanish vs English from function words, unsure by default.
+// Package language is language.py: Spanish vs English from function words, unsure by default.
 package language
 
 import (

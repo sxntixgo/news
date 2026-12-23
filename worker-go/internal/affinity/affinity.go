@@ -1,4 +1,4 @@
-// Package affinity is app/affinity.py: the reader's own votes as the score where they have them.
+// Package affinity is affinity.py: the reader's own votes as the score where they have them.
 package affinity
 
 import (

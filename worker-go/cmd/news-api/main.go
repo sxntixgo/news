@@ -1,4 +1,4 @@
-// Command news-api is the Go port of the Flask web server (app/): the JSON API, the sign-in
+// Command news-api is the Go port of the Flask web server (): the JSON API, the sign-in
 // pages, /health and SSO. See docs/plans/2026-12-06-go-api-plan.md.
 package main
 

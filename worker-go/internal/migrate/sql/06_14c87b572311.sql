@@ -1,4 +1,4 @@
--- Source: migrations/versions/14c87b572311_user_topic_prefs.py
+-- Source revision: Alembic 14c87b572311_user_topic_prefs.py (migrations/ was deleted with Python on 2026-12-22)
 -- Generated with: alembic upgrade 0e7efcda2468:14c87b572311 --sql
 
 CREATE TABLE user_topic_prefs (

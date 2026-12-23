@@ -1,8 +1,8 @@
-"""Retention and paused-feed recovery, judged by rows (app/retention.py, app/health.py).
+"""Retention and paused-feed recovery, judged by rows (worker-go/internal/retention, internal/health).
 
 Both are scheduled jobs the contract suite can now reach on its own through the
 worker's `--job` filter: no poll, no pipeline, no LLM — just the step under test
-and the rows it leaves. The backoff windows restated here mirror app/health.py
+and the rows it leaves. The backoff windows restated here mirror internal/health's
 RETRY_BACKOFF_HOURS; a change there has to fail here.
 """
 

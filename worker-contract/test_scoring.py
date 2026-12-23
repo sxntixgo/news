@@ -2,7 +2,7 @@
 
 Black-box only — seeded with sql(), answered with web.ollama(), asserted against
 articles / settings / pipeline_runs rows and web.chat_requests(). The prompt says
-which kind of request it is (app/prompts.py): both scorers open with "relevance
+which kind of request it is (worker-go/internal/prompts): both scorers open with "relevance
 scoring assistant", a batch wraps each article in an <article id=...> block, and
 summarization asks to "Summarize the following article". Summary answers are
 deliberately empty strings — a valid plain-text reply that stores no summary, so

@@ -1,4 +1,4 @@
-// Package extract is app/extract.py: article body extraction as an ordered chain of rungs,
+// Package extract is extract.py: article body extraction as an ordered chain of rungs,
 // the winner recorded on articles.extract_source. go-trafilatura and go-readability stand in
 // for the Python extractors; they are not byte-identical, so the contract suite asserts
 // containment (the body survived, the chrome did not) and scripts compare real pages.

@@ -1,6 +1,7 @@
 """The nightly preference rebuild (--job regen_prefs), judged by rows.
 
-Source: pipeline.regenerate_preferences + prompts.profile_prompt. The vote
+Source: worker-go/internal/pipeline/prefs.go + prompts.Profile (the Go port of
+pipeline.regenerate_preferences and profile_prompt). The vote
 snapshots are the whole training record — the profile request must carry them,
 and the reply lands in `preferences`. No votes means no LLM call at all.
 """

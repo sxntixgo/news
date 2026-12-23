@@ -7,8 +7,9 @@ import (
 	"time"
 )
 
-// The four server-rendered routes. The markup is templates/{base,login,register}.html, ported
-// from Jinja; static/auth.css styles it.
+// The four server-rendered routes. The markup is the old templates/{base,login,register}.html,
+// ported from Jinja and embedded here when Python was deleted on 2026-12-22; static/auth.css
+// styles it.
 
 const baseTmpl = `<!DOCTYPE html>
 <html lang="en">
@@ -39,7 +40,7 @@ const baseTmpl = `<!DOCTYPE html>
 
   <script>
     // Unregister only the pre-cut-over worker, scoped to /static/: the SPA's own worker shares
-    // this origin (see CLAUDE.md, templates/base.html).
+    // this origin (see CLAUDE.md).
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations()
         .then(function(rs) { rs.forEach(function(r) {

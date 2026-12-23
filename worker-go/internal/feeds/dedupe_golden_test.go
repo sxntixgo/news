@@ -8,7 +8,9 @@ import (
 	"testing"
 )
 
-// Vectors generated from app/dedupe.py (canonical_url, url_key, title_tokens, title_key, similarity).
+// Vectors recorded against the removed Python dedupe.py (canonical_url, url_key,
+// title_tokens, title_key, similarity); its generator was deleted with Python on
+// 2026-12-22, so these are now fixed reference data.
 // Cluster ids are shared with rows the Python worker wrote, so these must match exactly.
 func TestDedupeMatchesPythonGolden(t *testing.T) {
 	raw, err := os.ReadFile("testdata/dedupe_vectors.json")

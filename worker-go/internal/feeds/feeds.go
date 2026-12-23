@@ -1,4 +1,4 @@
-// Package feeds is app/feeds.py in Go: poll every non-paused feed and insert
+// Package feeds is feeds.py in Go: poll every non-paused feed and insert
 // the new articles. One Poll call is one cycle — list feeds, fetch each,
 // record success or failure — exactly what APScheduler triggers on its own
 // schedule over in Python.
@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// autoPauseAfterFailures is app/feeds.py AUTO_PAUSE_AFTER_FAILURES: this many
+// autoPauseAfterFailures is feeds.py AUTO_PAUSE_AFTER_FAILURES: this many
 // straight failures take a feed out of rotation.
 const autoPauseAfterFailures = 5
 
@@ -26,7 +26,7 @@ type feed struct {
 }
 
 // Poll fetches all non-paused feeds and inserts new articles. It dials its own
-// connection per cycle the way app/feeds.py's get_db_direct() does; internal/db
+// connection per cycle the way feeds.py's get_db_direct() does; internal/db
 // exposes no query API for jobs yet (see RESULT.md). A feed that fails is
 // recorded and skipped — only a database we cannot query at all aborts the run.
 func Poll(ctx context.Context, dsn string, log *slog.Logger) error {
@@ -60,7 +60,7 @@ func Poll(ctx context.Context, dsn string, log *slog.Logger) error {
 }
 
 // recordFailure bumps consecutive_failures, stores the error and auto-pauses
-// the feed once the streak reaches autoPauseAfterFailures — app/feeds.py
+// the feed once the streak reaches autoPauseAfterFailures — feeds.py
 // _record_failure. The message is truncated the same [:300] way.
 func recordFailure(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, id int, msg string) error {
 	tx, err := pool.Begin(ctx)

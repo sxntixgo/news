@@ -9,7 +9,8 @@ from datetime import datetime
 
 from conftest import rss, sql
 
-# app/feeds.py AUTO_PAUSE_AFTER_FAILURES, restated as the contract: this suite may
+# The Go worker's auto-pause threshold (worker-go/internal/feeds), restated as
+# the contract: this suite may
 # not import app code, so a change there has to fail here.
 AUTO_PAUSE_AFTER_FAILURES = 5
 
@@ -67,7 +68,7 @@ def test_new_items_become_articles(db, web, run_worker):
     # `AT TIME ZONE 'UTC'` renders the timestamptz as a UTC wall clock, so these
     # compare against naive datetimes: the pubDate's own offset is +0000.
     assert first["published"] == datetime(2026, 12, 3, 10, 0)
-    # No <content:encoded> means the description is also the body (feeds.py falls
+    # No <content:encoded> means the description is also the body (worker-go/internal/feeds falls
     # back to summary/description rather than storing nothing).
     assert second["raw_snippet"] == "Plain description."
     assert second["feed_content"] == "Plain description."

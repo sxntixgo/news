@@ -1,5 +1,5 @@
 {
-  // news: Flask/gunicorn + scheduler (Python) and the SPA (Node). Shared setup: the devcontainer repo.
+  // news: Go API + worker (worker-go) and the SPA (Node). Shared setup: the devcontainer repo.
   // Works the same in VS Code ("Reopen in Container") and the CLI (homestack's bin/dev).
   "name": "${localWorkspaceFolderBasename}",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",

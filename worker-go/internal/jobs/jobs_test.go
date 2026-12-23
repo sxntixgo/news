@@ -6,7 +6,7 @@ import (
 )
 
 func TestRegistryMatchesAppWorker(t *testing.T) {
-	// app/worker.py JOB_NAMES and FULL_CYCLE, in _all_steps order.
+	// worker.py JOB_NAMES and FULL_CYCLE, in _all_steps order.
 	want := []Job{
 		{Name: "poll_feeds", FullCycle: true},
 		{Name: "run_pipeline", FullCycle: true},

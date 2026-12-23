@@ -1,7 +1,7 @@
 package feeds
 
 // The per-feed cycle: conditional GET, parse, write. The failure rules match
-// app/feeds.py _poll_feed to the letter — a 304 is success with nothing to
+// feeds.py _poll_feed to the letter — a 304 is success with nothing to
 // insert, an HTTP error or an unparseable body ("bozo with no entries" in
 // feedparser terms) is a failure, and so is anything that goes wrong on the way.
 
@@ -16,7 +16,7 @@ import (
 	"github.com/mmcdole/gofeed"
 )
 
-// userAgent is the one app/feeds.py sends; publishers whitelist it.
+// userAgent is the one feeds.py sends; publishers whitelist it.
 const userAgent = "rss-reader/1.0"
 
 // pollFeed polls one feed and records success or failure, mirroring _poll_feed's

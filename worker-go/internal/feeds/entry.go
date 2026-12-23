@@ -1,7 +1,7 @@
 package feeds
 
 // Entry extraction: mapping one gofeed item onto the articles row it becomes.
-// Every rule here mirrors app/feeds.py — _poll_feed's per-entry block,
+// Every rule here mirrors feeds.py — _poll_feed's per-entry block,
 // _extract_full_content and _extract_thumbnail.
 
 import (
@@ -12,7 +12,7 @@ import (
 	"github.com/mmcdole/gofeed"
 )
 
-// snippetChars is the [:500] app/feeds.py applies after HTML-stripping the summary.
+// snippetChars is the [:500] feeds.py applies after HTML-stripping the summary.
 const snippetChars = 500
 
 // imgSrc finds the first <img> in an HTML blob — the same regex feeds.py uses
@@ -66,7 +66,7 @@ func extractItem(item *gofeed.Item) article {
 	return a
 }
 
-// extractThumbnail walks the same ladder as app/feeds.py _extract_thumbnail:
+// extractThumbnail walks the same ladder as feeds.py _extract_thumbnail:
 // media:thumbnail, then an image media:content, then an image enclosure, then
 // the first <img> in the content or description (http only, never .gif).
 func extractThumbnail(item *gofeed.Item) *string {

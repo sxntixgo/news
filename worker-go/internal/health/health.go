@@ -1,4 +1,4 @@
-// Package health is app/health.py in Go (the recovery half): feeds the poller
+// Package health is health.py in Go (the recovery half): feeds the poller
 // auto-paused get re-probed on a widening backoff, because auto-pause without
 // auto-recovery turns a transient DNS blip into permanent silence. A probe that
 // succeeds clears the pause; one that fails re-pauses with the next strike —
@@ -15,7 +15,7 @@ import (
 	"github.com/sxntixgo/news/worker-go/internal/feeds"
 )
 
-// retryBackoff mirrors app/health.py RETRY_BACKOFF_HOURS, indexed by failures
+// retryBackoff mirrors health.py RETRY_BACKOFF_HOURS, indexed by failures
 // past AUTO_PAUSE_AFTER_FAILURES. Its top (24h) is also MAX_BACKOFF_HOURS.
 var retryBackoff = []time.Duration{1 * time.Hour, 4 * time.Hour, 12 * time.Hour, 24 * time.Hour}
 
@@ -27,7 +27,7 @@ type pausedFeed struct {
 	lastPolled *time.Time // NULL means "never probed since pausing"
 }
 
-// RetryPaused is app/health.py retry_paused_feeds. Each due feed is unpaused
+// RetryPaused is health.py retry_paused_feeds. Each due feed is unpaused
 // first — a failure re-pauses it through the poller's own record-failure path —
 // then the batch is re-polled through feeds.Poll, and any feed that stayed
 // unpaused recovered. With nothing due there is no probe at all: Poll fetches
@@ -69,7 +69,7 @@ func RetryPaused(ctx context.Context, dsn string, log *slog.Logger) error {
 	return nil
 }
 
-// backoff is app/health.py _backoff_hours: the ladder indexed by failures past
+// backoff is health.py _backoff_hours: the ladder indexed by failures past
 // the auto-pause threshold, clamped into range.
 func backoff(failures int) time.Duration {
 	over := failures - 5 // AUTO_PAUSE_AFTER_FAILURES, as in health.py's comment
@@ -82,7 +82,7 @@ func backoff(failures int) time.Duration {
 	return retryBackoff[over]
 }
 
-// dueForRetry is app/health.py due_for_retry: a feed never probed is always
+// dueForRetry is health.py due_for_retry: a feed never probed is always
 // due, otherwise its own backoff window must have elapsed (inclusive).
 func dueForRetry(rows []pausedFeed, now time.Time) []pausedFeed {
 	var due []pausedFeed

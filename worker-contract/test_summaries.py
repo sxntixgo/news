@@ -3,7 +3,7 @@
 Black-box only — an article page is served with web.serve(), Ollama answered with
 web.ollama(), and the result asserted on articles rows plus web.requests/chat_requests().
 To reach summarization, scoring is answered above the threshold (as in test_scoring.py),
-and requests are told apart by the prompt that opens each kind of job (app/prompts.py).
+and requests are told apart by the prompt that opens each kind of job (worker-go/internal/prompts).
 
 Extraction is asserted as *containment*, never equality: a Go port with another extractor
 must pass on "the body survived and the chrome did not", which is the actual contract.
@@ -19,7 +19,7 @@ SUMMARIZE = "Summarize the following article"    # prompts.summarization_prompt
 DECICKBAIT = "rewrite clickbait headlines"       # prompts.summarization_with_title_prompt
 ASIDES = "<article_paragraphs>"                  # prompts.aside_prompt
 
-# app/extract.py SOURCE_* constants, restated as the contract: this suite may not import
+# The extractor's SOURCE_* values (worker-go/internal/extract), restated as the contract: this suite may not import
 # app code, so a change to the values stored on articles.extract_source fails here.
 SOURCE_HTTP = "http"
 SOURCE_FEED_CONTENT = "feed_content"
@@ -71,7 +71,7 @@ def seed_story(db, web, *, page: str = "", status: int = 200, path="/story.html"
     """One 'new' article whose url is a served page, on an otherwise empty feed.
 
     `page`/`status` are what the extraction chain finds there; `feed_content` and
-    `snippet` are the two rungs below it in app/extract.py.
+    `snippet` are the two rungs below it in worker-go/internal/extract.
     """
     feed_id = sql(db, "INSERT INTO feeds (url) VALUES (:u) RETURNING id",
                   u=web.serve("/feed.xml", rss([])))[0]["id"]

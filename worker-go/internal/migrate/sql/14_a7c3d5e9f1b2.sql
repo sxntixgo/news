@@ -1,4 +1,4 @@
--- Source: migrations/versions/a7c3d5e9f1b2_feed_folders.py
+-- Source revision: Alembic a7c3d5e9f1b2_feed_folders.py (migrations/ was deleted with Python on 2026-12-22)
 -- Generated with: alembic upgrade 3efe4499b052:a7c3d5e9f1b2 --sql
 
 CREATE TABLE folders (

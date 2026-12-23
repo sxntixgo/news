@@ -1,7 +1,7 @@
 package web
 
-// The shared feed list (app/api/feeds.py, folders.py), per-reader topic stances and the status
-// endpoints (app/api/meta.py). Every change to the shared list is admin-only; reading it is not.
+// The shared feed list (api/feeds.py, folders.py), per-reader topic stances and the status
+// endpoints (api/meta.py). Every change to the shared list is admin-only; reading it is not.
 
 import (
 	"context"

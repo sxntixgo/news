@@ -1,4 +1,5 @@
-// Code generated from app/topics.py by worker-go/scripts/gen_tables.py. DO NOT EDIT.
+// Derived from the removed Python topics.py, deleted with Python on 2026-12-22;
+// its generator script is gone too. Edit here and keep the tests honest.
 
 package topics
 

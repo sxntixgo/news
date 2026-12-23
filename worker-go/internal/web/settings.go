@@ -1,6 +1,6 @@
 package web
 
-// The settings panels (app/api/settings.py): fourteen bespoke endpoints, all admin-only.
+// The settings panels (api/settings.py): fourteen bespoke endpoints, all admin-only.
 
 import (
 	"context"

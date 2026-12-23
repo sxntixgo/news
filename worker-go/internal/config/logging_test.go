@@ -20,14 +20,14 @@ func TestLoggerFormat(t *testing.T) {
 	}
 
 	out.Reset()
-	NewLogger("JSON", &out).Info("hi") // app/__init__.py lowercases the value before comparing.
+	NewLogger("JSON", &out).Info("hi") // the old Flask app factory lowercases the value before comparing.
 	if !strings.Contains(out.String(), `"msg":"hi"`) {
 		t.Errorf("LOG_FORMAT=JSON did not emit JSON: %q", out.String())
 	}
 }
 
 func TestLoggerStaysQuietBelowInfo(t *testing.T) {
-	// app/__init__.py sets the root logger to INFO, so DEBUG is dropped.
+	// the old Flask app factory sets the root logger to INFO, so DEBUG is dropped.
 	var out strings.Builder
 	NewLogger("", &out).Debug("hi")
 	if out.Len() != 0 {

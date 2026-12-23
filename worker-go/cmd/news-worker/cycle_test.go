@@ -18,7 +18,7 @@ func TestOnceRunsTheFullCycleInOrder(t *testing.T) {
 		t.Errorf("exit code = %d, want 0", got)
 	}
 
-	// app/worker.py FULL_CYCLE in _all_steps order; regen_prefs is nightly cron work.
+	// worker.py FULL_CYCLE in _all_steps order; regen_prefs is nightly cron work.
 	got := ranNames(logs.String())
 	want := []string{"poll_feeds", "run_pipeline", "retention", "retry_paused"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {

@@ -6,7 +6,7 @@ import (
 	"github.com/sxntixgo/news/worker-go/internal/jobs"
 )
 
-// runOnce runs one cycle, in registry order — app/worker.py _run_once.
+// runOnce runs one cycle, in registry order — worker.py _run_once.
 //
 // With no --job it runs the full cycle; with them, only those jobs, still in
 // registry order so a selected subset behaves like the slice of a real cycle. A

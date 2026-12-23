@@ -8,7 +8,7 @@ import (
 	"unicode"
 )
 
-// Pass 1 of app/content_filter.py, for the web server's reader: regex over lines, plus the
+// Pass 1 of content_filter.py, for the web server's reader: regex over lines, plus the
 // fingerprints a previous LLM pass stored.
 
 // Labels is content_filter.LABELS.

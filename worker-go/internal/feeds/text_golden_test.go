@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// Vectors generated from app/feeds.py strip_html and decode_entities: raw_snippet,
+// Vectors recorded against the removed Python feeds.py (strip_html, decode_entities:
+// raw_snippet,
 // feed_content and titles must come out as the Python worker stored them.
 func TestTextMatchesPythonGolden(t *testing.T) {
 	raw, err := os.ReadFile("testdata/text_vectors.json")

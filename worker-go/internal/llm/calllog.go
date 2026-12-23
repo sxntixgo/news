@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// app/call_log.py: off by default, bounded, written by whichever process made the call.
+// call_log.py: off by default, bounded, written by whichever process made the call.
 const (
 	callLogSetting = "ollama_call_log"
 	callLogKeep    = 200 // KEEP: a busy pipeline would otherwise fill the disk with prompts

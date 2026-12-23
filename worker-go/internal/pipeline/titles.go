@@ -1,4 +1,4 @@
-// Package pipeline is app/pipeline.py: scoring and summarizing new articles.
+// Package pipeline is pipeline.py: scoring and summarizing new articles.
 package pipeline
 
 import (

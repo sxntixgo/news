@@ -1,4 +1,4 @@
-// Package prompts is app/prompts.py, app/kinds.py and the read side of app/prompt_overrides.py.
+// Package prompts is prompts.py, kinds.py and the read side of prompt_overrides.py.
 // The template text comes from templates_gen.go (generated from the Python source); this file
 // ports the interpolation rules, which are where a silent difference would hide.
 package prompts

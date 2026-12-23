@@ -1,5 +1,5 @@
 // Package jobs is the worker's job registry: the scheduler ids --job accepts,
-// in the order app/scheduler.py registers them and app/worker.py runs them.
+// in the order scheduler.py registers them and worker.py runs them.
 package jobs
 
 import (
@@ -23,7 +23,7 @@ type Deps struct {
 	Log *slog.Logger
 }
 
-// Func runs one job. An error fails that step only — app/worker.py logs it and
+// Func runs one job. An error fails that step only — worker.py logs it and
 // still runs the rest of the cycle, because a dead feed is no reason to skip retention.
 type Func func(ctx context.Context, d *Deps) error
 
@@ -35,8 +35,8 @@ type Job struct {
 	Run       Func
 }
 
-// All is every job in the order a full cycle runs them (app/worker.py _all_steps).
-// FullCycle follows app/worker.py FULL_CYCLE: regen_prefs is nightly cron work and
+// All is every job in the order a full cycle runs them (worker.py _all_steps).
+// FullCycle follows worker.py FULL_CYCLE: regen_prefs is nightly cron work and
 // was never part of --once.
 var All = []Job{
 	{Name: "poll_feeds", FullCycle: true, Run: pollFeeds},
@@ -56,7 +56,7 @@ func Known(name string) bool {
 	return false
 }
 
-// pollFeeds is app/feeds.py poll_all_feeds: it dials its own connection per
+// pollFeeds is feeds.py poll_all_feeds: it dials its own connection per
 // cycle (internal/db exposes no query API for jobs yet, and the task's file
 // list does not let me add one). A feed that fails is recorded inside the
 // poller — an error here means the database itself was unreachable.
@@ -69,26 +69,26 @@ func runner(d *Deps) *pipeline.Runner {
 	return &pipeline.Runner{Cfg: d.Cfg, DB: d.DB, LLM: client, Log: d.Log}
 }
 
-// runPipeline is app/pipeline.py run_pipeline: score new articles, then summarize.
+// runPipeline is pipeline.py run_pipeline: score new articles, then summarize.
 func runPipeline(ctx context.Context, d *Deps) error {
 	_, err := runner(d).Run(ctx)
 	return err
 }
 
-// regenPrefs is app/pipeline.py regenerate_preferences: every voter's profile.
+// regenPrefs is pipeline.py regenerate_preferences: every voter's profile.
 func regenPrefs(ctx context.Context, d *Deps) error {
 	_, err := runner(d).RegeneratePreferences(ctx)
 	return err
 }
 
-// runRetention is app/retention.py run: prune past the ingest window, inert
+// runRetention is retention.py run: prune past the ingest window, inert
 // until Settings confirms it. It dials its own connection per cycle like
 // pollFeeds does — internal/db exposes no query API for jobs yet.
 func runRetention(ctx context.Context, d *Deps) error {
 	return retention.Run(ctx, d.Cfg.DatabaseURL, d.Log)
 }
 
-// retryPaused is app/health.py retry_paused_feeds: probe the paused feeds whose
+// retryPaused is health.py retry_paused_feeds: probe the paused feeds whose
 // backoff elapsed, reusing feeds.Poll for the fetch itself.
 func retryPaused(ctx context.Context, d *Deps) error {
 	return health.RetryPaused(ctx, d.Cfg.DatabaseURL, d.Log)

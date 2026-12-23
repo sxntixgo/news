@@ -1,4 +1,4 @@
--- Source: migrations/versions/3200ee6cd13a_initial_schema.py
+-- Source revision: Alembic 3200ee6cd13a_initial_schema.py (migrations/ was deleted with Python on 2026-12-22)
 -- Generated with: alembic upgrade base:3200ee6cd13a --sql
 
 CREATE TABLE feeds (

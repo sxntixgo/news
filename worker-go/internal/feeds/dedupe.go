@@ -1,6 +1,6 @@
 package feeds
 
-// The Go port of app/dedupe.py — cross-feed duplicate detection by canonical
+// The Go port of the removed dedupe.py — cross-feed duplicate detection by canonical
 // URL and title fingerprint, no LLM. Clustering stays deliberately conservative:
 // a false cluster hides a real story behind an unrelated one.
 
@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 )
 
-// Dedupe thresholds from app/dedupe.py; similarityThreshold is the Jaccard
+// Dedupe thresholds from dedupe.py; similarityThreshold is the Jaccard
 // share of significant title words two headlines must share to be one story.
 const (
 	similarityThreshold = 0.70
@@ -32,11 +32,11 @@ que de la el los las un una y en para por con del al se lo su es`) {
 	}
 }
 
-// mapSet is a title-token set — the frozenset[str] of app/dedupe.py.
+// mapSet is a title-token set — the frozenset[str] of dedupe.py.
 type mapSet map[string]bool
 
 // urlKey is the cluster key for a URL: "u:" plus the first 16 hex digits of
-// the canonical URL's SHA-1 — app/dedupe.py url_key.
+// the canonical URL's SHA-1 — dedupe.py url_key.
 func urlKey(raw string) string {
 	sum := sha1.Sum([]byte(canonicalURL(raw)))
 	return fmt.Sprintf("u:%x", sum)[:18]
@@ -44,7 +44,7 @@ func urlKey(raw string) string {
 
 // titleTokens are the words carrying distinguishing signal in a headline:
 // lowercased, split on anything non-wordlike (Python's Unicode \w), minus
-// stopwords and everything two letters or shorter — app/dedupe.py title_tokens.
+// stopwords and everything two letters or shorter — dedupe.py title_tokens.
 func titleTokens(title string) mapSet {
 	toks := mapSet{}
 	for _, w := range nonWord.Split(strings.ToLower(title), -1) {
@@ -57,7 +57,7 @@ func titleTokens(title string) mapSet {
 }
 
 // similarity is the Jaccard overlap of significant title words; below
-// minTokens on either side there is nothing to compare — app/dedupe.py similarity.
+// minTokens on either side there is nothing to compare — dedupe.py similarity.
 func similarity(a, b string) float64 {
 	ta, tb := titleTokens(a), titleTokens(b)
 	if len(ta) < minTokens || len(tb) < minTokens {

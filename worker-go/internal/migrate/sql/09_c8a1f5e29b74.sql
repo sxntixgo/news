@@ -1,4 +1,4 @@
--- Source: migrations/versions/c8a1f5e29b74_api_tokens.py
+-- Source revision: Alembic c8a1f5e29b74_api_tokens.py (migrations/ was deleted with Python on 2026-12-22)
 -- Generated with: alembic upgrade b3f1c07d4a52:c8a1f5e29b74 --sql
 
 CREATE TABLE api_tokens (

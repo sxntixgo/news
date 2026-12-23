@@ -1,6 +1,6 @@
 package web
 
-// Single sign-on: authorization code flow with PKCE (app/views/oidc.py). SSO signs in an existing
+// Single sign-on: authorization code flow with PKCE (views/oidc.py). SSO signs in an existing
 // account, matched case-insensitively on preferred_username, and never creates one. The identity
 // comes from the userinfo endpoint, called with an access token this server just received from
 // the provider; only `state` is trusted from the browser, and only for which attempt this is.

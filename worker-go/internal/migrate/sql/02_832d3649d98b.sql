@@ -1,4 +1,4 @@
--- Source: migrations/versions/832d3649d98b_topics_and_rules.py
+-- Source revision: Alembic 832d3649d98b_topics_and_rules.py (migrations/ was deleted with Python on 2026-12-22)
 -- Generated with: alembic upgrade 3200ee6cd13a:832d3649d98b --sql
 
 CREATE TABLE topic_rules (

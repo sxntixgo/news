@@ -7,7 +7,8 @@ import (
 	"testing"
 )
 
-// Vectors generated from app/ollama_client.py by worker-go/scripts/golden.py.
+// Vectors recorded against the removed Python ollama_client.py; its generator was
+// deleted with Python on 2026-12-22, so these are now fixed reference data.
 // The scorer and summarizer parse their replies through these, so the Go port
 // must recover exactly what Python recovered — byte-exact strings for the
 // scanner, and the same parsed fields (floats within 1e-9) for the validator.

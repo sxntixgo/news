@@ -7,7 +7,7 @@ import (
 )
 
 // stripHTML returns the text of an HTML fragment with every run of whitespace
-// collapsed to a single space — app/feeds.py strip_html (an HTMLParser that
+// collapsed to a single space — feeds.py strip_html (an HTMLParser that
 // keeps handle_data and nothing else, so tags vanish but character references
 // decode).
 func stripHTML(raw string) string {
@@ -24,7 +24,7 @@ func stripHTML(raw string) string {
 }
 
 // decodeEntities undoes exactly one layer of HTML escaping in a plain-text
-// field — app/feeds.py decode_entities. Publishers double-encode (the XML
+// field — feeds.py decode_entities. Publishers double-encode (the XML
 // carries &amp;#8217;, the XML parser hands us &#8217;), and a loop would
 // mangle titles whose "&amp;" is literal text. Angle brackets survive: they
 // are real headlines ("Using <div> in HTML"), not markup to strip.

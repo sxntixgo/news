@@ -1,6 +1,6 @@
 package feeds
 
-// app/dedupe.py canonical_url: strip tracking noise so the same article
+// dedupe.py canonical_url: strip tracking noise so the same article
 // shared twice collapses to one key.
 
 import (
@@ -10,7 +10,7 @@ import (
 )
 
 // junkParams matches tracking parameters that never identify the article —
-// app/dedupe.py _JUNK_PARAMS, matched against each decoded query key.
+// dedupe.py _JUNK_PARAMS, matched against each decoded query key.
 var junkParams = regexp.MustCompile(`(?i)^(utm_|fbclid$|gclid$|mc_[ce]id$|ref$|ref_src$|source$|cmpid$|smid$|partner$|__twitter_impression$|s$|at_medium$|at_campaign$)`)
 
 // canonicalURL forces the scheme to https, lowercases the host and drops its

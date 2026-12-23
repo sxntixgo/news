@@ -1,4 +1,4 @@
-// Package contentfilter is the worker's half of app/content_filter.py: pass 2, turning an LLM
+// Package contentfilter is the worker's half of content_filter.py: pass 2, turning an LLM
 // aside reply into stored fingerprints. Pass 1 (classify_lines) runs at render time in the web app.
 package contentfilter
 

@@ -1,4 +1,4 @@
-// Package topics is app/topics.py: topic slugs and the admin mute/boost rules.
+// Package topics is topics.py: topic slugs and the admin mute/boost rules.
 package topics
 
 import (

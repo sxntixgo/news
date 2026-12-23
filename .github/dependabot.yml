@@ -3,20 +3,9 @@
 # Security updates ignore the cooldown and open right away.
 version: 2
 updates:
-  - package-ecosystem: "pip"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "06:00"
-      timezone: "America/Denver"
-    cooldown:
-      default-days: 14
-      semver-patch-days: 7
-    groups:
-      pip-minor-and-patch:
-        update-types: ["minor", "patch"]
-    open-pull-requests-limit: 5
+  # No "pip" entry any more: the Python app it watched (requirements.txt) was
+  # removed on 2026-12-22. The contract suites' few packages are pinned inline
+  # in .github/workflows/ci.yml instead.
   - package-ecosystem: "npm"
     directories:
       - "/web"
@@ -35,7 +24,7 @@ updates:
     open-pull-requests-limit: 5
   - package-ecosystem: "docker"
     directories:
-      - "/"
+      - "/worker-go"   # Dockerfile (worker) + Dockerfile.api (news-api)
       - "/web"
     schedule:
       interval: "weekly"

@@ -1,8 +1,10 @@
-// Package migrate applies the database migrations with the Go binary itself, so a
-// deploy needs no Python toolchain. The Alembic revisions in migrations/ remain the
-// source of truth: sql/ holds their generated DDL (each file's header names its
-// revision and generator) and the two data-only revisions run as Go steps. A new
-// revision means both places until that changes — see worker-go/README.md.
+// Package migrate applies the database migrations with the Go binary itself; since
+// Python was dropped on 2026-12-22 it is the only migrator and this chain is the
+// sole source of truth. sql/ holds each revision's DDL (its header names the
+// Alembic revision it was generated from) and the two data-only revisions run as
+// Go steps. A new revision means one SQL file plus one entry in `revisions` here.
+// The version table keeps Alembic's name and DDL so databases stamped before the
+// cutover — including production, live since 2026-12-21 — adopt this runner as-is.
 package migrate
 
 import (
@@ -170,9 +172,9 @@ func applyRevision(ctx context.Context, pool *pgxpool.Pool, rev revision, prevID
 	return tx.Commit(ctx)
 }
 
-// Alembic's own stamp-table DDL, verbatim (migrations/env.py runs it on every
-// online upgrade with IF NOT EXISTS). Same DDL here is what makes pg_dump output
-// between the two runners identical.
+// Alembic's own stamp-table DDL, copied verbatim: every pre-cutover database —
+// production included — carries exactly this table, which is what lets this
+// runner adopt a database stamped by the old one.
 const ensureVersionTable = `CREATE TABLE IF NOT EXISTS alembic_version (
     version_num VARCHAR(32) NOT NULL,
     CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)

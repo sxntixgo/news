@@ -1,4 +1,5 @@
-// Code generated from app/language.py (SPANISH, ENGLISH) by hand-run export. DO NOT EDIT.
+// Derived from the removed Python language.py (SPANISH, ENGLISH), deleted with
+// Python on 2026-12-22; its generator script is gone too. Edit here and keep the tests honest.
 
 package language
 
