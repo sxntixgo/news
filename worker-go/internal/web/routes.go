@@ -32,6 +32,7 @@ func (s *Server) routes() {
 	a(post, "/auth/login", public, s.apiLogin)
 	a(post, "/auth/register", public, s.apiRegister)
 	a(get, "/auth/sso", public, s.apiSSO)
+	a(post, "/auth/sso/exchange", public, s.apiSSOExchange)
 	a(post, "/auth/logout", public, s.apiLogout)
 
 	// me

@@ -185,9 +185,24 @@ cannot be forgotten.
 
 Sessions: server-side (gokit `session.Manager`, row per sign-in, 30d idle / 90d absolute), revocable;
 the browser holds an HttpOnly + `SameSite=Strict` cookie with a random token. Machines use API tokens: SHA-256-hashed per-device bearer tokens
-for phones (high-entropy random needs no slow KDF). Bearer wins when both are present; a
-*malformed* header is a 401 rather than a silent fallback. Password hashing accepts bcrypt and
+for phones (high-entropy random needs no slow KDF). A valid `bn_` API token wins when both credentials are present; a *malformed* header is a 401 rather than a silent fallback, and a **session** token in the header alongside a session cookie is a 401 too — one request never claims two identities. Password hashing accepts bcrypt and
 legacy formats written by the old app forever (`internal/web/passwords.go`).
+
+**Phone sign-in** (`internal/web/sso_mobile.go` + `auth.go`/`oidc.go`): `POST /api/v1/auth/login` with
+`"client":"mobile"` (optional `"device"`, ≤64 chars → session row `phone: <device>`) starts a gokit
+session through a discarding ResponseWriter — the token comes back in the JSON as `{token, user}` and
+**no cookie is set**; every later call sends it as `Authorization: Bearer` (any bearer value that is
+not `bn_…` counts only if the session middleware resolved it). Mobile SSO: the app opens
+`GET /login/sso?client=mobile&code_challenge=<43-char S256>` (required; refused on the web flow, whose
+PKCE stays server-side), the callback exchanges the IdP login for a **one-time code** — 2 minutes,
+SHA-256-stored in `sso_codes` (migration `c8e5a2d94f17`), deleted on first use either way — and
+redirects exactly `betternews://auth?code=…`; `POST /api/v1/auth/sso/exchange` with `{code,
+code_verifier, device}` checks the verifier against the stored challenge in constant time and answers
+the same `{token, user}`. Refusals on both legs redirect to `betternews://auth?error=<short code>` or
+answer 400 `{"error":"invalid_code"}` with a `signin.failed`/`sso_exchange` audit row; an hourly sweep
+drops expired codes. **The provider must allow `betternews://auth` as a redirect URI** (Authentik), in
+addition to the web callback. Bearer logout answers 204 and ends exactly that session; bearer-audited
+calls record method `bearer`.
 
 ## Routes
 
@@ -199,7 +214,7 @@ land that does not depend on the SPA bundle having loaded.
 
 **JSON — `/api/v1`**, in `internal/web/`: `articles` (list, detail, vote, save, dismiss,
 dismiss-all, search, export), `feeds` (+ OPML), `me` (password, tokens, preferences), `auth`
-(login, register, logout), `topics`, `status`, `poll`, `rescore-hidden`, `settings` (fourteen
+(login, register, logout, sso/exchange), `topics`, `status`, `poll`, `rescore-hidden`, `settings` (fourteen
 bespoke endpoints on purpose — half are not stores at all: probes, prunes, computes), `admin`
 (users, insights, ollama-log). Errors are JSON at every status.
 

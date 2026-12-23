@@ -33,6 +33,20 @@ const (
 	auditTable    = "audit_events"
 )
 
+// sessionCookie is the browser cookie holding a session token — and its name is
+// what authenticate() checks to refuse mixing a bearer session token with a
+// cookie on one request.
+const sessionCookie = "session"
+
+// sessionCookiePresent reports whether the request carries a non-empty session
+// cookie, whatever else it authenticates with. gokit's Load lets the cookie win
+// when both are present; authenticate() refuses that combination outright, so a
+// bearer session token is never silently shadowed by an old cookie.
+func sessionCookiePresent(r *http.Request) bool {
+	ck, err := r.Cookie(sessionCookie)
+	return err == nil && ck.Value != ""
+}
+
 // auditRetention is how long audit_events rows live before the sweep drops them.
 const auditRetention = 180 * 24 * time.Hour
 
@@ -80,14 +94,21 @@ func newAuditSink(db *sql.DB, log *slog.Logger) audit.Sink {
 // neither does this one), 30-day idle / 90-day absolute lifetimes. The store is
 // returned too: change-password needs DeleteUserExcept, which the Manager does
 // not expose.
+//
+// AllowBearer lets Load resolve a session from an Authorization: Bearer header,
+// which is how phone-app sessions authenticate; it only widens what Load and
+// the middleware accept — auth.go's authenticate() still decides who may use a
+// bearer session (never together with a cookie), and API tokens keep their own
+// "bn_" path there.
 func newSessions(db *sql.DB, sink audit.Sink) (*session.Manager, *sqlstore.Store) {
 	store := sqlstore.New(db, sqlstore.Postgres, sessionsTable)
 	return session.New(session.Config{
 		Store:       store,
-		CookieName:  "session",
+		CookieName:  sessionCookie,
 		SameSite:    http.SameSiteStrictMode,
 		IdleTTL:     30 * 24 * time.Hour,
 		AbsoluteTTL: 90 * 24 * time.Hour,
+		AllowBearer: true,
 		Audit:       sink,
 		ClientIP:    clientKey, // no trusted-proxy logic in this app: RemoteAddr's host
 	}), store
@@ -120,6 +141,11 @@ func StartMaintenance(ctx context.Context, pool *pgxpool.Pool) {
 					slog.Warn("sessions sweep failed", "err", err)
 				} else if n > 0 {
 					slog.Info("sessions sweep", "deleted", n)
+				}
+				if n, err := deleteExpiredSSOCodes(ctx, pool); err != nil {
+					slog.Warn("sso code sweep failed", "err", err)
+				} else if n > 0 {
+					slog.Info("sso code sweep", "deleted", n)
 				}
 				if n, err := trail.DeleteBefore(ctx, now.Add(-auditRetention)); err != nil {
 					slog.Warn("audit sweep failed", "err", err)

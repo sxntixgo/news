@@ -69,7 +69,8 @@ func New(pool *pgxpool.Pool, secret string, log *slog.Logger) *Server {
 				// generic http.post row would only duplicate them.
 				switch r.URL.Path {
 				case "/health", "/login", "/register", "/logout",
-					"/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/logout":
+					"/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/logout",
+					"/api/v1/auth/sso/exchange":
 					return true
 				}
 				return false
@@ -103,12 +104,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 // auditWho attributes a recorded API call: news' machine auth is the
 // Authorization: Bearer token resolved inside the handler (api_token), and a
 // browser session was loaded into the context by the session middleware. A
-// request carrying both counts as api_token — that is who authenticate() picks.
+// phone app authenticates with its session token in the header — same rule as
+// authenticate(): it counts only when the middleware resolved it and no cookie
+// rides along. A request carrying both kinds names nobody.
 func (s *Server) auditWho(r *http.Request) (userID, sessionPrefix, method string) {
+	sess, haveSess := session.FromContext(r.Context())
 	if r.Header.Get("Authorization") != "" {
+		if bearerSessionCall(r) { // implies the middleware resolved a session and no cookie rides along
+			return sess.UserID, shortID(sess.ID), "bearer"
+		}
 		return "", "", "api_token"
 	}
-	if sess, ok := session.FromContext(r.Context()); ok {
+	if haveSess {
 		return sess.UserID, shortID(sess.ID), "cookie"
 	}
 	return "", "", ""
@@ -122,6 +129,10 @@ type ctx struct {
 	r      *http.Request
 	params map[string]string
 	userID int64 // set by authentication
+	// bearerSession marks a request authenticated by a session token in the
+	// Authorization header (a phone app): its logout answers 204 and its audit
+	// row says "bearer".
+	bearerSession bool
 }
 
 func (c *ctx) Context() context.Context { return c.r.Context() }

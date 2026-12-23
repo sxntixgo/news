@@ -69,10 +69,25 @@ func (s *Server) ssoFail(c *ctx, msg string, status int) {
 	c.render(loginPage, status, pageData{Error: msg})
 }
 
-// GET /login/sso
+// GET /login/sso — `?client=mobile&code_challenge=<S256>` starts the phone flow
 func (s *Server) ssoStart(c *ctx) {
 	if !s.oidcConfigured() {
 		http.NotFound(c.w, c.r)
+		return
+	}
+	// The phone flow differs only in its handoff (a one-time code instead of a
+	// cookie), so it shares every step here; the challenge is what makes that
+	// handoff redeemable by this device alone — required for phones, and
+	// meaningless on a web attempt, where the verifier never leaves this server.
+	mobile := c.r.URL.Query().Get("client") == "mobile"
+	challenge := c.r.URL.Query().Get("code_challenge")
+	if mobile {
+		if !validPKCEChallenge(challenge) {
+			s.ssoFail(c, "A phone sign-in must bring a PKCE code_challenge.", 400)
+			return
+		}
+	} else if challenge != "" {
+		s.ssoFail(c, "code_challenge belongs to a phone sign-in.", 400)
 		return
 	}
 	p := s.provider()
@@ -102,6 +117,9 @@ func (s *Server) ssoStart(c *ctx) {
 		return
 	}
 	sealed, err := gokitoidc.SealFlow(flow, s.flowKey)
+	if mobile {
+		sealed, err = sealMobileFlow(s.flowKey, flow, challenge)
+	}
 	if err != nil {
 		s.Log.Warn("SSO flow sealing failed", "err", err)
 		s.ssoFail(c, "Single sign-on is unavailable right now. Sign in with your password.", 502)
@@ -118,37 +136,43 @@ func (s *Server) ssoCallback(c *ctx) {
 		return
 	}
 	// Consume the flow cookie whatever happens next: one callback per attempt,
-	// a replay or a failed state must not leave a usable flow behind.
+	// a replay or a failed state must not leave a usable flow behind. The phone
+	// seal is tried first; anything it refuses falls back to gokit's web seal,
+	// so the browser path decodes exactly as it always did.
 	var flow gokitoidc.Flow
+	mobile := false
+	var challenge string
 	if ck, err := c.r.Cookie(flowCookie); err == nil && ck.Value != "" {
-		f, err := gokitoidc.OpenFlow(ck.Value, s.flowKey, flowMaxAge)
-		if err == nil {
+		if mf, merr := openMobileFlow(s.flowKey, ck.Value); merr == nil {
+			flow, mobile, challenge = mf.Flow, true, mf.Challenge
+		} else if f, werr := gokitoidc.OpenFlow(ck.Value, s.flowKey, flowMaxAge); werr == nil {
 			flow = f
 		} else {
-			s.Log.Warn("SSO flow cookie refused", "err", err)
+			s.Log.Warn("SSO flow cookie refused", "err", merr)
 		}
 	}
 	http.SetCookie(c.w, gokitoidc.ClearCookie(flowCookie, flowPath, false))
 	args := c.r.URL.Query()
 	if args.Get("error") != "" {
 		s.auditSignInFailed(c, "", "", "sso_refused")
-		s.ssoFail(c, "Single sign-on was cancelled or refused.", 403)
+		s.ssoRefused(c, mobile, "sso_refused", "Single sign-on was cancelled or refused.", 403)
 		return
 	}
 	code := args.Get("code")
 	hasFlow := flow.State != "" && flow.Verifier != ""
 	if !hasFlow || code == "" || !gokitoidc.SameState(args.Get("state"), flow.State) {
 		s.auditSignInFailed(c, "", "", "sso_state")
-		s.ssoFail(c, "That sign-in attempt expired. Try again.", 400)
+		s.ssoRefused(c, mobile, "sso_state", "That sign-in attempt expired. Try again.", 400)
 		return
 	}
 	username, err := s.exchange(c.Context(), code, flow.Verifier)
 	if err != nil {
 		// Discovery, exchange and userinfo failures all answered this page before gokit too:
-		// from here the browser can only retry or use its password.
+		// from here the browser can only retry or use its password. The phone gets the same
+		// message as a reason code on its redirect — its tab has nothing else to offer.
 		s.Log.Warn("SSO code exchange failed", "err", err)
 		s.auditSignInFailed(c, "", "", "sso_exchange")
-		s.ssoFail(c, "Single sign-on failed. Try again, or sign in with your password.", 502)
+		s.ssoRefused(c, mobile, "sso_exchange", "Single sign-on failed. Try again, or sign in with your password.", 502)
 		return
 	}
 	var u *user
@@ -158,7 +182,11 @@ func (s *Server) ssoCallback(c *ctx) {
 	if u == nil {
 		s.Log.Info("SSO sign-in refused: no account", "username", username)
 		s.auditSignInFailed(c, username, "", "sso_no_account")
-		s.ssoFail(c, "There is no news account for that sign-in.", 403)
+		s.ssoRefused(c, mobile, "sso_no_account", "There is no news account for that sign-in.", 403)
+		return
+	}
+	if mobile { // the app redeems a one-time code for its session token; this leg never sets a cookie
+		s.issueSSOCode(c, u, challenge)
 		return
 	}
 	s.finishLogin(c, u, "oidc")

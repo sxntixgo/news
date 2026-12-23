@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +27,10 @@ const (
 // ── who is calling ─────────────────────────────────────────────────────────────
 
 // authenticate is @api_auth: a bearer token first (a malformed header is a 401, never a fallback
-// to the cookie), else the session.
+// to the cookie), else the session. Bearer values split by shape: "bn_..." is an
+// API token exactly as always; anything else is a phone-app session token and
+// counts only when the middleware actually resolved it — and never alongside a
+// session cookie, so a request can never claim two credentials at once.
 func (c *ctx) authenticate() bool {
 	header := c.r.Header.Get("Authorization")
 	if header != "" {
@@ -35,12 +39,31 @@ func (c *ctx) authenticate() bool {
 			c.error("Send an Authorization: Bearer <token> header.", 401)
 			return false
 		}
-		uid := c.s.resolveToken(c.Context(), strings.TrimSpace(token))
+		token = strings.TrimSpace(token)
+		if strings.HasPrefix(token, tokenPrefix) {
+			uid := c.s.resolveToken(c.Context(), token)
+			if uid == 0 {
+				c.error("That token is not valid, or has been revoked.", 401)
+				return false
+			}
+			c.userID = uid
+			return true
+		}
+		if _, ok := session.FromContext(c.r.Context()); !ok {
+			c.error("That token is not valid, or has been revoked.", 401)
+			return false
+		}
+		if sessionCookiePresent(c.r) {
+			c.error("Send a bearer token or use the session cookie, not both.", 401)
+			return false
+		}
+		uid := c.currentUserID() // resolves through the middleware's session, same lookup as the cookie path
 		if uid == 0 {
 			c.error("That token is not valid, or has been revoked.", 401)
 			return false
 		}
 		c.userID = uid
+		c.bearerSession = true // bearer logout answers 204; auditWho labels the call "bearer"
 		return true
 	}
 	uid := c.currentUserID()
@@ -50,6 +73,24 @@ func (c *ctx) authenticate() bool {
 	}
 	c.userID = uid
 	return true
+}
+
+// bearerSessionCall is authenticate()'s session-token branch without the
+// verdict: true when the request carries a phone-app session token that the
+// middleware resolved, and no cookie. The logout route is public — logging out
+// with nothing to log out of still answers ok — so apiLogout cannot run
+// authenticate(); it only needs to know which answer to give.
+func bearerSessionCall(r *http.Request) bool {
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if scheme == "" || !strings.EqualFold(scheme, "bearer") {
+		return false
+	}
+	token = strings.TrimSpace(token)
+	if token == "" || strings.HasPrefix(token, tokenPrefix) || sessionCookiePresent(r) {
+		return false
+	}
+	_, ok := session.FromContext(r.Context())
+	return ok
 }
 
 // currentUserID is auth.current_user_id(): the session's user (placed in the
@@ -247,14 +288,63 @@ func (s *Server) apiLogin(c *ctx) {
 		c.error("Username and password are required.", 400)
 		return
 	}
+	client := str(b, "client")
+	if client != "" && client != "web" && client != "mobile" {
+		c.error(`client must be "web" or "mobile".`, 400)
+		return
+	}
 	u, msg, status := s.checkPassword(c, username, password)
 	if u == nil {
 		c.error(msg, status)
 		return
 	}
+	if client == "mobile" {
+		s.startMobileSession(c, u, "password", str(b, "device"))
+		return
+	}
 	s.finishLogin(c, u, "password")
 	c.json(loginBody(u))
 }
+
+// startMobileSession is finishLogin for the phone app: same lockout clearing,
+// same last_login_at stamp, same signin.ok audit — but the session token goes
+// into the JSON body instead of a cookie, because a mobile client has no browser
+// cookie jar. Manager.Start always sets its cookie, so it writes to a scratch
+// ResponseWriter whose headers are dropped; leaking it would hand the app the
+// same credential twice over.
+func (s *Server) startMobileSession(c *ctx, u *user, method, device string) {
+	ctx := c.Context()
+	s.clearFailures(ctx, s.DB, u.Username)
+	must(s.markLogin(ctx, u.ID))
+	token, sess, err := s.sessions.Start(ctx, &discardResponse{header: http.Header{}},
+		userIDString(u.ID), mobileDevice(device))
+	must(err)
+	ip, userAgent := audit.RequestInfo(c.r, clientKey(c.r))
+	audit.Activity(ctx, s.auditSink, audit.Event{
+		Type: audit.SignInOK, UserID: userIDString(u.ID), Login: u.Username, Method: method,
+		SessionID: shortID(sess.ID), IP: ip, UserAgent: userAgent,
+	})
+	c.w.Header().Set("Cache-Control", "no-store") // the body carries a credential
+	c.json(map[string]any{"token": token, "user": loginBody(u)})
+}
+
+// mobileDevice labels a phone-app session row: "phone: <name>" when the app
+// sent one ("Pixel 8"), plain "phone" otherwise — the UA of a native client is
+// an opaque library string, so it names the device worse than nothing does.
+func mobileDevice(name string) string {
+	if d := truncRunes(strings.TrimSpace(name), 64); d != "" {
+		return "phone: " + d
+	}
+	return "phone"
+}
+
+// discardResponse swallows everything a session Manager writes when the answer
+// belongs somewhere other than this request's response.
+type discardResponse struct{ header http.Header }
+
+func (d *discardResponse) Header() http.Header         { return d.header }
+func (d *discardResponse) Write(p []byte) (int, error) { return len(p), nil }
+func (d *discardResponse) WriteHeader(int)             {}
 
 // checkPassword applies the lockout and records the outcome; shared with the HTML form.
 func (s *Server) checkPassword(c *ctx, username, password string) (*user, string, int) {
@@ -368,8 +458,17 @@ func (s *Server) apiRegister(c *ctx) {
 	c.json(loginBody(u))
 }
 
+// apiLogout ends the request's own session. A phone app (bearer) gets a bare
+// 204: there is no body worth reading and no cookie to clear; the web path
+// keeps answering {"ok": true} with its cookie deletion, as before. API-token
+// requests never had a session here to end — they keep the JSON answer too.
 func (s *Server) apiLogout(c *ctx) {
+	c.bearerSession = bearerSessionCall(c.r) // before End clears the request's session
 	s.signOut(c)
+	if c.bearerSession {
+		c.w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	c.json(map[string]any{"ok": true})
 }
 
