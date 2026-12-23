@@ -137,7 +137,6 @@ func (c *ctx) render(t *template.Template, status int, d pageData) {
 	if c.s.oidcConfigured() {
 		d.SSOName = c.s.oidcName()
 	}
-	c.flushSession()
 	c.w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	c.w.WriteHeader(status)
 	must(t.ExecuteTemplate(c.w, "base", d))
@@ -173,12 +172,12 @@ func (s *Server) loginPost(c *ctx) {
 		c.render(loginPage, 429, pageData{Error: "Too many failed attempts. Try again shortly.", Username: username})
 		return
 	}
-	u, msg, status := s.checkPassword(ctx, username, password)
+	u, msg, status := s.checkPassword(c, username, password)
 	if u == nil {
 		c.render(loginPage, status, pageData{Error: msg, Username: username, FirstRun: s.noUsers(c)})
 		return
 	}
-	s.finishLogin(c, u)
+	s.finishLogin(c, u, "password")
 	c.redirect("/")
 }
 
@@ -203,7 +202,7 @@ func (s *Server) registerPost(c *ctx) {
 }
 
 func (s *Server) logoutPage(c *ctx) {
-	c.clearSession()
+	s.signOut(c)
 	c.redirect("/login")
 }
 
@@ -223,7 +222,6 @@ func (s *Server) health(c *ctx) {
 	if !healthy {
 		status, code = "degraded", 503
 	}
-	c.flushSession()
 	writeJSON(c.w, code, map[string]any{"status": status, "feeds_total": total, "feeds_paused": paused,
 		"feeds_stale": staleFeeds, "last_success_at": iso(last), "ingestion_stale": stale})
 }

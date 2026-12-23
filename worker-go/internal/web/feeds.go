@@ -198,6 +198,7 @@ func (s *Server) deleteFeed(c *ctx) {
 	}
 	_, err := s.DB.Exec(c.Context(), "DELETE FROM feeds WHERE id = $1", id)
 	must(err)
+	s.deleteEvent(c.r, c.userID, "feed.delete", "feed:"+strconv.FormatInt(id, 10))
 	c.json(map[string]any{"deleted": id})
 }
 
@@ -332,7 +333,6 @@ func (s *Server) exportOPML(c *ctx) {
 	}
 	body := "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n  <head><title>Better News feeds</title></head>\n  <body>\n" +
 		strings.Join(lines, "\n") + "\n  </body>\n</opml>\n"
-	c.flushSession()
 	c.w.Header().Set("Content-Type", "text/x-opml; charset=utf-8")
 	c.w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="betternews-feeds-%s.opml"`, time.Now().UTC().Format("20060102")))
 	c.w.WriteHeader(200)
@@ -488,6 +488,7 @@ func (s *Server) deleteFolder(c *ctx) {
 	}
 	_, err := s.DB.Exec(c.Context(), "DELETE FROM folders WHERE id = $1", id)
 	must(err)
+	s.deleteEvent(c.r, c.userID, "folder.delete", "folder:"+strconv.FormatInt(id, 10))
 	c.json(map[string]any{"deleted": id})
 }
 

@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sxntixgo/gokit/audit"
+	"github.com/sxntixgo/gokit/session"
 )
 
 const (
@@ -48,10 +52,15 @@ func (c *ctx) authenticate() bool {
 	return true
 }
 
-// currentUserID is auth.current_user_id(): the session's user, if that user still exists.
+// currentUserID is auth.current_user_id(): the session's user (placed in the
+// request context by gokit's session middleware), if that user still exists.
 func (c *ctx) currentUserID() int64 {
-	uid := c.sessionUserID()
-	if uid == 0 {
+	sess, ok := session.FromContext(c.r.Context())
+	if !ok || sess.UserID == "" {
+		return 0
+	}
+	uid, err := strconv.ParseInt(sess.UserID, 10, 64)
+	if err != nil || uid == 0 {
 		return 0
 	}
 	var id int64
@@ -75,6 +84,9 @@ func tokenHash(token string) string {
 	h := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(h[:])
 }
+
+// b64 is URL-safe base64 without padding, as the API-token generator uses it.
+var b64 = base64.URLEncoding.WithPadding(base64.NoPadding)
 
 func (s *Server) resolveToken(ctx context.Context, token string) int64 {
 	if token == "" {
@@ -235,31 +247,80 @@ func (s *Server) apiLogin(c *ctx) {
 		c.error("Username and password are required.", 400)
 		return
 	}
-	u, msg, status := s.checkPassword(c.Context(), username, password)
+	u, msg, status := s.checkPassword(c, username, password)
 	if u == nil {
 		c.error(msg, status)
 		return
 	}
-	s.finishLogin(c, u)
+	s.finishLogin(c, u, "password")
 	c.json(loginBody(u))
 }
 
 // checkPassword applies the lockout and records the outcome; shared with the HTML form.
-func (s *Server) checkPassword(ctx context.Context, username, password string) (*user, string, int) {
+func (s *Server) checkPassword(c *ctx, username, password string) (*user, string, int) {
+	ctx := c.Context()
 	if s.lockedOut(ctx, username) {
+		s.auditSignInFailed(c, username, "", "locked")
 		return nil, "Too many failed attempts. Try again shortly.", 429
 	}
 	u := s.userByName(ctx, s.DB, username)
 	if u == nil || u.PasswordHash == "" || !verifyPassword(u.PasswordHash, password) {
 		s.recordFailure(ctx, username)
+		var uid string
+		if u != nil {
+			uid = userIDString(u.ID) // the account exists; only the password was wrong
+		}
+		s.auditSignInFailed(c, username, uid, "bad_password")
 		return nil, "Wrong username or password.", 401
 	}
 	return u, "", 0
 }
 
-func (s *Server) finishLogin(c *ctx, u *user) {
+// finishLogin is what every successful sign-in ends with: the failure counters
+// clear, last_login_at moves, and a server-side session starts (audit
+// signin.ok). method names how they proved it: "password" or "oidc".
+func (s *Server) finishLogin(c *ctx, u *user, method string) {
 	s.clearFailures(c.Context(), s.DB, u.Username)
-	must(c.login(c.Context(), s.DB, u.ID))
+	must(s.markLogin(c.Context(), u.ID))
+	s.startSession(c, u, method)
+}
+
+// startSession opens the session row and records signin.ok. The cookie carries
+// only a random token; gokit's Manager owns the row and the Set-Cookie header.
+func (s *Server) startSession(c *ctx, u *user, method string) {
+	uid := userIDString(u.ID)
+	_, sess, err := s.sessions.Start(c.Context(), c.w, uid, deviceLabel(c.r))
+	must(err)
+	ip, userAgent := audit.RequestInfo(c.r, clientKey(c.r))
+	audit.Activity(c.Context(), s.auditSink, audit.Event{
+		Type: audit.SignInOK, UserID: uid, Login: u.Username, Method: method,
+		SessionID: shortID(sess.ID), IP: ip, UserAgent: userAgent,
+	})
+}
+
+// auditSignInFailed records a rejected sign-in attempt. login is what was typed
+// (never the password); userID is "" unless the account was resolved.
+func (s *Server) auditSignInFailed(c *ctx, login, userID, reason string) {
+	ip, userAgent := audit.RequestInfo(c.r, clientKey(c.r))
+	audit.Activity(c.Context(), s.auditSink, audit.Event{
+		Type: audit.SignInFailed, UserID: userID, Login: login, Reason: reason, IP: ip, UserAgent: userAgent,
+	})
+}
+
+// markLogin stamps last_login_at; separate from the session row because news
+// has kept that column since Flask.
+func (s *Server) markLogin(ctx context.Context, id int64) error {
+	_, err := s.DB.Exec(ctx, "UPDATE users SET last_login_at = now() WHERE id = $1", id)
+	return err
+}
+
+// signOut ends the request's session (Manager.End deletes the row, clears the
+// cookie and records the sign-out). A request without a session is not an
+// error; a server with no database has nothing to end.
+func (s *Server) signOut(c *ctx) {
+	if s.sessions != nil {
+		must(s.sessions.End(c.Context(), c.w, c.r))
+	}
 }
 
 // register validates like both front ends; returns the new user, or an error message + status.
@@ -281,10 +342,14 @@ func (s *Server) register(c *ctx, username, password string, confirm *string) (*
 	must(err)
 	defer tx.Rollback(ctx)
 	uid := registerUser(ctx, tx, username, password)
-	must(c.login(ctx, tx, uid))
 	must(tx.Commit(ctx))
 	s.Log.Info("Registered user", "username", username, "id", uid)
-	return s.userByID(ctx, s.DB, uid), "", 0
+	u := s.userByID(ctx, s.DB, uid)
+	// The session row is written outside the transaction now (it lives in its
+	// own table on its own connection), so sign-in happens after the commit.
+	must(s.markLogin(ctx, uid))
+	s.startSession(c, u, "password")
+	return u, "", 0
 }
 
 func (s *Server) apiRegister(c *ctx) {
@@ -304,7 +369,7 @@ func (s *Server) apiRegister(c *ctx) {
 }
 
 func (s *Server) apiLogout(c *ctx) {
-	c.clearSession()
+	s.signOut(c)
 	c.json(map[string]any{"ok": true})
 }
 

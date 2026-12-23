@@ -81,6 +81,7 @@ func run() error {
 	s.LLMTimeout = time.Duration(cfg.OllamaTimeout) * time.Second
 	s.Cfg = &cfg
 	s.WebDir = webDir
+	web.StartMaintenance(ctx, database.Pool()) // hourly sweep of expired sessions and old audit events
 
 	srv := &http.Server{Addr: host + ":" + port, Handler: s.Handler(staticDir),
 		ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 130 * time.Second}

@@ -148,6 +148,18 @@ def test_a_bearer_token_works_and_wins_over_the_session(admin, reader, new_clien
     assert sql(db, "SELECT last_used_at FROM api_tokens WHERE name = 'phone'")[0]["last_used_at"]
 
 
+def test_an_api_token_works_with_no_session_cookie(admin, new_client):
+    """The phone path: a fresh client with only the Authorization header — no session cookie at all.
+
+    API tokens are resolved by the handler itself and never touch the server-side session; this is
+    the contract that keeps them independent of gokit's session middleware."""
+    token = admin.post("/api/v1/me/tokens", {"name": "script"}).json()["token"]
+    c = new_client().bearer(token)  # no login: the client has never seen a cookie
+    assert not [h for h in c.s.cookies], "the test client must carry no cookies"
+    r = c.get("/api/v1/me")
+    assert r.status_code == 200 and r.json()["username"] == "admin"
+
+
 def test_a_bad_authorization_header_is_401_not_the_cookie(admin):
     assert_error(admin.get("/api/v1/me", headers={"Authorization": "Basic abc"}), 401)
     assert_error(admin.get("/api/v1/me", headers={"Authorization": "Bearer"}), 401)

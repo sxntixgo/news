@@ -69,18 +69,18 @@ func ssoTestServer(idP *fakeIdP) *Server {
 	return s
 }
 
-func ssoGet(t *testing.T, s *Server, target string, session string) *httptest.ResponseRecorder {
+func ssoGet(t *testing.T, s *Server, target string, flow string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, target, nil)
-	if session != "" {
-		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: session})
+	if flow != "" {
+		req.AddCookie(&http.Cookie{Name: flowCookie, Value: flow})
 	}
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, req)
 	return rec
 }
 
-// startSSO runs the redirect half and returns (session cookie value, state sent).
+// startSSO runs the redirect half and returns (sealed flow cookie value, state sent).
 func startSSO(t *testing.T, s *Server) (string, string) {
 	t.Helper()
 	rec := ssoGet(t, s, "/login/sso", "")
@@ -91,16 +91,16 @@ func startSSO(t *testing.T, s *Server) (string, string) {
 	if err != nil {
 		t.Fatalf("authorize URL unparseable: %v", err)
 	}
-	var session string
+	var flow string
 	for _, ck := range rec.Result().Cookies() {
-		if ck.Name == sessionCookie && ck.Value != "" {
-			session = ck.Value
+		if ck.Name == flowCookie && ck.Value != "" {
+			flow = ck.Value
 		}
 	}
-	if session == "" {
-		t.Fatal("ssoStart set no session cookie; the flow would be lost at the callback")
+	if flow == "" {
+		t.Fatal("ssoStart set no flow cookie; the attempt would be lost at the callback")
 	}
-	return session, loc.Query().Get("state")
+	return flow, loc.Query().Get("state")
 }
 
 func TestSSOStartNotConfigured(t *testing.T) {
@@ -166,25 +166,25 @@ func TestSSOStartRedirect(t *testing.T) {
 
 func TestSSOCallbackStateMismatch(t *testing.T) {
 	s := ssoTestServer(newFakeIdP(t, 0, true))
-	session, state := startSSO(t, s)
+	flow, state := startSSO(t, s)
 
-	rec := ssoGet(t, s, "/login/sso/callback?code=c1&state="+url.QueryEscape(state+"tampered"), session)
+	rec := ssoGet(t, s, "/login/sso/callback?code=c1&state="+url.QueryEscape(state+"tampered"), flow)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "expired") {
 		t.Fatalf("bad state: got %d, want 400 + \"expired\"; body: %s", rec.Code, rec.Body.String())
 	}
-	if !hasClearedSessionCookie(rec) {
-		t.Error("the pending flow was not consumed: no clearing session cookie on the response")
+	if !hasClearedFlowCookie(rec) {
+		t.Error("the pending flow was not consumed: no clearing flow cookie on the response")
 	}
 
 	rec = ssoGet(t, s, "/login/sso/callback?code=c1&state="+url.QueryEscape(state), "")
 	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("no session at all: got %d, want 400", rec.Code)
+		t.Fatalf("no flow cookie at all: got %d, want 400", rec.Code)
 	}
 }
 
-func hasClearedSessionCookie(rec *httptest.ResponseRecorder) bool {
+func hasClearedFlowCookie(rec *httptest.ResponseRecorder) bool {
 	for _, ck := range rec.Result().Cookies() {
-		if ck.Name == sessionCookie && ck.Value == "" && (ck.MaxAge < 0 || !ck.Expires.IsZero()) {
+		if ck.Name == flowCookie && ck.Value == "" && (ck.MaxAge < 0 || !ck.Expires.IsZero()) {
 			return true
 		}
 	}
@@ -200,8 +200,8 @@ func TestSSOCallbackProviderRefused(t *testing.T) {
 
 func TestSSOCallbackExchangeFailure(t *testing.T) {
 	s := ssoTestServer(newFakeIdP(t, http.StatusInternalServerError, true))
-	session, state := startSSO(t, s)
-	rec := ssoGet(t, s, "/login/sso/callback?code=c1&state="+url.QueryEscape(state), session)
+	flow, state := startSSO(t, s)
+	rec := ssoGet(t, s, "/login/sso/callback?code=c1&state="+url.QueryEscape(state), flow)
 	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "Single sign-on failed.") {
 		t.Fatalf("failing token endpoint: got %d, want 502 + \"Single sign-on failed.\"; body: %s", rec.Code, rec.Body.String())
 	}

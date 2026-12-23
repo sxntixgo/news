@@ -47,6 +47,7 @@ var revisions = []revision{
 	{"f1a7d92c4e83", "sql/12_f1a7d92c4e83.sql", nil},
 	{"3efe4499b052", "sql/13_3efe4499b052.sql", nil},
 	{"a7c3d5e9f1b2", "sql/14_a7c3d5e9f1b2.sql", nil},
+	{"9d4e6a8c2f71", "sql/15_9d4e6a8c2f71.sql", nil},
 }
 
 // advisoryLockKey is this runner's pg_advisory_lock key. Deliberately distinct
@@ -57,7 +58,7 @@ const advisoryLockKey int64 = 7_273_001
 // output is where progress lines go; tests swap it to assert the no-op line.
 var output io.Writer = os.Stdout
 
-// Up brings the database to head revision a7c3d5e9f1b2, printing one line per
+// Up brings the database to head revision 9d4e6a8c2f71, printing one line per
 // applied revision or "No migrations to apply.". A stamped version this binary
 // does not know is an error and nothing is applied: skipping ahead of an unknown
 // revision would run later DDL against a schema it was not written for, and

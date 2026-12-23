@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxntixgo/gokit/session"
 	"github.com/sxntixgo/news/worker-go/internal/jobqueue"
 )
 
@@ -36,6 +37,19 @@ func (s *Server) changePassword(c *ctx) {
 	_, err := s.DB.Exec(ctx, "UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2",
 		hashPassword(next), c.userID)
 	must(err)
+	// A password change is a privilege change: rotate this session's token so
+	// the pre-change one dies, then drop every other session of the account.
+	// The old stateless cookie signed nothing out anywhere; keeping the current
+	// session alive (DeleteUserExcept) means no forced re-login here. A request
+	// authenticated by API token has no session to rotate — its tokens are
+	// managed on /me/tokens and stay untouched.
+	if _, ok := session.FromContext(ctx); ok { // a browser session; API-token callers have none to rotate
+		_, rotated, err := s.sessions.Rotate(ctx, c.w, c.r)
+		must(err)
+		if _, err := s.sessStore.DeleteUserExcept(ctx, userIDString(c.userID), rotated.ID); err != nil {
+			must(err)
+		}
+	}
 	c.json(map[string]any{"ok": true})
 }
 

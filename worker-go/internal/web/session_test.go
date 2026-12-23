@@ -1,18 +1,17 @@
 package web
 
+// The signed-cookie session codec this file used to test was deleted with the
+// gokit v0.2.0 adoption (sessions are rows now, and nothing reads Flask cookies
+// any more). What survives from golden_session.json is the password-hash half:
+// Python's hashes must keep verifying forever.
+
 import (
 	"encoding/json"
 	"os"
 	"testing"
-	"time"
 )
 
 type golden struct {
-	Secret  string `json:"secret"`
-	Cookies []struct {
-		Session map[string]any `json:"session"`
-		Cookie  string         `json:"cookie"`
-	} `json:"cookies"`
 	Hashes []struct {
 		Password string `json:"password"`
 		Hash     string `json:"hash"`
@@ -29,58 +28,6 @@ func loadGolden(t *testing.T) golden {
 		t.Fatal(err)
 	}
 	return g
-}
-
-func TestDecodesFlaskCookies(t *testing.T) {
-	g := loadGolden(t)
-	c := newSessionCodec(g.Secret, 0)
-	for _, k := range g.Cookies {
-		got, err := c.Decode(k.Cookie)
-		if err != nil {
-			t.Fatalf("%s: %v", k.Cookie, err)
-		}
-		a, _ := json.Marshal(got)
-		b, _ := json.Marshal(k.Session)
-		if string(a) != string(b) {
-			t.Errorf("decoded %s, want %s", a, b)
-		}
-	}
-}
-
-func TestRefusesForgedExpiredAndOtherSecrets(t *testing.T) {
-	g := loadGolden(t)
-	cookie := g.Cookies[0].Cookie
-	if _, err := newSessionCodec("another-secret", 0).Decode(cookie); err == nil {
-		t.Error("accepted a cookie signed with another secret")
-	}
-	if _, err := newSessionCodec(g.Secret, 0).Decode(cookie[:len(cookie)-2] + "AA"); err == nil {
-		t.Error("accepted a forged signature")
-	}
-	if _, err := newSessionCodec(g.Secret, time.Second).Decode(cookie); err == nil {
-		t.Error("accepted an expired cookie")
-	}
-}
-
-func TestRoundTripIncludingCompression(t *testing.T) {
-	c := newSessionCodec("s", time.Hour)
-	for _, s := range []map[string]any{
-		{"user_id": 3, "_permanent": true},
-		{"oidc_pending": map[string]any{"state": string(make([]byte, 0)) + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "verifier": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
-	} {
-		enc, err := c.Encode(s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		dec, err := c.Decode(enc)
-		if err != nil {
-			t.Fatalf("%s: %v", enc, err)
-		}
-		a, _ := json.Marshal(dec)
-		b, _ := json.Marshal(s)
-		if string(a) != string(b) {
-			t.Errorf("round trip %s != %s", a, b)
-		}
-	}
 }
 
 func TestWerkzeugHashes(t *testing.T) {

@@ -85,7 +85,6 @@ func (rt *router) serve(s *Server, w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		c := &ctx{s: s, w: w, r: r, params: params}
-		c.loadSession()
 		if rte.level >= authed && !c.authenticate() {
 			return
 		}

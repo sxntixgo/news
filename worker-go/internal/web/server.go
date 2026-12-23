@@ -18,10 +18,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	pgxstd "github.com/jackc/pgx/v5/stdlib"
+	"github.com/sxntixgo/gokit/audit"
+	"github.com/sxntixgo/gokit/session"
+	"github.com/sxntixgo/gokit/session/sqlstore"
 	"github.com/sxntixgo/news/worker-go/internal/config"
 )
-
-const sessionLifetime = 90 * 24 * time.Hour
 
 // Server holds what every handler needs.
 type Server struct {
@@ -33,21 +35,56 @@ type Server struct {
 	Cfg        *config.Config // model defaults, threshold, snippet size; nil in tests
 	WebDir     string         // WEB_DIR: built SPA (web/dist); empty disables serving it
 
-	codec  *sessionCodec
-	router *router
-	oidc   *oidcState
+	sessions  *session.Manager // server-side sign-in; nil when there is no pool (unit-test servers)
+	sessStore *sqlstore.Store  // DeleteUserExcept lives here, not on the Manager
+	auditSink audit.Sink       // rows + log copy for every recorded event
+	flowKey   []byte           // sealing key for the pending-SSO cookie (deriveFlowKey)
+	handler   http.Handler     // router, wrapped in session + audit middleware when there is a pool
+	router    *router
+	oidc      *oidcState
 }
 
-// New builds a server. secret is FLASK_SECRET_KEY; the same value the Python server uses keeps
-// sessions valid across the two.
+// New builds a server. secret is FLASK_SECRET_KEY: it no longer signs sessions
+// (those are rows now), only the short-lived SSO flow cookie. A nil pool — the
+// unit-test servers that never reach the database — leaves the session and
+// audit middleware out of the chain; nothing there can work without a store.
 func New(pool *pgxpool.Pool, secret string, log *slog.Logger) *Server {
-	s := &Server{DB: pool, Log: log, Getenv: os.Getenv, codec: newSessionCodec(secret, sessionLifetime)}
+	s := &Server{DB: pool, Log: log, Getenv: os.Getenv, flowKey: deriveFlowKey(secret)}
 	s.oidc = &oidcState{}
+	if pool != nil {
+		db := pgxstd.OpenDBFromPool(pool)
+		s.auditSink = newAuditSink(db, log)
+		s.sessions, s.sessStore = newSessions(db, s.auditSink)
+	}
 	s.routes()
+	var h http.Handler = http.HandlerFunc(s.dispatch)
+	if s.sessions != nil {
+		h = audit.Middleware(audit.MiddlewareConfig{
+			Sink:     s.auditSink,
+			Who:      s.auditWho,
+			ClientIP: clientKey, // no trusted-proxy logic in this app
+			Skip: func(r *http.Request) bool {
+				// Health checks are noise; the sign-in and sign-out routes
+				// record their own events (signin.ok/failed, session end), so a
+				// generic http.post row would only duplicate them.
+				switch r.URL.Path {
+				case "/health", "/login", "/register", "/logout",
+					"/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/logout":
+					return true
+				}
+				return false
+			},
+		})(h)
+		h = s.sessions.Middleware(h) // outermost: audit's Who sees the resolved session in ctx
+	}
+	s.handler = h
 	return s
 }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// dispatch is ServeHTTP's inner half: recover, then route. The middleware chain
+// (when present) wraps this, so a panic still answers 500 with the recorded
+// status intact.
+func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if v := recover(); v != nil {
 			s.Log.Error("unhandled error", "path", r.URL.Path, "panic", fmt.Sprint(v))
@@ -61,17 +98,30 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.router.serve(s, w, r)
 }
 
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
+
+// auditWho attributes a recorded API call: news' machine auth is the
+// Authorization: Bearer token resolved inside the handler (api_token), and a
+// browser session was loaded into the context by the session middleware. A
+// request carrying both counts as api_token — that is who authenticate() picks.
+func (s *Server) auditWho(r *http.Request) (userID, sessionPrefix, method string) {
+	if r.Header.Get("Authorization") != "" {
+		return "", "", "api_token"
+	}
+	if sess, ok := session.FromContext(r.Context()); ok {
+		return sess.UserID, shortID(sess.ID), "cookie"
+	}
+	return "", "", ""
+}
+
 // ── request context ────────────────────────────────────────────────────────────
 
 type ctx struct {
-	s       *Server
-	w       http.ResponseWriter
-	r       *http.Request
-	params  map[string]string
-	session map[string]any
-	dirty   bool // session changed: write the cookie before the body
-	cleared bool
-	userID  int64 // set by authentication
+	s      *Server
+	w      http.ResponseWriter
+	r      *http.Request
+	params map[string]string
+	userID int64 // set by authentication
 }
 
 func (c *ctx) Context() context.Context { return c.r.Context() }
@@ -95,18 +145,11 @@ func writeError(w http.ResponseWriter, msg string, status int) {
 	writeJSON(w, status, map[string]any{"error": msg, "status": status})
 }
 
-func (c *ctx) json(v any) {
-	c.flushSession()
-	writeJSON(c.w, 200, v)
-}
+func (c *ctx) json(v any) { writeJSON(c.w, 200, v) }
 
-func (c *ctx) error(msg string, status int) {
-	c.flushSession()
-	writeError(c.w, msg, status)
-}
+func (c *ctx) error(msg string, status int) { writeError(c.w, msg, status) }
 
 func (c *ctx) redirect(to string) {
-	c.flushSession()
 	c.w.Header().Set("Location", to)
 	c.w.WriteHeader(http.StatusFound)
 }
@@ -158,73 +201,6 @@ func truthy(v any) bool {
 		return len(x) > 0
 	}
 	return true
-}
-
-// ── session ────────────────────────────────────────────────────────────────────
-
-const sessionCookie = "session"
-
-func (c *ctx) loadSession() {
-	c.session = map[string]any{}
-	if ck, err := c.r.Cookie(sessionCookie); err == nil && ck.Value != "" {
-		if s, err := c.s.codec.Decode(ck.Value); err == nil {
-			c.session = s
-		}
-	}
-}
-
-func (c *ctx) sessionUserID() int64 {
-	switch v := c.session["user_id"].(type) {
-	case json.Number:
-		n, _ := v.Int64()
-		return n
-	case float64:
-		return int64(v)
-	case int64:
-		return v
-	case int:
-		return int64(v)
-	}
-	return 0
-}
-
-// login rotates the session to hold only this user, as auth.login_user does.
-func (c *ctx) login(ctx context.Context, q querier, userID int64) error {
-	c.session = map[string]any{"user_id": userID, "_permanent": true}
-	c.dirty = true
-	_, err := q.Exec(ctx, "UPDATE users SET last_login_at = now() WHERE id = $1", userID)
-	return err
-}
-
-func (c *ctx) clearSession() {
-	if len(c.session) > 0 {
-		c.cleared = true
-	}
-	c.session = map[string]any{}
-	c.dirty = true
-}
-
-func (c *ctx) flushSession() {
-	if !c.dirty {
-		return
-	}
-	c.dirty = false
-	if len(c.session) == 0 {
-		if c.cleared {
-			http.SetCookie(c.w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
-				Expires: time.Unix(0, 0), HttpOnly: true, SameSite: http.SameSiteStrictMode})
-		}
-		return
-	}
-	val, err := c.s.codec.Encode(c.session)
-	if err != nil {
-		panic(err)
-	}
-	ck := &http.Cookie{Name: sessionCookie, Value: val, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	if p, _ := c.session["_permanent"].(bool); p {
-		ck.Expires = time.Now().Add(sessionLifetime).UTC()
-	}
-	http.SetCookie(c.w, ck)
 }
 
 // ── database helpers ───────────────────────────────────────────────────────────

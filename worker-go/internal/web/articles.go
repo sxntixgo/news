@@ -449,7 +449,6 @@ func (s *Server) export(c *ctx) {
 	data, n := s.buildZip(c.Context(), c.userID, scope)
 	stamp := time.Now().UTC().Format("20060102")
 	s.Log.Info("API export", "articles", n, "scope", scope)
-	c.flushSession()
 	c.w.Header().Set("Content-Type", "application/zip")
 	c.w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="betternews-%s-%s.zip"`, scope, stamp))
 	c.w.WriteHeader(200)

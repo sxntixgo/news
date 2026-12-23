@@ -22,7 +22,8 @@ Go-only on moon since 2026-12-21.
   table; `auth.go` holds the bearer-token-or-session guard (`@api_auth`'s successor) and the
   admin check — a malformed `Authorization` header is a 401, never a silent fallback to the
   cookie. `pages.go` renders sign-in from Go templates embedded in the binary; `spa.go` serves
-  `WEB_DIR`; `session.go` verifies Flask-signed cookies so sessions survive the cutover.
+  `WEB_DIR`; `sessions.go` wires gokit's server-side sessions (`sessions` table) and audit trail
+  (`audit_events`, 180 days, swept hourly by `StartMaintenance`).
 - `worker-go/internal/web/presenters.go` — **what the reader sees**, decided once for every
   client: which headline after de-clickbait, which passages fold as padding, reading time. Its
   output is pinned by golden fixtures (`internal/web/testdata/`). A handler that formats for
@@ -122,7 +123,7 @@ See `.env.example`. Copy to `.env` before first run. Required vars:
 - `SCORING_MODEL` / `SUMMARY_MODEL` — default `llama3.2:3b`, overridable via Settings (per-job registry wins).
 - `SCORE_THRESHOLD` — float 0-1, default `0.35`
 - `POLL_INTERVAL_MINUTES` — default `30`. Also: `SCORING_SNIPPET_CHARS` (2000), `SCORING_BATCH_SIZE` (8), `LOG_FORMAT=json`, `WEB_DIR`, `STATIC_DIR` (default `static`).
-- `FLASK_SECRET_KEY` — set to a random string. **The name is kept on purpose**: it signs the same session-cookie format as before the cutover, so existing sessions survive; `internal/web/session.go` verifies them (`golden_session.json` proves it).
+- `FLASK_SECRET_KEY` — set to a random string. The name is historical: sessions are server-side rows since 2026-12-23 (gokit); the key now only seals the short-lived SSO flow cookie (`news_oidc`, key HMAC-SHA256(secret, "news-oidc-flow")).
 
 ## DB schema
 `worker-go/internal/migrate/sql/` is now the source of truth for columns and types (each file
@@ -182,7 +183,8 @@ call log. **Hiding a control in the SPA is not gating an endpoint — do both**;
 suite asserts a plain reader gets a JSON 403 from every admin endpoint, parametrised so a new one
 cannot be forgotten.
 
-Sessions: HttpOnly + `SameSite=Strict` cookie for browsers, SHA-256-hashed per-device bearer tokens
+Sessions: server-side (gokit `session.Manager`, row per sign-in, 30d idle / 90d absolute), revocable;
+the browser holds an HttpOnly + `SameSite=Strict` cookie with a random token. Machines use API tokens: SHA-256-hashed per-device bearer tokens
 for phones (high-entropy random needs no slow KDF). Bearer wins when both are present; a
 *malformed* header is a 401 rather than a silent fallback. Password hashing accepts bcrypt and
 legacy formats written by the old app forever (`internal/web/passwords.go`).

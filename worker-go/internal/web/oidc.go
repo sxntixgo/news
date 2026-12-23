@@ -5,19 +5,24 @@ package web
 // account, matched case-insensitively on preferred_username, and never creates one. The identity
 // comes from the userinfo endpoint, called with an access token this server just received from
 // the provider; only `state` is trusted from the browser, and only for which attempt this is.
-// The flow itself stays in this app's signed session (not a gokit flow cookie), so ssoCallback
-// consumes it exactly as before.
+// The pending flow lives in a sealed gokit cookie (news_oidc) scoped to the SSO routes, not in
+// the session — signing out or rotating the session must never disturb a login in progress.
 
 import (
 	"context"
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	gokitoidc "github.com/sxntixgo/gokit/oidc"
 )
 
-const oidcPending = "oidc_pending"
+const (
+	flowCookie = "news_oidc"
+	flowPath   = "/login/sso" // the SSO routes' prefix: the cookie is sent to no other endpoint
+	flowMaxAge = 10 * time.Minute
+)
 
 // oidcState caches one provider per configured issuer. A gokit Provider is safe for concurrent
 // use and caches its discovery document; this map only exists so a Server whose Getenv can change
@@ -96,8 +101,13 @@ func (s *Server) ssoStart(c *ctx) {
 		s.ssoFail(c, "Single sign-on is unavailable right now. Sign in with your password.", 502)
 		return
 	}
-	c.session[oidcPending] = map[string]any{"state": flow.State, "verifier": flow.Verifier}
-	c.dirty = true
+	sealed, err := gokitoidc.SealFlow(flow, s.flowKey)
+	if err != nil {
+		s.Log.Warn("SSO flow sealing failed", "err", err)
+		s.ssoFail(c, "Single sign-on is unavailable right now. Sign in with your password.", 502)
+		return
+	}
+	http.SetCookie(c.w, gokitoidc.FlowCookie(flowCookie, sealed, flowPath, false, flowMaxAge))
 	c.redirect(loc)
 }
 
@@ -107,31 +117,37 @@ func (s *Server) ssoCallback(c *ctx) {
 		http.NotFound(c.w, c.r)
 		return
 	}
-	pending, _ := c.session[oidcPending].(map[string]any)
-	if _, ok := c.session[oidcPending]; ok {
-		delete(c.session, oidcPending)
-		c.dirty = true
-		if len(c.session) == 0 {
-			c.cleared = true
+	// Consume the flow cookie whatever happens next: one callback per attempt,
+	// a replay or a failed state must not leave a usable flow behind.
+	var flow gokitoidc.Flow
+	if ck, err := c.r.Cookie(flowCookie); err == nil && ck.Value != "" {
+		f, err := gokitoidc.OpenFlow(ck.Value, s.flowKey, flowMaxAge)
+		if err == nil {
+			flow = f
+		} else {
+			s.Log.Warn("SSO flow cookie refused", "err", err)
 		}
 	}
+	http.SetCookie(c.w, gokitoidc.ClearCookie(flowCookie, flowPath, false))
 	args := c.r.URL.Query()
 	if args.Get("error") != "" {
+		s.auditSignInFailed(c, "", "", "sso_refused")
 		s.ssoFail(c, "Single sign-on was cancelled or refused.", 403)
 		return
 	}
 	code := args.Get("code")
-	wantState, _ := pending["state"].(string)
-	verifier, _ := pending["verifier"].(string)
-	if pending == nil || code == "" || !gokitoidc.SameState(args.Get("state"), wantState) {
+	hasFlow := flow.State != "" && flow.Verifier != ""
+	if !hasFlow || code == "" || !gokitoidc.SameState(args.Get("state"), flow.State) {
+		s.auditSignInFailed(c, "", "", "sso_state")
 		s.ssoFail(c, "That sign-in attempt expired. Try again.", 400)
 		return
 	}
-	username, err := s.exchange(c.Context(), code, verifier)
+	username, err := s.exchange(c.Context(), code, flow.Verifier)
 	if err != nil {
 		// Discovery, exchange and userinfo failures all answered this page before gokit too:
 		// from here the browser can only retry or use its password.
 		s.Log.Warn("SSO code exchange failed", "err", err)
+		s.auditSignInFailed(c, "", "", "sso_exchange")
 		s.ssoFail(c, "Single sign-on failed. Try again, or sign in with your password.", 502)
 		return
 	}
@@ -141,10 +157,11 @@ func (s *Server) ssoCallback(c *ctx) {
 	}
 	if u == nil {
 		s.Log.Info("SSO sign-in refused: no account", "username", username)
+		s.auditSignInFailed(c, username, "", "sso_no_account")
 		s.ssoFail(c, "There is no news account for that sign-in.", 403)
 		return
 	}
-	s.finishLogin(c, u)
+	s.finishLogin(c, u, "oidc")
 	s.Log.Info("SSO sign-in", "username", u.Username)
 	c.redirect("/")
 }
