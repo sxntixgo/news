@@ -76,6 +76,7 @@ fi
 
 # The server stays LLM-free: port 9 (discard) means no live test can reach one,
 # and the scheduler is a separate binary that is simply never started here.
+export PORT=5001   # where web/vite.config.ts proxies /api; news-api defaults to 5000
 export DATABASE_URL \
   FLASK_SECRET_KEY="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
   OLLAMA_HOST="http://127.0.0.1:9"

@@ -47,8 +47,7 @@ jobs:
       # production password hashes verify forever.
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
-          cache: pip
+          python-version: '3.11'   # no pip cache: nothing pins the contract suites' deps in a file any more
       - run: pip install pytest httpx requests sqlalchemy "psycopg[binary]" werkzeug
       - name: vet and unit tests
         working-directory: worker-go
