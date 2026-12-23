@@ -1,28 +1,30 @@
 package web
 
-// Single sign-on: authorization code flow with PKCE (views/oidc.py). SSO signs in an existing
+// Single sign-on: authorization code flow with PKCE (views/oidc.py), over the gokit OIDC package
+// for discovery, the authorize URL, the token exchange and userinfo. SSO signs in an existing
 // account, matched case-insensitively on preferred_username, and never creates one. The identity
 // comes from the userinfo endpoint, called with an access token this server just received from
 // the provider; only `state` is trusted from the browser, and only for which attempt this is.
+// The flow itself stays in this app's signed session (not a gokit flow cookie), so ssoCallback
+// consumes it exactly as before.
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/json"
-	"fmt"
+	"context"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
-	"time"
+
+	gokitoidc "github.com/sxntixgo/gokit/oidc"
 )
 
 const oidcPending = "oidc_pending"
 
+// oidcState caches one provider per configured issuer. A gokit Provider is safe for concurrent
+// use and caches its discovery document; this map only exists so a Server whose Getenv can change
+// between issuers (tests, Settings-driven restarts) never talks to the wrong one.
 type oidcState struct {
 	mu        sync.Mutex
-	discovery map[string]map[string]string
+	providers map[string]*gokitoidc.Provider
 }
 
 func (s *Server) oidcConfigured() bool { return s.Getenv("OIDC_ISSUER") != "" }
@@ -34,47 +36,28 @@ func (s *Server) oidcName() string {
 	return "SSO"
 }
 
-var oidcClient = &http.Client{Timeout: 10 * time.Second}
-
-// provider fetches the discovery document once per process.
-func (s *Server) provider() (map[string]string, error) {
+// provider returns the cached gokit provider for the configured issuer. Building one performs no
+// network I/O; discovery happens on first use, so callers that must fail at the redirect (ssoStart)
+// force it with Metadata.
+func (s *Server) provider() *gokitoidc.Provider {
 	issuer := strings.TrimRight(s.Getenv("OIDC_ISSUER"), "/") + "/"
 	s.oidc.mu.Lock()
 	defer s.oidc.mu.Unlock()
-	if d, ok := s.oidc.discovery[issuer]; ok {
-		return d, nil
+	if p, ok := s.oidc.providers[issuer]; ok {
+		return p
 	}
-	resp, err := oidcClient.Get(issuer + ".well-known/openid-configuration")
-	if err != nil {
-		return nil, err
+	p := gokitoidc.New(gokitoidc.Config{
+		Issuer:       issuer,
+		ClientID:     s.Getenv("OIDC_CLIENT_ID"),
+		ClientSecret: s.Getenv("OIDC_CLIENT_SECRET"),
+		RedirectURL:  s.Getenv("OIDC_REDIRECT_URI"),
+		Scopes:       []string{"openid", "profile"},
+	})
+	if s.oidc.providers == nil {
+		s.oidc.providers = map[string]*gokitoidc.Provider{}
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("discovery: HTTP %d", resp.StatusCode)
-	}
-	var doc map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, k := range []string{"authorization_endpoint", "token_endpoint", "userinfo_endpoint"} {
-		v, _ := doc[k].(string)
-		if v == "" {
-			return nil, fmt.Errorf("discovery document lacks the endpoints")
-		}
-		out[k] = v
-	}
-	if s.oidc.discovery == nil {
-		s.oidc.discovery = map[string]map[string]string{}
-	}
-	s.oidc.discovery[issuer] = out
-	return out, nil
-}
-
-func urlsafeToken(n int) string {
-	buf := make([]byte, n)
-	rand.Read(buf)
-	return b64.EncodeToString(buf)
+	s.oidc.providers[issuer] = p
+	return p
 }
 
 func (s *Server) ssoFail(c *ctx, msg string, status int) {
@@ -87,26 +70,35 @@ func (s *Server) ssoStart(c *ctx) {
 		http.NotFound(c.w, c.r)
 		return
 	}
-	p, err := s.provider()
+	p := s.provider()
+	meta, err := p.Metadata(c.Context())
 	if err != nil {
 		s.Log.Warn("SSO provider discovery failed", "err", err)
 		s.ssoFail(c, "Single sign-on is unavailable right now. Sign in with your password.", 502)
 		return
 	}
-	verifier, state := urlsafeToken(48), urlsafeToken(24)
-	c.session[oidcPending] = map[string]any{"state": state, "verifier": verifier}
-	c.dirty = true
-	sum := sha256.Sum256([]byte(verifier))
-	q := url.Values{
-		"response_type":         {"code"},
-		"client_id":             {s.Getenv("OIDC_CLIENT_ID")},
-		"redirect_uri":          {s.Getenv("OIDC_REDIRECT_URI")},
-		"scope":                 {"openid profile"},
-		"state":                 {state},
-		"code_challenge":        {b64.EncodeToString(sum[:])},
-		"code_challenge_method": {"S256"},
+	if meta.UserinfoEndpoint == "" {
+		// Without userinfo there is no identity to match an account on; gokit's Metadata only
+		// requires the authorization and token endpoints, so refuse here as the old client did.
+		s.Log.Warn("SSO provider advertises no userinfo endpoint", "issuer", s.Getenv("OIDC_ISSUER"))
+		s.ssoFail(c, "Single sign-on is unavailable right now. Sign in with your password.", 502)
+		return
 	}
-	c.redirect(p["authorization_endpoint"] + "?" + q.Encode())
+	flow, err := gokitoidc.NewFlow("")
+	if err != nil {
+		s.Log.Warn("SSO flow generation failed", "err", err)
+		s.ssoFail(c, "Single sign-on is unavailable right now. Sign in with your password.", 502)
+		return
+	}
+	loc, err := p.AuthCodeURL(c.Context(), flow, nil)
+	if err != nil {
+		s.Log.Warn("SSO provider discovery failed", "err", err)
+		s.ssoFail(c, "Single sign-on is unavailable right now. Sign in with your password.", 502)
+		return
+	}
+	c.session[oidcPending] = map[string]any{"state": flow.State, "verifier": flow.Verifier}
+	c.dirty = true
+	c.redirect(loc)
 }
 
 // GET /login/sso/callback
@@ -131,13 +123,14 @@ func (s *Server) ssoCallback(c *ctx) {
 	code := args.Get("code")
 	wantState, _ := pending["state"].(string)
 	verifier, _ := pending["verifier"].(string)
-	if pending == nil || code == "" ||
-		subtle.ConstantTimeCompare([]byte(args.Get("state")), []byte(wantState)) != 1 {
+	if pending == nil || code == "" || !gokitoidc.SameState(args.Get("state"), wantState) {
 		s.ssoFail(c, "That sign-in attempt expired. Try again.", 400)
 		return
 	}
-	username, err := s.exchange(code, verifier)
+	username, err := s.exchange(c.Context(), code, verifier)
 	if err != nil {
+		// Discovery, exchange and userinfo failures all answered this page before gokit too:
+		// from here the browser can only retry or use its password.
 		s.Log.Warn("SSO code exchange failed", "err", err)
 		s.ssoFail(c, "Single sign-on failed. Try again, or sign in with your password.", 502)
 		return
@@ -156,43 +149,19 @@ func (s *Server) ssoCallback(c *ctx) {
 	c.redirect("/")
 }
 
-func (s *Server) exchange(code, verifier string) (string, error) {
-	p, err := s.provider()
+// exchange trades the code for a token and asks the provider who this is. Every failure —
+// discovery (ErrDiscovery), the token endpoint (ErrExchange), userinfo (ErrUserinfo) — returns an
+// error; ssoCallback answers all of them with the same retry page it always did.
+func (s *Server) exchange(ctx context.Context, code, verifier string) (string, error) {
+	p := s.provider()
+	tok, err := p.Exchange(ctx, code, verifier)
 	if err != nil {
 		return "", err
 	}
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {code},
-		"redirect_uri": {s.Getenv("OIDC_REDIRECT_URI")}, "code_verifier": {verifier}}
-	req, _ := http.NewRequest("POST", p["token_endpoint"], strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(s.Getenv("OIDC_CLIENT_ID"), s.Getenv("OIDC_CLIENT_SECRET"))
-	var tok struct {
-		AccessToken *string `json:"access_token"`
-	}
-	if err := doJSON(req, &tok); err != nil {
+	claims, err := p.Userinfo(ctx, tok.AccessToken)
+	if err != nil {
 		return "", err
 	}
-	if tok.AccessToken == nil {
-		return "", fmt.Errorf("token response has no access_token")
-	}
-	req, _ = http.NewRequest("GET", p["userinfo_endpoint"], nil)
-	req.Header.Set("Authorization", "Bearer "+*tok.AccessToken)
-	var info map[string]any
-	if err := doJSON(req, &info); err != nil {
-		return "", err
-	}
-	name, _ := info["preferred_username"].(string)
+	name, _ := claims["preferred_username"].(string)
 	return strings.TrimSpace(name), nil
-}
-
-func doJSON(req *http.Request, out any) error {
-	resp, err := oidcClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("%s: HTTP %d", req.URL.Path, resp.StatusCode)
-	}
-	return json.NewDecoder(resp.Body).Decode(out)
 }

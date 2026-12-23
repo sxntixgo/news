@@ -14,6 +14,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	gkhealth "github.com/sxntixgo/gokit/healthcheck"
 	"github.com/sxntixgo/news/worker-go/internal/config"
 	"github.com/sxntixgo/news/worker-go/internal/db"
 	"github.com/sxntixgo/news/worker-go/internal/migrate"
@@ -106,16 +107,5 @@ func healthcheck() int {
 	if port == "" {
 		port = "5000"
 	}
-	c := &http.Client{Timeout: 8 * time.Second}
-	resp, err := c.Get("http://127.0.0.1:" + port + "/health")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintln(os.Stderr, "health:", resp.Status)
-		return 1
-	}
-	return 0
+	return gkhealth.Probe("http://127.0.0.1:"+port+"/health", "", 8*time.Second, os.Stderr)
 }
