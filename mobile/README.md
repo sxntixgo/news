@@ -18,10 +18,57 @@ npm test                # the pure decision logic
 Sign in by pasting the server URL and an API token. Create the token in the web
 UI under **Profile → API tokens**; it is shown once.
 
+## Install on your iPhone (Release build, from your Mac)
+
+`scripts/ios-device.sh` regenerates the native project (`expo prebuild`; `ios/`
+is generated and gitignored, never committed), builds Release and installs onto
+the connected phone with one command.
+
+You need:
+
+- a Mac with **Xcode** (installed and opened at least once) and CocoaPods
+  (`brew install cocoapods`);
+- an Apple ID — **free is enough**, no paid developer account; see the limits
+  below;
+- an iPhone with **Developer Mode** on (Settings → Privacy & Security →
+  Developer Mode), plugged in by USB or on the same Wi-Fi as the Mac.
+
+```sh
+cd mobile
+export IOS_BUNDLE_ID=com.example.news   # your own reverse-DNS id — keep it forever
+scripts/ios-device.sh                   # add APPLE_TEAM_ID=ABCDE12345 only if you belong to several teams
+```
+
+The bundle id comes from the environment, never the repo (this repository is
+public); `app.config.ts` reads it at build time. The app
+asks on first launch for the server URL and an API token, so no server env var
+is involved — but **the server must be https**: iOS blocks plain-HTTP requests
+except on the local network.
+
+**To update:** rerun the same command with the same `IOS_BUNDLE_ID`. It
+reinstalls over the app and keeps its data; a different id installs a second,
+separate app.
+
+### With a free Apple ID (no paid developer account)
+
+- The signature expires after **7 days** and the app stops opening. Rerun the
+  script to reinstall — the data inside stays as long as `IOS_BUNDLE_ID` is
+  unchanged.
+- At most **3 sideloaded apps** at a time on one device with a personal team.
+- Xcode may ask once to sign in with your Apple ID, and the phone may ask you
+  to trust the app under Settings → General → VPN & Device Management before it
+  will open.
+- The config must stay free-account compatible: no Associated Domains /
+  Universal Links, push notifications, App Groups or iCloud. The script refuses
+  to build if the generated project asks for one, unless you have a paid team
+  (`APPLE_PAID_TEAM=1`).
+
 ## Layout
 
 ```
 App.tsx                     bootstrap, session, sign-out on 401
+app.config.ts               Expo config; bundle id and team from env (tested)
+scripts/ios-device.sh       one command: Release build onto your iPhone
 src/api.ts                  the only place a BetterNewsClient is built
 src/credentials.ts          expo-secure-store; a token is a password
 src/session.ts              client / me / baseUrl context
