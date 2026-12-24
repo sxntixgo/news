@@ -20,6 +20,7 @@ import { useArticles } from '../hooks/useArticles';
 import { useSession } from '../session';
 import type { AppColors } from '../theme';
 import { font, space, useColors } from '../theme';
+import { ProfileScreen } from './ProfileScreen';
 import { ReaderScreen } from './ReaderScreen';
 
 export function ArticleListScreen() {
@@ -29,6 +30,7 @@ export function ArticleListScreen() {
   const list = useArticles(client);
   const actions = useArticleActions(client, list.merge);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const insets = useSafeAreaInsets();
 
   const renderItem = useCallback(
@@ -45,9 +47,15 @@ export function ArticleListScreen() {
           <Text style={styles.heading}>Better News</Text>
           <Text style={styles.who}>Signed in as {me.username}</Text>
         </View>
-        <Pressable onPress={signOut} hitSlop={10} accessibilityRole="button">
-          <Text style={styles.link}>Sign out</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          {/* Every signed-in reader has a profile; it is not an admin control. */}
+          <Pressable onPress={() => setProfileOpen(true)} hitSlop={10} accessibilityRole="button">
+            <Text style={styles.link}>Profile</Text>
+          </Pressable>
+          <Pressable onPress={signOut} hitSlop={10} accessibilityRole="button">
+            <Text style={styles.link}>Sign out</Text>
+          </Pressable>
+        </View>
       </View>
 
       {list.error ? (
@@ -102,6 +110,15 @@ export function ArticleListScreen() {
           />
         ) : null}
       </Modal>
+
+      <Modal
+        visible={profileOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setProfileOpen(false)}
+      >
+        {profileOpen ? <ProfileScreen onClose={() => setProfileOpen(false)} /> : null}
+      </Modal>
     </View>
   );
 }
@@ -125,6 +142,7 @@ function makeStyles(c: AppColors) {
       color: c.ink,
     },
     who: { fontSize: font.tiny, color: c.inkMuted },
+    headerActions: { flexDirection: 'row', gap: space.lg },
     link: { color: c.accent, fontSize: font.small },
     spinner: { marginTop: space.xl },
     empty: { color: c.inkMuted, fontSize: font.body, textAlign: 'center' },
