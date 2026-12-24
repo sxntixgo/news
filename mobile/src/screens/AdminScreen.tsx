@@ -7,6 +7,7 @@ import { font, space, useColors } from '../theme';
 import { AdminUsersScreen } from './AdminUsersScreen';
 import { CallLogScreen } from './CallLogScreen';
 import { InsightsScreen } from './InsightsScreen';
+import { SettingsScreen } from './SettingsScreen';
 
 /** Everything the admin area holds. Adding a screen is one entry here plus its
  *  component — the list, the title and the back navigation all follow. */
@@ -29,10 +30,17 @@ const SECTIONS: { key: string; label: string; hint: string; Screen: ComponentTyp
     hint: 'Is the ranking any good? Measured against your votes.',
     Screen: InsightsScreen,
   },
+  {
+    key: 'settings',
+    label: 'Settings',
+    hint: 'The LLM server, models, reader, retention, topics and prompts.',
+    Screen: SettingsScreen,
+  },
 ];
 
 /**
- * The admin area on the phone — the web's three admin screens behind one entry.
+ * The admin area on the phone — the web's admin screens and Settings behind one
+ * entry.
  *
  * A row opens its screen inside this same sheet (no navigation library; the
  * bar swaps "Done" for "Back"), so the whole area closes as one unit. Gating
