@@ -156,6 +156,16 @@ export interface LoginResult {
   must_change_password: boolean;
 }
 
+/**
+ * What a phone sign-in answers — with a password (`client: "mobile"`) or an SSO
+ * code exchange, which answer identically. The token is the session credential
+ * every later call carries as `Authorization: Bearer`; no cookie is involved.
+ */
+export interface MobileLoginResult {
+  token: string;
+  user: LoginResult;
+}
+
 export interface Me {
   id: number;
   username: string;
@@ -570,6 +580,10 @@ export class BetterNewsClient {
 
     if (res.status === 401) this.opts.onAuthFailure?.();
 
+    // A success with no body is an answer, not a parse failure: bearer sign-out
+    // answers 204 because there is nothing to read and no cookie to clear.
+    if (res.status === 204) return undefined as T;
+
     if (!res.ok) {
       // The API promises JSON at every status, but a proxy in front of it may
       // not, so falling back keeps the error message useful either way.
@@ -626,8 +640,42 @@ export class BetterNewsClient {
     });
   }
 
+  /**
+   * Sign in with a password from the phone app: same endpoint, but
+   * `client: "mobile"` puts the session token in the body instead of a cookie.
+   * `device` names the session row ("Pixel 8"); the server keeps 64 characters.
+   */
+  loginMobile(username: string, password: string, device?: string) {
+    return this.request<MobileLoginResult>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, client: 'mobile', ...(device ? { device } : {}) }),
+    });
+  }
+
+  /**
+   * Turn a one-time SSO code — delivered to the app's private scheme by the
+   * browser flow started at `/login/sso?client=mobile` — into the same answer
+   * `loginMobile` gives. The PKCE verifier proves this app started the flow;
+   * an expired, used or mismatched code is a 400 `invalid_code`.
+   */
+  ssoExchange(code: string, codeVerifier: string, device?: string) {
+    return this.request<MobileLoginResult>('/auth/sso/exchange', {
+      method: 'POST',
+      body: JSON.stringify({
+        code,
+        code_verifier: codeVerifier,
+        ...(device ? { device } : {}),
+      }),
+    });
+  }
+
+  /**
+   * End the caller's own session. A bearer (phone) sign-out answers **204** —
+   * there is no body and no cookie; a browser session answers `{ok: true}` and
+   * clears its cookie. API tokens outlive this call by design.
+   */
   logout() {
-    return this.request<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+    return this.request<{ ok: boolean } | undefined>('/auth/logout', { method: 'POST' });
   }
 
   /**

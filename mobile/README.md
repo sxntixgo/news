@@ -15,8 +15,14 @@ npm run typecheck       # tsc, including ../shared
 npm test                # the pure decision logic
 ```
 
-Sign in by pasting the server URL and an API token. Create the token in the web
-UI under **Profile → API tokens**; it is shown once.
+Sign in with your **username and password**, with **single sign-on** when the
+server has Authentik configured (the button appears on its own), or fall back to
+pasting an **API token** — created in the web UI under **Profile → API tokens**,
+shown once. SSO opens the system browser, comes back through the app's private
+`betternews://auth` scheme with a one-time code, and exchanges it with a PKCE
+verifier that never leaves the phone (`src/auth/`). Sign-out ends the server-side
+session too, not just the local copy of the token. For SSO to work, Authentik
+must allow `betternews://auth` as a redirect URI.
 
 ## Install on your iPhone (Release build, from your Mac)
 
@@ -41,9 +47,9 @@ scripts/ios-device.sh                   # add APPLE_TEAM_ID=ABCDE12345 only if y
 
 The bundle id comes from the environment, never the repo (this repository is
 public); `app.config.ts` reads it at build time. The app
-asks on first launch for the server URL and an API token, so no server env var
-is involved — but **the server must be https**: iOS blocks plain-HTTP requests
-except on the local network.
+asks on first launch for the server URL and a sign-in (password, SSO or API
+token), so no server env var is involved — but **the server must be https**: iOS
+blocks plain-HTTP requests except on the local network.
 
 **To update:** rerun the same command with the same `IOS_BUNDLE_ID`. It
 reinstalls over the app and keeps its data; a different id installs a second,
@@ -70,6 +76,8 @@ App.tsx                     bootstrap, session, sign-out on 401
 app.config.ts               Expo config; bundle id and team from env (tested)
 scripts/ios-device.sh       one command: Release build onto your iPhone
 src/api.ts                  the only place a BetterNewsClient is built
+src/auth/pkce.ts            RFC 7636 pair for SSO (expo-crypto)
+src/auth/sso.ts             browser flow, redirect parser, device label
 src/credentials.ts          expo-secure-store; a token is a password
 src/session.ts              client / me / baseUrl context
 src/hooks/                  useArticles (paging), useArticleActions (optimistic)
@@ -101,8 +109,13 @@ filesystem mode, so the setting is gone.
 `npm test` covers the logic that decides *what* happens, which is pure and is
 where the mistakes live: whether an action toggles or sets, whether an error is
 a 401 (including one that lost its prototype crossing a bundler boundary), what
-`fetch`'s single opaque failure string should say to a reader, and base-URL
-normalisation.
+`fetch`'s single opaque failure string should say to a reader, base-URL
+normalisation, and sign-in — the PKCE pair hashes the way the server's S256
+check recomputes it, the redirect parser takes a code only from exactly
+`betternews://auth`, and the device label truncates where the server does. The
+native modules sign-in depends on (`expo-crypto`, `expo-secure-store`) are faked
+in `jest.setup.js`; the crypto fake hashes with Node's real crypto, so the PKCE
+assertion is arithmetic, not a tautology.
 
 **There are no component tests.** `@testing-library/react-native` 14 renders
 nothing under `jest-expo` with React 19 -- `render(<Text/>)` fails, so it is not
@@ -116,4 +129,6 @@ directly; `optimisticState` is exported for exactly that reason.
 - Embeds render as a link; there is no WebView.
 - Android release builds against a plain-HTTP server need `expo-build-properties`
   with `usesCleartextTraffic: true`.
-- No tests.
+- The SSO round trip — the real browser, the real provider, the redirect back
+  into the app — can only be proven on a device; `openAuthSessionAsync` does not
+  run under Jest. Its pure halves (PKCE, parsing) are tested.

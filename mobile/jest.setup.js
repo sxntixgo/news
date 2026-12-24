@@ -10,5 +10,22 @@ jest.mock('expo-secure-store', () => {
   };
 });
 
+// expo-crypto is a native module too: under Jest its digest resolves to an
+// empty string. The PKCE tests need the arithmetic to be real, so this fake
+// runs on Node's crypto — same algorithm, same output encodings.
+jest.mock('expo-crypto', () => {
+  const node = require('node:crypto');
+  return {
+    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+    CryptoEncoding: { BASE64: 'base64', HEX: 'hex' },
+    getRandomBytes: (byteCount) => new Uint8Array(node.randomBytes(byteCount)),
+    digestStringAsync: async (algorithm, data, options) => {
+      if (algorithm !== 'SHA-256') throw new Error(`digest algorithm ${algorithm} is not faked`);
+      const hash = node.createHash('sha256').update(data).digest();
+      return (options ?? {}).encoding === 'base64' ? hash.toString('base64') : hash.toString('hex');
+    },
+  };
+});
+
 // React 18+ requires this for act-based rendering; jest-expo does not set it.
 global.IS_REACT_ACT_ENVIRONMENT = true;

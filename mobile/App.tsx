@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
-import type { Me } from '@shared/api';
+import type { BetterNewsClient, Me } from '@shared/api';
 
 import { createClient } from './src/api';
 import type { Credentials } from './src/credentials';
@@ -24,10 +24,24 @@ export default function App() {
   // the server URL is not the secret and retyping it is pure friction.
   const [lastBaseUrl, setLastBaseUrl] = useState('');
 
+  // The live session's client, for the sign-out below: `signOut` is captured by
+  // a long-lived client and must not close over any render's state.
+  const sessionClient = useRef<BetterNewsClient | null>(null);
+
   const signOut = useCallback(() => {
     setSession(null);
     setPhase('signed-out');
+    // End the server-side session too, or "sign out" only forgets the token
+    // locally while the session row stays valid for its full idle window. The
+    // client still holds the token in memory after the keychain entry goes, so
+    // clearing first is safe; a failure (offline, already-dead session) is
+    // ignored — the local sign-out must happen either way. Taken from a ref and
+    // nulled first so a 401 on this very call cannot bounce back into a second
+    // logout through `onAuthFailure`.
+    const client = sessionClient.current;
+    sessionClient.current = null;
     void clearCredentials();
+    if (client) void client.logout().catch(() => undefined);
   }, []);
 
   // The client is built once and outlives the render that built it, so it must
@@ -37,6 +51,7 @@ export default function App() {
 
   const beginSession = useCallback((creds: Credentials, me: Me) => {
     const client = createClient(creds, () => signOutRef.current());
+    sessionClient.current = client;
     setSession({
       client,
       me,
