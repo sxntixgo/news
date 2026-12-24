@@ -20,6 +20,7 @@ import { useArticles } from '../hooks/useArticles';
 import { useSession } from '../session';
 import type { AppColors } from '../theme';
 import { font, space, useColors } from '../theme';
+import { ManageFeedsScreen } from './ManageFeedsScreen';
 import { ProfileScreen } from './ProfileScreen';
 import { ReaderScreen } from './ReaderScreen';
 
@@ -31,6 +32,7 @@ export function ArticleListScreen() {
   const actions = useArticleActions(client, list.merge);
   const [openId, setOpenId] = useState<number | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [feedsOpen, setFeedsOpen] = useState(false);
   const insets = useSafeAreaInsets();
 
   const renderItem = useCallback(
@@ -48,6 +50,11 @@ export function ArticleListScreen() {
           <Text style={styles.who}>Signed in as {me.username}</Text>
         </View>
         <View style={styles.headerActions}>
+          {/* Anyone signed in may look at the feeds; only an admin sees the
+              editing controls inside (the server enforces the same rule). */}
+          <Pressable onPress={() => setFeedsOpen(true)} hitSlop={10} accessibilityRole="button">
+            <Text style={styles.link}>Feeds</Text>
+          </Pressable>
           {/* Every signed-in reader has a profile; it is not an admin control. */}
           <Pressable onPress={() => setProfileOpen(true)} hitSlop={10} accessibilityRole="button">
             <Text style={styles.link}>Profile</Text>
@@ -118,6 +125,15 @@ export function ArticleListScreen() {
         onRequestClose={() => setProfileOpen(false)}
       >
         {profileOpen ? <ProfileScreen onClose={() => setProfileOpen(false)} /> : null}
+      </Modal>
+
+      <Modal
+        visible={feedsOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setFeedsOpen(false)}
+      >
+        {feedsOpen ? <ManageFeedsScreen onClose={() => setFeedsOpen(false)} /> : null}
       </Modal>
     </View>
   );
