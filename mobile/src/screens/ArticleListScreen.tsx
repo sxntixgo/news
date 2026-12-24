@@ -25,6 +25,7 @@ import { describeError, isAuthFailure } from '../errors';
 import {
   ALL_FEEDS,
   headerTitle,
+  selectionQuery,
   type BaseSelection,
   type Selection,
 } from '../listFilter';
@@ -128,7 +129,9 @@ export function ArticleListScreen() {
 
   async function markAllRead() {
     try {
-      await client.dismissAll({});
+      // The open list, exactly like the web (feed / folder / saved / hidden + topic): `{}` marked
+      // only the main list, so Hidden kept its articles while the counts said otherwise.
+      await client.dismissAll(selectionQuery(selection, {}));
       list.refresh();
       loadFeeds();
     } catch (e: unknown) {
