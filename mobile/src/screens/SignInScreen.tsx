@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -60,6 +60,13 @@ export function SignInScreen({
       .then(setSso)
       .catch(() => setSso(null)); // an unreachable server shows no button, nothing more
   }
+
+  // A URL already filled in (the last server used) never blurs, so ask once on
+  // open too; otherwise the SSO button would stay hidden until the field is touched.
+  useEffect(() => {
+    refreshSso();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the initial URL
+  }, []);
 
   /** Probe the new token before it reaches the keychain, then hand off. */
   async function finishSignIn(url: string, sessionToken: string) {
