@@ -17,20 +17,25 @@ import type { Article, FeedList } from '@shared/api';
 import { ArticleRow } from '../components/ArticleRow';
 import { Banner } from '../components/Banner';
 import { Drawer } from '../components/Drawer';
+import { SingleStory } from '../components/SingleStory';
+import { SwipeableRow } from '../components/SwipeableRow';
 import { useArticleActions } from '../hooks/useArticleActions';
 import { useArticles } from '../hooks/useArticles';
 import { describeError, isAuthFailure } from '../errors';
+import {
+  ALL_FEEDS,
+  headerTitle,
+  type BaseSelection,
+  type Selection,
+} from '../listFilter';
 import { cardLayout, type Sort, usePreferences } from '../preferences';
 import { useSession } from '../session';
 import type { AppColors } from '../theme';
-import { font, space, useColors } from '../theme';
+import { font, radius, space, useColors } from '../theme';
 import { AdminScreen } from './AdminScreen';
 import { ManageFeedsScreen } from './ManageFeedsScreen';
 import { ProfileScreen } from './ProfileScreen';
 import { ReaderScreen } from './ReaderScreen';
-
-/** What the web's header says when no feed is selected. */
-const TITLE = 'All feeds';
 
 export function ArticleListScreen() {
   const c = useColors();
@@ -44,12 +49,16 @@ export function ArticleListScreen() {
 
   /* The header's three actions and the drawer's sort, exactly as the web keeps
      them: sort is state, the field debounces into a query, nothing here outlives
-     the screen. */
+     the screen. `selection` is which list is open plus an optional topic layer —
+     choosing in the drawer replaces it wholesale (the topic dies with the old
+     choice), tapping a card's topic only adds the layer. */
   const [sort, setSort] = useState<Sort>('date');
-  const list = useArticles(client, { sort });
+  const [selection, setSelection] = useState<Selection>(ALL_FEEDS);
+  const list = useArticles(client, { sort, selection });
   const actions = useArticleActions(client, list.merge);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [text, setText] = useState('');
   /** The trimmed text the list is actually showing (250ms behind the field). */
@@ -86,10 +95,10 @@ export function ArticleListScreen() {
       configured.current = true;
       return;
     }
-    list.configure({ sort, search: query || undefined });
+    list.configure({ sort, search: query || undefined, selection });
     // `configure` is stable (its `load` is keyed to the client alone), so this
-    // fires on a sort or query change and nothing else.
-  }, [sort, query]); // eslint-disable-line react-hooks/exhaustive-deps
+    // fires on a sort, query or selection change and nothing else.
+  }, [sort, query, selection]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Refresh is the interesting one: POST /poll returns immediately because the
      work runs in the background, so the button would look inert for minutes. It
@@ -134,21 +143,65 @@ export function ArticleListScreen() {
     open();
   }, []);
 
+  /* Choosing in the drawer replaces the selection wholesale — the web's App.tsx
+     drops the topic with the old choice ("the header and the list must agree") —
+     and closes the menu; a search that outlived the list it filtered is the same
+     lie. The configure effect reloads page one off the new selection. */
+  const choose = useCallback((base: BaseSelection) => {
+    setSelection({ base });
+    setText('');
+    setQuery('');
+    setDrawerOpen(false);
+  }, []);
+
+  /* Tapping a card's topic layers it onto whatever is showing — the web's
+     `setTopic`, which also empties the search field so the two filters cannot
+     combine into an empty screen nobody can explain. */
+  const filterTopic = useCallback((topic: string) => {
+    setSelection((prev) => ({ ...prev, topic }));
+    setText('');
+    setQuery('');
+  }, []);
+
   const [openId, setOpenId] = useState<number | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [feedsOpen, setFeedsOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
 
+  /* Left-swipe dismissal. Not part of `useArticleActions`: a save or vote edits
+     the row in place, a dismissal moves it to another list — same call and
+     merge the web's swipe handler makes (`api.dismiss` then update). */
+  const dismiss = useCallback(
+    (item: Article) => {
+      client
+        .dismiss(item.id)
+        .then((updated) => list.merge(item.id, updated))
+        .catch((e: unknown) => {
+          if (!isAuthFailure(e)) setActionError(describeError(e));
+        });
+    },
+    [client, list],
+  );
+
   const renderItem = useCallback(
     ({ item }: { item: Article }) => (
-      <ArticleRow
-        article={item}
-        actions={actions}
-        onOpen={(a) => setOpenId(a.id)}
-        feedName={item.feed_id === null ? undefined : feedNames.get(item.feed_id)}
-      />
+      // The web's swipe bindings, same thresholds from `swipe.ts`: right is a
+      // like, left dismisses — through the same paths the word-buttons use, so
+      // a swiped card moves exactly as a tapped one.
+      <SwipeableRow
+        onLike={() => void actions.run(item, 'like')}
+        onDismiss={() => dismiss(item)}
+      >
+        <ArticleRow
+          article={item}
+          actions={actions}
+          onOpen={(a) => setOpenId(a.id)}
+          feedName={item.feed_id === null ? undefined : feedNames.get(item.feed_id)}
+          onTopic={filterTopic}
+        />
+      </SwipeableRow>
     ),
-    [actions, feedNames],
+    [actions, feedNames, filterTopic, dismiss],
   );
 
   const unread = feeds?.unread ?? 0;
@@ -174,7 +227,7 @@ export function ArticleListScreen() {
               <View style={styles.bar} />
             </Pressable>
             <Text style={styles.name} numberOfLines={1}>
-              {TITLE}
+              {headerTitle(selection, feeds)}
             </Text>
             <Text style={styles.unread}>{unread}</Text>
           </View>
@@ -232,6 +285,25 @@ export function ArticleListScreen() {
             style={styles.search}
           />
         ) : null}
+
+        {/* A topic filter survives every reload and changes what "0 unread"
+            means, so it stays on screen while it is active — the web shows it
+            under the header too; tapping × is the only way out besides picking
+            a new list in the drawer. */}
+        {selection.topic ? (
+          <View style={styles.topicRow}>
+            <Pressable
+              onPress={() => setSelection((prev) => ({ ...prev, topic: undefined }))}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove topic filter ${selection.topic}`}
+              style={({ pressed }) => [styles.topicChip, pressed && styles.topicPressed]}
+            >
+              <Text style={styles.topicText}>{`topic · ${selection.topic}`}</Text>
+              <Text style={styles.topicClear}>{'×'}</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
 
       {list.error ? <Banner message={list.error} onDismiss={list.clearError} /> : null}
@@ -262,8 +334,8 @@ export function ArticleListScreen() {
         />
       )}
 
-      {/* The menu: the display preferences, the sort, and everything that used to
-          be links in this header. */}
+      {/* The menu: the feed lists, the display preferences, the sort, and
+          everything that used to be links in this header. */}
       <Drawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
@@ -271,6 +343,10 @@ export function ArticleListScreen() {
         unread={unread}
         admin={me.role === 'admin'}
         sort={sort}
+        feeds={feeds}
+        selection={selection}
+        onSelect={choose}
+        onSingleStory={() => openScreen(() => setStoryOpen(true))}
         onSort={(next) => {
           setSort(next);
           // The web reloads through state alone; here the segmented control also
@@ -294,6 +370,27 @@ export function ArticleListScreen() {
             articleId={openId}
             onClose={() => setOpenId(null)}
             onArticleChanged={list.merge}
+          />
+        ) : null}
+      </Modal>
+
+      <Modal
+        visible={storyOpen}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setStoryOpen(false)}
+      >
+        {storyOpen ? (
+          // The triage mode reads the same loaded list one story at a time; it
+          // gets no data of its own, so a vote here moves the row the reader
+          // will pull back to. `fullScreen` because the shell is permanently
+          // dark in both themes — a pageSheet would float it on white.
+          <SingleStory
+            articles={list.articles}
+            feedName={(a) => (a.feed_id === null ? undefined : feedNames.get(a.feed_id))}
+            onVote={(a, value) => void actions.run(a, value === 1 ? 'like' : 'dislike')}
+            onOpen={(a) => setOpenId(a.id)}
+            onExit={() => setStoryOpen(false)}
           />
         ) : null}
       </Modal>
@@ -378,6 +475,22 @@ function makeStyles(c: AppColors) {
       fontSize: 13,
       color: c.ink,
     },
+
+    // The active topic filter: a pill on the header's own ground, quiet enough
+    // to read as state and not an action, with × big enough to hit.
+    topicRow: { flexDirection: 'row' },
+    topicChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingVertical: 5,
+      paddingHorizontal: 10,
+      borderRadius: radius.pill,
+      backgroundColor: c.surface2,
+    },
+    topicPressed: { opacity: 0.6 },
+    topicText: { fontSize: 12, color: c.inkSecondary },
+    topicClear: { fontSize: 14, lineHeight: 16, color: c.inkMuted },
 
     spinner: { marginTop: space.xl },
     empty: { color: c.inkMuted, fontSize: font.body, textAlign: 'center' },

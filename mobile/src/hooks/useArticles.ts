@@ -3,14 +3,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Article, BetterNewsClient } from '@shared/api';
 
 import { describeError, isAuthFailure } from '../errors';
+import { selectionQuery, type Selection } from '../listFilter';
 import type { Sort } from '../preferences';
 import type { MergeArticle } from './useArticleActions';
 
 const PAGE_SIZE = 30;
 
-/** The two knobs the header owns: what to order by, and a query. */
+/** The knobs the header and the drawer own: what to order by, which list is
+ *  selected, and a query. */
 export interface ListOptions {
   sort?: Sort;
+  /** What the drawer picked; absent means "All feeds". */
+  selection?: Selection;
   /** Non-empty and the list *is* the search result — see `configure`. */
   search?: string;
 }
@@ -78,11 +82,13 @@ export function useArticles(
           return;
         }
 
-        const page = await client.articles({
-          limit: PAGE_SIZE,
-          offset,
-          sort: options.current.sort,
-        });
+        const page = await client.articles(
+          selectionQuery(options.current.selection ?? { base: { kind: 'all' } }, {
+            sort: options.current.sort,
+            offset,
+            limit: PAGE_SIZE,
+          }),
+        );
         nextOffset.current = page.next_offset;
         setAtEnd(page.next_offset === null);
         setArticles((prev) =>

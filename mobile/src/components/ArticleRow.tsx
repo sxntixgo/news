@@ -49,12 +49,15 @@ export function ArticleRow({
   actions,
   onOpen,
   feedName,
+  onTopic,
 }: {
   article: Article;
   actions: ArticleActions;
   onOpen: (article: Article) => void;
   /** Which paper ran it — resolved by the screen, which already holds the feeds. */
   feedName?: string;
+  /** Tap the card's topic to filter the list by it (web: `onTopic?.(topics[0])`). */
+  onTopic?: (topic: string) => void;
 }) {
   const c = useColors();
   const prefs = usePreferences();
@@ -127,7 +130,22 @@ export function ArticleRow({
           {article.duplicate_count > 0 ? (
             <Text style={styles.fact}>· {article.duplicate_count}</Text>
           ) : null}
-          {shownTag ? <Text style={styles.tag}>{`· ${shownTag}`}</Text> : null}
+          {tag && shownTag ? (
+            onTopic ? (
+              // The whole tag is the filter, not the truncated display text —
+              // same value the web sends, whose span wraps `topics[0]`.
+              <Pressable
+                onPress={() => onTopic(tag)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Filter by topic ${tag}`}
+              >
+                <Text style={styles.tag}>{`· ${shownTag}`}</Text>
+              </Pressable>
+            ) : (
+              <Text style={styles.tag}>{`· ${shownTag}`}</Text>
+            )
+          ) : null}
         </View>
 
         <ActionBar article={article} actions={actions} direction="row" />

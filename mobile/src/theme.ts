@@ -46,6 +46,16 @@ export interface AppColors {
 
   offlineSurface: string;
   offlineInk: string;
+
+  /** The one-at-a-time shell — dark in both themes, like the web's. */
+  shellStory: string;
+  /** The card inside that shell (`--color-surface-story`). */
+  surfaceStory: string;
+  /** Muted ink measured against a permanently-dark ground, not the theme's. */
+  placeholderLabel: string;
+  /** The score pill's own pair — retained only by the one-at-a-time card. */
+  goldPillSurface: string;
+  goldPillInk: string;
 }
 
 export const lightColors: AppColors = {
@@ -80,6 +90,12 @@ export const lightColors: AppColors = {
 
   offlineSurface: '#7d4e00',
   offlineInk: '#fdfbf5',
+
+  shellStory: '#16160f',
+  surfaceStory: '#faf8f3',
+  placeholderLabel: '#a8a094',
+  goldPillSurface: '#f0e7d2',
+  goldPillInk: '#7d6224',
 };
 
 export const darkColors: AppColors = {
@@ -114,6 +130,12 @@ export const darkColors: AppColors = {
 
   offlineSurface: '#5a4310',
   offlineInk: '#f4f1e9',
+
+  shellStory: '#0f0e0b',
+  surfaceStory: '#1b1a15',
+  placeholderLabel: '#6d6659',
+  goldPillSurface: '#3a3323',
+  goldPillInk: '#e8dcbd',
 };
 
 /** The scheme the reader is actually seeing: their choice, or the system's under Auto. */
@@ -130,7 +152,7 @@ export function useColors(): AppColors {
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 
-export const radius = { sm: 4, md: 8, pill: 999 } as const;
+export const radius = { sm: 4, md: 8, pill: 999, story: 20 } as const;
 
 export const font = {
   /** List headline — the web `.article-title` size. */
