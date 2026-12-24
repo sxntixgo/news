@@ -74,6 +74,19 @@ if [ ! -d node_modules ]; then
   npm install --no-audit --no-fund
 fi
 
+# expo prebuild rewrites tracked files (package.json scripts, tsconfig.json). Put
+# them back when this script ends, but only those that had no local edits before
+# it ran, so nobody's own changes are thrown away.
+restore=''
+for f in package.json tsconfig.json; do
+  if git diff --quiet -- "$f" 2>/dev/null; then restore="$restore $f"; fi
+done
+restore_tracked() {
+  # shellcheck disable=SC2086 # word splitting of the file list is intended
+  if [ -n "$restore" ]; then git checkout -- $restore 2>/dev/null || true; fi
+}
+trap restore_tracked EXIT
+
 # --- Generate the native project ---------------------------------------------
 
 say 'Generating the iOS project (expo prebuild; ios/ is generated and gitignored)...'
