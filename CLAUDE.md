@@ -200,8 +200,8 @@ redirects exactly `betternews://auth?code=…`; `POST /api/v1/auth/sso/exchange`
 code_verifier, device}` checks the verifier against the stored challenge in constant time and answers
 the same `{token, user}`. Refusals on both legs redirect to `betternews://auth?error=<short code>` or
 answer 400 `{"error":"invalid_code"}` with a `signin.failed`/`sso_exchange` audit row; an hourly sweep
-drops expired codes. **The provider must allow `betternews://auth` as a redirect URI** (Authentik), in
-addition to the web callback. Bearer logout answers 204 and ends exactly that session; bearer-audited
+drops expired codes. Authentik needs no extra redirect URI: it only redirects to the web callback,
+and the server sends the phone on to `betternews://auth` (do not register that scheme there). Bearer logout answers 204 and ends exactly that session; bearer-audited
 calls record method `bearer`.
 
 ## Routes

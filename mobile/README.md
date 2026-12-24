@@ -21,8 +21,8 @@ pasting an **API token** — created in the web UI under **Profile → API token
 shown once. SSO opens the system browser, comes back through the app's private
 `betternews://auth` scheme with a one-time code, and exchanges it with a PKCE
 verifier that never leaves the phone (`src/auth/`). Sign-out ends the server-side
-session too, not just the local copy of the token. For SSO to work, Authentik
-must allow `betternews://auth` as a redirect URI.
+session too, not just the local copy of the token. Authentik needs no extra redirect
+URI: the server completes SSO and only then hands the app its code.
 
 ## Install on your iPhone (Release build, from your Mac)
 

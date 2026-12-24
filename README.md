@@ -86,9 +86,9 @@ The phone app signs in with `POST /api/v1/auth/login` and `"client":"mobile"`
 `Authorization: Bearer …`. With SSO configured, the app opens `GET /login/sso?client=mobile&code_challenge=…`
 (S256 challenge, required), the provider's callback hands the app a one-time code on its private
 scheme — `betternews://auth?code=…` — and `POST /api/v1/auth/sso/exchange` with `{code, code_verifier}`
-turns it into the same `{token, user}` answer. Codes live two minutes and die on first use. For SSO
-to work, **add `betternews://auth` as an allowed redirect URI on the Authentik provider**, next to
-the web callback. Bearer sign-outs answer 204 and end exactly that session; a browser session cookie
+turns it into the same `{token, user}` answer. Codes live two minutes and die on first use. Authentik needs
+nothing new: it only ever redirects to the web callback, and news itself sends the phone on to
+`betternews://auth`. Bearer sign-outs answer 204 and end exactly that session; a browser session cookie
 still answers `{"ok": true}` as before.
 
 
