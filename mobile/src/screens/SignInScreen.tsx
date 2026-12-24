@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -34,9 +34,6 @@ export function SignInScreen({
 }) {
   const insets = useSafeAreaInsets();
   const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
-  const [sso, setSso] = useState<SsoInfo | null>(null);
-  // Why no SSO button: shown under the form so a failed lookup is not silent.
-  const [ssoNote, setSsoNote] = useState<string | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
@@ -48,36 +45,6 @@ export function SignInScreen({
   const [error, setError] = useState<string | null>(null);
   const [signedInAs, setSignedInAs] = useState<string | null>(null);
 
-  // Ask on open and whenever the URL changes, once typing pauses: on iOS a
-  // field does not blur when the person taps elsewhere, so onBlur alone left
-  // the button hidden. A stale answer for an older URL is ignored.
-  useEffect(() => {
-    let current = true;
-    const url = normalizeBaseUrl(baseUrl);
-    if (!url) {
-      setSso(null);
-      setSsoNote(null);
-      return;
-    }
-    const timer = setTimeout(() => {
-      void new BetterNewsClient({ baseUrl: url })
-        .ssoInfo()
-        .then((info) => {
-          if (!current) return;
-          setSso(info);
-          setSsoNote(info.enabled ? null : 'Single sign-on is not configured on this server.');
-        })
-        .catch((e: unknown) => {
-          if (!current) return;
-          setSso(null);
-          setSsoNote(`Single sign-on check failed: ${e instanceof Error ? e.message : String(e)}`);
-        });
-    }, 400);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [baseUrl]);
 
   /** Probe the new token before it reaches the keychain, then hand off. */
   async function finishSignIn(url: string, sessionToken: string) {
@@ -126,6 +93,20 @@ export function SignInScreen({
     setError(null);
     setSignedInAs(null);
     try {
+      // The button is always offered; ask the server only now, so a lookup that
+      // failed earlier (e.g. while iOS asked for local-network access) cannot
+      // hide it. A server without SSO gets a plain message instead of a browser.
+      let info: SsoInfo;
+      try {
+        info = await new BetterNewsClient({ baseUrl: url }).ssoInfo();
+      } catch (e) {
+        setError(`Could not reach the server: ${e instanceof Error ? e.message : String(e)}`);
+        return;
+      }
+      if (!info.enabled) {
+        setError('Single sign-on is not set up on this server. Use your username and password.');
+        return;
+      }
       const outcome = await ssoSignIn(url, DEVICE);
       if (outcome.kind === 'signed_in') await finishSignIn(url, outcome.token);
       else if (outcome.kind === 'error') setError(outcome.message);
@@ -269,29 +250,23 @@ export function SignInScreen({
               )}
             </Pressable>
 
-            {sso?.enabled ? (
-              <>
-                <View style={styles.orRow}>
-                  <View style={styles.orRule} />
-                  <Text style={styles.or}>or</Text>
-                  <View style={styles.orRule} />
-                </View>
-                <Pressable
-                  onPress={() => void submitSso()}
-                  disabled={busy}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.sso, (busy || pressed) && styles.submitPressed]}
-                >
-                  {pending === 'sso' ? (
-                    <ActivityIndicator color={colors.accent} />
-                  ) : (
-                    <Text style={styles.ssoLabel}>Sign in with {sso.name ?? 'single sign-on'}</Text>
-                  )}
-                </Pressable>
-              </>
-            ) : null}
-
-            {ssoNote ? <Text style={styles.hint}>{ssoNote}</Text> : null}
+            <View style={styles.orRow}>
+              <View style={styles.orRule} />
+              <Text style={styles.or}>or</Text>
+              <View style={styles.orRule} />
+            </View>
+            <Pressable
+              onPress={() => void submitSso()}
+              disabled={busy}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.sso, (busy || pressed) && styles.submitPressed]}
+            >
+              {pending === 'sso' ? (
+                <ActivityIndicator color={colors.accent} />
+              ) : (
+                <Text style={styles.ssoLabel}>Sign in with SSO</Text>
+              )}
+            </Pressable>
 
             <Pressable onPress={() => setUseToken(true)} disabled={busy} hitSlop={8}>
               <Text style={styles.link}>Use an API token instead</Text>
