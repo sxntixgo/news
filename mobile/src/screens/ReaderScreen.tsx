@@ -87,7 +87,7 @@ export function ReaderScreen({
           disabled={!detail}
           accessibilityRole="link"
         >
-          <Text style={styles.link}>Open ↗</Text>
+          <Text style={styles.link}>Open</Text>
         </Pressable>
       </View>
 

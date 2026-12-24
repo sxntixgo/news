@@ -206,7 +206,9 @@ export function InsightsScreen() {
               <Text style={styles.rowMain}>{f.feed}</Text>
               <View style={styles.rightStack}>
                 <Text style={styles.muted}>{f.articles} articles</Text>
-                <Text style={styles.text}>👍 {f.likes} · 👎 {f.dislikes}</Text>
+                <Text style={styles.text}>
+                  Likes {f.likes} · Dislikes {f.dislikes}
+                </Text>
               </View>
             </View>
           ))}
@@ -218,7 +220,9 @@ export function InsightsScreen() {
             <View key={t.topic} style={styles.chartGroup}>
               <View style={styles.labelRow}>
                 <Text style={styles.rowMain}>{t.topic}</Text>
-                <Text style={styles.text}>👍 {t.likes} · 👎 {t.dislikes}</Text>
+                <Text style={styles.text}>
+                  Likes {t.likes} · Dislikes {t.dislikes}
+                </Text>
               </View>
               <View style={styles.track}>
                 <View style={[styles.fill, { width: widthOf(barFraction(t.likes, topicPeak)), backgroundColor: c.accent }]} />

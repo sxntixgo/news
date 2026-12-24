@@ -1,5 +1,7 @@
 import { Platform, useColorScheme } from 'react-native';
 
+import { usePreferences } from './preferences';
+
 /**
  * The phone mirror of the web design system (`web/src/index.css`). Token names
  * are camelCase of the CSS names (`--color-ink-secondary` → `inkSecondary`) and
@@ -32,6 +34,13 @@ export interface AppColors {
   saved: string;
   focus: string;
 
+  /** The knob of a switch and the selected cell of a segmented control. */
+  segmentSelected: string;
+  /** The track of an untouched switch — one step lighter than `hairlineStrong`. */
+  toggleOff: string;
+  /** The pill behind a segmented control (`--color-track-2`). */
+  track2: string;
+
   danger: string;
   dangerSurface: string;
 
@@ -61,6 +70,10 @@ export const lightColors: AppColors = {
 
   saved: '#85692d',
   focus: '#85692d',
+
+  segmentSelected: '#ffffff',
+  toggleOff: '#e6e1d6',
+  track2: '#f0ede6',
 
   danger: '#8a3a2a',
   dangerSurface: '#f7ecea',
@@ -92,6 +105,10 @@ export const darkColors: AppColors = {
   saved: '#c8a34e',
   focus: '#c8a34e',
 
+  segmentSelected: '#332f26',
+  toggleOff: '#2e2b23',
+  track2: '#211f19',
+
   danger: '#d9604a',
   dangerSurface: '#2a1410',
 
@@ -99,9 +116,16 @@ export const darkColors: AppColors = {
   offlineInk: '#f4f1e9',
 };
 
-/** The palette for the current scheme; anything but dark is light. */
+/** The scheme the reader is actually seeing: their choice, or the system's under Auto. */
+export function useScheme(): 'light' | 'dark' {
+  const system = useColorScheme();
+  const { theme } = usePreferences();
+  return theme === 'system' ? (system === 'dark' ? 'dark' : 'light') : theme;
+}
+
+/** The palette for the current scheme. */
 export function useColors(): AppColors {
-  return useColorScheme() === 'dark' ? darkColors : lightColors;
+  return useScheme() === 'dark' ? darkColors : lightColors;
 }
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;

@@ -9,16 +9,18 @@ import { createClient } from './src/api';
 import type { Credentials } from './src/credentials';
 import { clearCredentials, loadCredentials } from './src/credentials';
 import { isAuthFailure } from './src/errors';
+import { hydratePreferences } from './src/preferences';
 import { ArticleListScreen } from './src/screens/ArticleListScreen';
 import { SignInScreen } from './src/screens/SignInScreen';
 import type { Session } from './src/session';
 import { SessionProvider } from './src/session';
-import { useColors } from './src/theme';
+import { useColors, useScheme } from './src/theme';
 
 type Phase = 'loading' | 'signed-out' | 'signed-in';
 
 export default function App() {
   const c = useColors();
+  const scheme = useScheme();
   const [phase, setPhase] = useState<Phase>('loading');
   const [session, setSession] = useState<Session | null>(null);
   // Kept so the sign-in screen comes back pre-filled after a token is revoked;
@@ -66,6 +68,10 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     void (async () => {
+      // The stored display preferences before the first paint of anything that
+      // reads them — a list that renders comfortable and then jumps to compact
+      // is the same flash the web's three theme blocks exist to prevent.
+      await hydratePreferences();
       const creds = await loadCredentials();
       if (!alive) return;
       if (!creds) {
@@ -95,9 +101,10 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      {/* "auto" so the clock and battery stay legible on the cream *and* the
-          ink background — the scheme follows the palette, not a fixed choice. */}
-      <StatusBar style="auto" />
+      {/* The palette follows the *chosen* theme, so the status bar must follow it
+          too: "auto" gave a light-system phone running the ink theme a second
+          set of dark glyphs on an ink background. */}
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <View style={[styles.root, { backgroundColor: c.bg }]}>
         {phase === 'loading' ? (
           <ActivityIndicator style={styles.spinner} color={c.accent} />

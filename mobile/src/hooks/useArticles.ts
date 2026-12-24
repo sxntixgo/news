@@ -3,9 +3,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Article, BetterNewsClient } from '@shared/api';
 
 import { describeError, isAuthFailure } from '../errors';
+import type { Sort } from '../preferences';
 import type { MergeArticle } from './useArticleActions';
 
 const PAGE_SIZE = 30;
+
+/** The two knobs the header owns: what to order by, and a query. */
+export interface ListOptions {
+  sort?: Sort;
+  /** Non-empty and the list *is* the search result — see `configure`. */
+  search?: string;
+}
 
 export interface ArticleListState {
   articles: Article[];
@@ -19,6 +27,8 @@ export interface ArticleListState {
   loadMore: () => void;
   merge: MergeArticle;
   clearError: () => void;
+  /** Replace the sort/query and reload page one. */
+  configure: (next: ListOptions) => void;
 }
 
 /**
@@ -31,16 +41,21 @@ function append(prev: Article[], page: Article[]): Article[] {
   return [...prev, ...page.filter((a) => !seen.has(a.id))];
 }
 
-export function useArticles(client: BetterNewsClient): ArticleListState {
+export function useArticles(
+  client: BetterNewsClient,
+  initial: ListOptions = {},
+): ArticleListState {
   const [articles, setArticles] = useState<Article[]>([]);
   const [phase, setPhase] = useState<'first' | 'refresh' | 'more' | null>('first');
   const [atEnd, setAtEnd] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Refs, not state: `load` has to stay a stable callback or FlatList's
-  // onEndReached re-fires on every render that changes the offset.
+  // onEndReached re-fires on every render that changes the offset. The options
+  // live here for the same reason — they change on a keystroke, not a mount.
   const nextOffset = useRef<number | null>(0);
   const busy = useRef(false);
+  const options = useRef<ListOptions>(initial);
 
   const load = useCallback(
     async (mode: 'first' | 'refresh' | 'more') => {
@@ -52,7 +67,22 @@ export function useArticles(client: BetterNewsClient): ArticleListState {
       setPhase(mode);
       setError(null);
       try {
-        const page = await client.articles({ limit: PAGE_SIZE, offset });
+        // A query replaces the list rather than extending it, and its answer is
+        // capped by the server: there is no next page to reach for.
+        const query = options.current.search?.trim() ?? '';
+        if (query) {
+          const found = await client.search(query);
+          nextOffset.current = null;
+          setAtEnd(true);
+          setArticles(found.articles);
+          return;
+        }
+
+        const page = await client.articles({
+          limit: PAGE_SIZE,
+          offset,
+          sort: options.current.sort,
+        });
         nextOffset.current = page.next_offset;
         setAtEnd(page.next_offset === null);
         setArticles((prev) =>
@@ -80,6 +110,16 @@ export function useArticles(client: BetterNewsClient): ArticleListState {
     void load('more');
   }, [load]);
 
+  // The web reloads page one the moment sort or the query changes; a second
+  // page fetched under an old order would stitch itself onto a new list.
+  const configure = useCallback(
+    (next: ListOptions) => {
+      options.current = next;
+      void load('first');
+    },
+    [load],
+  );
+
   const merge = useCallback<MergeArticle>((id, patch) => {
     setArticles((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   }, []);
@@ -97,5 +137,6 @@ export function useArticles(client: BetterNewsClient): ArticleListState {
     loadMore,
     merge,
     clearError,
+    configure,
   };
 }
