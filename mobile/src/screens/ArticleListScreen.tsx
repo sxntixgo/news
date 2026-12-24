@@ -20,6 +20,7 @@ import { useArticles } from '../hooks/useArticles';
 import { useSession } from '../session';
 import type { AppColors } from '../theme';
 import { font, space, useColors } from '../theme';
+import { AdminScreen } from './AdminScreen';
 import { ManageFeedsScreen } from './ManageFeedsScreen';
 import { ProfileScreen } from './ProfileScreen';
 import { ReaderScreen } from './ReaderScreen';
@@ -33,6 +34,7 @@ export function ArticleListScreen() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [feedsOpen, setFeedsOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const insets = useSafeAreaInsets();
 
   const renderItem = useCallback(
@@ -59,6 +61,13 @@ export function ArticleListScreen() {
           <Pressable onPress={() => setProfileOpen(true)} hitSlop={10} accessibilityRole="button">
             <Text style={styles.link}>Profile</Text>
           </Pressable>
+          {/* The admin areas are the server's to refuse; hiding the entry is only
+              so a plain reader is not offered a screen that answers 403. */}
+          {me.role === 'admin' ? (
+            <Pressable onPress={() => setAdminOpen(true)} hitSlop={10} accessibilityRole="button">
+              <Text style={styles.link}>Admin</Text>
+            </Pressable>
+          ) : null}
           <Pressable onPress={signOut} hitSlop={10} accessibilityRole="button">
             <Text style={styles.link}>Sign out</Text>
           </Pressable>
@@ -134,6 +143,15 @@ export function ArticleListScreen() {
         onRequestClose={() => setFeedsOpen(false)}
       >
         {feedsOpen ? <ManageFeedsScreen onClose={() => setFeedsOpen(false)} /> : null}
+      </Modal>
+
+      <Modal
+        visible={adminOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setAdminOpen(false)}
+      >
+        {adminOpen ? <AdminScreen onClose={() => setAdminOpen(false)} /> : null}
       </Modal>
     </View>
   );
