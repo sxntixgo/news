@@ -46,27 +46,27 @@ export function SignInScreen({
   const [error, setError] = useState<string | null>(null);
   const [signedInAs, setSignedInAs] = useState<string | null>(null);
 
-  // The SSO button should not offer a sign-in the server has not configured,
-  // and its label is the provider's own name. Asked when the URL field settles
-  // (pressing anything blurs it first), never while keys are going down.
-  function refreshSso() {
+  // Ask on open and whenever the URL changes, once typing pauses: on iOS a
+  // field does not blur when the person taps elsewhere, so onBlur alone left
+  // the button hidden. A stale answer for an older URL is ignored.
+  useEffect(() => {
+    let current = true;
     const url = normalizeBaseUrl(baseUrl);
     if (!url) {
       setSso(null);
       return;
     }
-    void new BetterNewsClient({ baseUrl: url })
-      .ssoInfo()
-      .then(setSso)
-      .catch(() => setSso(null)); // an unreachable server shows no button, nothing more
-  }
-
-  // A URL already filled in (the last server used) never blurs, so ask once on
-  // open too; otherwise the SSO button would stay hidden until the field is touched.
-  useEffect(() => {
-    refreshSso();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the initial URL
-  }, []);
+    const timer = setTimeout(() => {
+      void new BetterNewsClient({ baseUrl: url })
+        .ssoInfo()
+        .then((info) => current && setSso(info))
+        .catch(() => current && setSso(null)); // an unreachable server shows no button
+    }, 400);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [baseUrl]);
 
   /** Probe the new token before it reaches the keychain, then hand off. */
   async function finishSignIn(url: string, sessionToken: string) {
@@ -179,7 +179,6 @@ export function SignInScreen({
           inputMode="url"
           style={styles.input}
           editable={!busy}
-          onBlur={refreshSso}
         />
 
         {useToken ? (
