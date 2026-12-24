@@ -6,6 +6,7 @@ import type { AppColors } from '../theme';
 import { font, space, useColors } from '../theme';
 import { AdminUsersScreen } from './AdminUsersScreen';
 import { CallLogScreen } from './CallLogScreen';
+import { InsightsScreen } from './InsightsScreen';
 
 /** Everything the admin area holds. Adding a screen is one entry here plus its
  *  component — the list, the title and the back navigation all follow. */
@@ -22,10 +23,16 @@ const SECTIONS: { key: string; label: string; hint: string; Screen: ComponentTyp
     hint: 'What was sent to the model, and what came back.',
     Screen: CallLogScreen,
   },
+  {
+    key: 'insights',
+    label: 'Insights',
+    hint: 'Is the ranking any good? Measured against your votes.',
+    Screen: InsightsScreen,
+  },
 ];
 
 /**
- * The admin area on the phone — the web's two admin screens behind one entry.
+ * The admin area on the phone — the web's three admin screens behind one entry.
  *
  * A row opens its screen inside this same sheet (no navigation library; the
  * bar swaps "Done" for "Back"), so the whole area closes as one unit. Gating
