@@ -1,6 +1,8 @@
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, font, radius, space } from '../theme';
+import type { AppColors } from '../theme';
+import { font, radius, space, useColors } from '../theme';
 
 export function Banner({
   message,
@@ -9,6 +11,8 @@ export function Banner({
   message: string;
   onDismiss?: () => void;
 }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   return (
     <View style={styles.banner}>
       <Text style={styles.text}>{message}</Text>
@@ -21,18 +25,20 @@ export function Banner({
   );
 }
 
-const styles = StyleSheet.create({
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    backgroundColor: colors.dangerSoft,
-    borderColor: colors.danger,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    margin: space.md,
-    padding: space.md,
-  },
-  text: { flex: 1, color: colors.danger, fontSize: font.small },
-  close: { color: colors.danger, fontSize: font.body, paddingHorizontal: space.xs },
-});
+function makeStyles(c: AppColors) {
+  return StyleSheet.create({
+    banner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      backgroundColor: c.dangerSurface,
+      borderColor: c.danger,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radius.md,
+      margin: space.md,
+      padding: space.md,
+    },
+    text: { flex: 1, color: c.danger, fontSize: font.small },
+    close: { color: c.danger, fontSize: font.body, paddingHorizontal: space.xs },
+  });
+}

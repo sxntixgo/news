@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -20,7 +20,8 @@ import { describeError, isAuthFailure } from '../errors';
 import type { MergeArticle } from '../hooks/useArticleActions';
 import { useArticleActions } from '../hooks/useArticleActions';
 import { useSession } from '../session';
-import { colors, font, space } from '../theme';
+import type { AppColors } from '../theme';
+import { font, space, useColors } from '../theme';
 
 export function ReaderScreen({
   articleId,
@@ -31,6 +32,8 @@ export function ReaderScreen({
   onClose: () => void;
   onArticleChanged: MergeArticle;
 }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const { client } = useSession();
   const [detail, setDetail] = useState<ArticleDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +97,7 @@ export function ReaderScreen({
       ) : null}
 
       {!detail && !error ? (
-        <ActivityIndicator style={styles.spinner} />
+        <ActivityIndicator style={styles.spinner} color={c.accent} />
       ) : null}
 
       {detail ? (
@@ -105,6 +108,7 @@ export function ReaderScreen({
               <Text style={styles.meta}>{detail.reading_time}</Text>
             ) : null}
           </View>
+          {/* The list headline a step up — the web reader's 16→18 relation. */}
           <Text style={styles.title}>{detail.title}</Text>
           {detail.original_title ? (
             <Text style={styles.original}>Originally: {detail.original_title}</Text>
@@ -125,29 +129,42 @@ export function ReaderScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    borderBottomColor: colors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  link: { color: colors.accent, fontSize: font.body },
-  spinner: { marginTop: space.xl },
-  content: { padding: space.lg, paddingBottom: space.xl * 2 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  title: { fontSize: 24, fontWeight: '700', color: colors.text, marginTop: space.sm },
-  original: { fontSize: font.small, color: colors.muted, fontStyle: 'italic', marginTop: space.xs },
-  description: {
-    fontSize: font.body + 2,
-    lineHeight: 25,
-    color: colors.muted,
-    marginTop: space.md,
-    marginBottom: space.lg,
-  },
-  meta: { fontSize: font.small, color: colors.muted },
-});
+function makeStyles(c: AppColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.bg },
+    bar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      borderBottomColor: c.hairline,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    link: { color: c.accent, fontSize: font.body },
+    spinner: { marginTop: space.xl },
+    content: { padding: space.lg, paddingBottom: space.xl * 2 },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+    title: {
+      fontSize: font.readerTitle,
+      fontWeight: '700',
+      fontFamily: font.serif,
+      color: c.ink,
+      marginTop: space.sm,
+    },
+    original: {
+      fontSize: font.small,
+      color: c.inkMuted,
+      fontStyle: 'italic',
+      marginTop: space.xs,
+    },
+    description: {
+      fontSize: font.body + 2,
+      lineHeight: 25,
+      color: c.inkSecondary,
+      marginTop: space.md,
+      marginBottom: space.lg,
+    },
+    meta: { fontSize: font.small, color: c.inkMeta },
+  });
+}

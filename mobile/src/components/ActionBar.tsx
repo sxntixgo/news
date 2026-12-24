@@ -1,9 +1,11 @@
+import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Article } from '@shared/api';
 
 import type { ActionKind, ArticleActions } from '../hooks/useArticleActions';
-import { colors, font, radius, space } from '../theme';
+import type { AppColors } from '../theme';
+import { font, radius, space, useColors } from '../theme';
 
 function ActionButton({
   article,
@@ -18,6 +20,8 @@ function ActionButton({
   label: string;
   active: boolean;
 }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const pending = actions.isPending(article.id, kind);
   return (
     <Pressable
@@ -27,12 +31,13 @@ function ActionButton({
       accessibilityRole="button"
       accessibilityState={{ selected: active, busy: pending }}
       accessibilityLabel={kind}
-      style={[styles.button, active && styles.buttonActive]}
+      style={styles.button}
     >
       {pending ? (
-        <ActivityIndicator size="small" color={colors.muted} />
+        <ActivityIndicator size="small" color={c.inkMuted} />
       ) : (
-        <Text style={styles.label}>{label}</Text>
+        // Active is a gold word, not a tinted pill — the web card has no pills.
+        <Text style={[styles.label, active && styles.labelActive]}>{label}</Text>
       )}
     </Pressable>
   );
@@ -51,6 +56,8 @@ export function ActionBar({
   actions: ArticleActions;
   direction?: 'row' | 'column';
 }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const { saved, opinion } = article.state;
   return (
     <View style={[styles.bar, direction === 'row' && styles.barRow]}>
@@ -79,16 +86,18 @@ export function ActionBar({
   );
 }
 
-const styles = StyleSheet.create({
-  bar: { gap: space.xs, alignItems: 'center' },
-  barRow: { flexDirection: 'row', gap: space.md },
-  button: {
-    minWidth: 34,
-    minHeight: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-  },
-  buttonActive: { backgroundColor: colors.accentSoft },
-  label: { fontSize: font.title },
-});
+function makeStyles(c: AppColors) {
+  return StyleSheet.create({
+    bar: { gap: space.xs, alignItems: 'center' },
+    barRow: { flexDirection: 'row', gap: space.md },
+    button: {
+      minWidth: 34,
+      minHeight: 34,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.md,
+    },
+    label: { fontSize: font.title },
+    labelActive: { color: c.accent, fontWeight: '600' },
+  });
+}

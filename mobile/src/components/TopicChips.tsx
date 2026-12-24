@@ -1,31 +1,23 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { StyleSheet, Text } from 'react-native';
 
-import { colors, font, radius, space } from '../theme';
+import type { AppColors } from '../theme';
+import { font, space, useColors } from '../theme';
 
+/** One plain-text topic — the web card shows a single tag in muted ink, not chips. */
 export function TopicChips({ topics }: { topics: string[] }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   if (topics.length === 0) return null;
   return (
-    <View style={styles.row}>
-      {topics.map((t) => (
-        <Text key={t} style={styles.chip}>
-          {t}
-        </Text>
-      ))}
-    </View>
+    <Text style={styles.topic} numberOfLines={1}>
+      {topics[0]}
+    </Text>
   );
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xs },
-  chip: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.pill,
-    color: colors.muted,
-    fontSize: font.tiny,
-    paddingHorizontal: space.sm,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
-});
+function makeStyles(c: AppColors) {
+  return StyleSheet.create({
+    topic: { fontSize: font.tiny, color: c.inkMuted, marginTop: space.xs },
+  });
+}

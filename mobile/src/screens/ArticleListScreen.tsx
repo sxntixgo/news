@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,10 +18,13 @@ import { Banner } from '../components/Banner';
 import { useArticleActions } from '../hooks/useArticleActions';
 import { useArticles } from '../hooks/useArticles';
 import { useSession } from '../session';
-import { colors, font, space } from '../theme';
+import type { AppColors } from '../theme';
+import { font, space, useColors } from '../theme';
 import { ReaderScreen } from './ReaderScreen';
 
 export function ArticleListScreen() {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const { client, me, signOut } = useSession();
   const list = useArticles(client);
   const actions = useArticleActions(client, list.merge);
@@ -55,7 +58,7 @@ export function ArticleListScreen() {
       ) : null}
 
       {list.loading ? (
-        <ActivityIndicator style={styles.spinner} />
+        <ActivityIndicator style={styles.spinner} color={c.accent} />
       ) : (
         <FlatList
           data={list.articles}
@@ -74,7 +77,7 @@ export function ArticleListScreen() {
           }
           ListFooterComponent={
             list.loadingMore ? (
-              <ActivityIndicator style={styles.footer} />
+              <ActivityIndicator style={styles.footer} color={c.accent} />
             ) : list.atEnd && list.articles.length > 0 ? (
               <Text style={styles.footerText}>That is everything.</Text>
             ) : undefined
@@ -103,28 +106,35 @@ export function ArticleListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    paddingHorizontal: space.lg,
-    paddingBottom: space.md,
-    borderBottomColor: colors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  heading: { fontSize: 22, fontWeight: '700', color: colors.text },
-  who: { fontSize: font.tiny, color: colors.muted },
-  link: { color: colors.accent, fontSize: font.small },
-  spinner: { marginTop: space.xl },
-  empty: { color: colors.muted, fontSize: font.body, textAlign: 'center' },
-  emptyContainer: { flexGrow: 1, justifyContent: 'center', padding: space.xl },
-  footer: { marginVertical: space.lg },
-  footerText: {
-    color: colors.muted,
-    fontSize: font.tiny,
-    textAlign: 'center',
-    marginVertical: space.lg,
-  },
-});
+function makeStyles(c: AppColors) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'space-between',
+      paddingHorizontal: space.lg,
+      paddingBottom: space.md,
+      borderBottomColor: c.hairline,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    heading: {
+      fontSize: 22,
+      fontWeight: '700',
+      fontFamily: font.serif,
+      color: c.ink,
+    },
+    who: { fontSize: font.tiny, color: c.inkMuted },
+    link: { color: c.accent, fontSize: font.small },
+    spinner: { marginTop: space.xl },
+    empty: { color: c.inkMuted, fontSize: font.body, textAlign: 'center' },
+    emptyContainer: { flexGrow: 1, justifyContent: 'center', padding: space.xl },
+    footer: { marginVertical: space.lg },
+    footerText: {
+      color: c.inkMuted,
+      fontSize: font.tiny,
+      textAlign: 'center',
+      marginVertical: space.lg,
+    },
+  });
+}

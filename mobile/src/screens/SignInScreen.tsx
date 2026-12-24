@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -19,7 +19,8 @@ import { Banner } from '../components/Banner';
 import type { Credentials } from '../credentials';
 import { normalizeBaseUrl, saveCredentials } from '../credentials';
 import { describeError, isAuthFailure } from '../errors';
-import { colors, font, radius, space } from '../theme';
+import type { AppColors } from '../theme';
+import { font, radius, space, useColors } from '../theme';
 
 // iOS reports no model to React Native (its type says so); Android does. The
 // fallback belongs to deviceLabel, the cast to whoever reads Platform.
@@ -32,6 +33,8 @@ export function SignInScreen({
   initialBaseUrl: string;
   onSignedIn: (creds: Credentials, me: Me) => void;
 }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const insets = useSafeAreaInsets();
   const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
   const [username, setUsername] = useState('');
@@ -164,7 +167,7 @@ export function SignInScreen({
           value={baseUrl}
           onChangeText={setBaseUrl}
           placeholder="https://news.example"
-          placeholderTextColor={colors.muted}
+          placeholderTextColor={c.inkMuted}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
@@ -181,7 +184,7 @@ export function SignInScreen({
                 value={token}
                 onChangeText={setToken}
                 placeholder="bn_…"
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={c.inkMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="off"
@@ -201,7 +204,7 @@ export function SignInScreen({
               style={({ pressed }) => [styles.submit, (busy || pressed) && styles.submitPressed]}
             >
               {pending === 'token' ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={c.onAccent} />
               ) : (
                 <Text style={styles.submitLabel}>Sign in with token</Text>
               )}
@@ -244,7 +247,7 @@ export function SignInScreen({
               style={({ pressed }) => [styles.submit, (busy || pressed) && styles.submitPressed]}
             >
               {pending === 'password' ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={c.onAccent} />
               ) : (
                 <Text style={styles.submitLabel}>Sign in</Text>
               )}
@@ -262,7 +265,7 @@ export function SignInScreen({
               style={({ pressed }) => [styles.sso, (busy || pressed) && styles.submitPressed]}
             >
               {pending === 'sso' ? (
-                <ActivityIndicator color={colors.accent} />
+                <ActivityIndicator color={c.accent} />
               ) : (
                 <Text style={styles.ssoLabel}>Sign in with SSO</Text>
               )}
@@ -282,49 +285,52 @@ export function SignInScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  content: { padding: space.lg, gap: space.xs, backgroundColor: colors.bg, flexGrow: 1 },
-  heading: { fontSize: 28, fontWeight: '700', color: colors.text },
-  subheading: { fontSize: font.small, color: colors.muted, marginBottom: space.lg },
-  label: { fontSize: font.small, color: colors.muted, marginTop: space.md },
-  input: {
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    padding: space.md,
-    fontSize: font.body,
-    color: colors.text,
-    backgroundColor: colors.surface,
-  },
-  tokenRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  link: { color: colors.accent, fontSize: font.small, marginTop: space.md },
-  submit: {
-    backgroundColor: colors.accent,
-    borderRadius: radius.md,
-    padding: space.md,
-    alignItems: 'center',
-    marginTop: space.xl,
-  },
-  submitPressed: { opacity: 0.7 },
-  submitLabel: { color: '#ffffff', fontSize: font.title, fontWeight: '600' },
-  orRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    marginTop: space.lg,
-  },
-  orRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  or: { color: colors.muted, fontSize: font.tiny },
-  sso: {
-    borderColor: colors.accent,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    padding: space.md,
-    alignItems: 'center',
-    marginTop: space.sm,
-  },
-  ssoLabel: { color: colors.accent, fontSize: font.title, fontWeight: '600' },
-  ok: { color: colors.active, fontSize: font.small, marginTop: space.sm },
-  hint: { color: colors.muted, fontSize: font.tiny, marginTop: space.lg },
-});
+function makeStyles(c: AppColors) {
+  return StyleSheet.create({
+    flex: { flex: 1 },
+    content: { padding: space.lg, gap: space.xs, backgroundColor: c.bg, flexGrow: 1 },
+    // The web sign-in wordmark is serif — so is this one.
+    heading: { fontSize: 28, fontWeight: '700', fontFamily: font.serif, color: c.ink },
+    subheading: { fontSize: font.small, color: c.inkMuted, marginBottom: space.lg },
+    label: { fontSize: font.small, color: c.inkMuted, marginTop: space.md },
+    input: {
+      borderColor: c.hairlineStrong,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radius.md,
+      padding: space.md,
+      fontSize: font.body,
+      color: c.ink,
+      backgroundColor: c.surface,
+    },
+    tokenRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+    link: { color: c.accent, fontSize: font.small, marginTop: space.md },
+    submit: {
+      backgroundColor: c.accent,
+      borderRadius: radius.md,
+      padding: space.md,
+      alignItems: 'center',
+      marginTop: space.xl,
+    },
+    submitPressed: { opacity: 0.7 },
+    submitLabel: { color: c.onAccent, fontSize: font.title, fontWeight: '600' },
+    orRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+      marginTop: space.lg,
+    },
+    orRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.hairline },
+    or: { color: c.inkMuted, fontSize: font.tiny },
+    sso: {
+      borderColor: c.accent,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      padding: space.md,
+      alignItems: 'center',
+      marginTop: space.sm,
+    },
+    ssoLabel: { color: c.accent, fontSize: font.title, fontWeight: '600' },
+    ok: { color: c.saved, fontSize: font.small, marginTop: space.sm },
+    hint: { color: c.inkMuted, fontSize: font.tiny, marginTop: space.lg },
+  });
+}

@@ -1,25 +1,18 @@
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 
-import { colors, font, radius, space } from '../theme';
+import { font, useColors } from '../theme';
 
 /**
  * The score is a 0–1 relevance figure the server already computed; this only
- * chooses how to write it down, matching `_article_card.html`.
+ * writes it down — a bare gold number like the web card's `.meta-score`, never
+ * a pill or badge.
  */
 export function ScoreBadge({ score }: { score: number | null }) {
+  const c = useColors();
   if (score === null) return null;
-  return <Text style={styles.badge}>{Math.round(score * 100)}%</Text>;
+  return (
+    <Text style={{ color: c.accent, fontWeight: '600', fontSize: font.small }}>
+      {Math.round(score * 100)}%
+    </Text>
+  );
 }
-
-const styles = StyleSheet.create({
-  badge: {
-    backgroundColor: colors.accentSoft,
-    color: colors.accent,
-    fontSize: font.tiny,
-    fontWeight: '700',
-    borderRadius: radius.sm,
-    paddingHorizontal: space.xs + 2,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
-});

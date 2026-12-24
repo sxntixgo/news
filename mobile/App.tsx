@@ -13,11 +13,12 @@ import { ArticleListScreen } from './src/screens/ArticleListScreen';
 import { SignInScreen } from './src/screens/SignInScreen';
 import type { Session } from './src/session';
 import { SessionProvider } from './src/session';
-import { colors } from './src/theme';
+import { useColors } from './src/theme';
 
 type Phase = 'loading' | 'signed-out' | 'signed-in';
 
 export default function App() {
+  const c = useColors();
   const [phase, setPhase] = useState<Phase>('loading');
   const [session, setSession] = useState<Session | null>(null);
   // Kept so the sign-in screen comes back pre-filled after a token is revoked;
@@ -94,10 +95,12 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <View style={styles.root}>
+      {/* "auto" so the clock and battery stay legible on the cream *and* the
+          ink background — the scheme follows the palette, not a fixed choice. */}
+      <StatusBar style="auto" />
+      <View style={[styles.root, { backgroundColor: c.bg }]}>
         {phase === 'loading' ? (
-          <ActivityIndicator style={styles.spinner} />
+          <ActivityIndicator style={styles.spinner} color={c.accent} />
         ) : phase === 'signed-in' && session ? (
           <SessionProvider value={session}>
             <ArticleListScreen />
@@ -111,6 +114,6 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1 },
   spinner: { flex: 1 },
 });

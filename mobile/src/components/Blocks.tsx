@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Block, BlockGroup } from '@shared/api';
 
-import { colors, font, radius, space } from '../theme';
+import type { AppColors } from '../theme';
+import { font, radius, space, useColors } from '../theme';
 
 function BlockView({ block }: { block: Block }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   switch (block.type) {
     case 'p':
       return <Text style={styles.paragraph}>{block.text}</Text>;
@@ -44,6 +47,8 @@ function BlockView({ block }: { block: Block }) {
  * tap away. This is that `<details>`.
  */
 function PaddingGroup({ group }: { group: BlockGroup }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const [open, setOpen] = useState(false);
   const n = group.blocks.length;
   return (
@@ -89,40 +94,43 @@ export function Blocks({ groups }: { groups: BlockGroup[] }) {
   );
 }
 
-const styles = StyleSheet.create({
-  paragraph: {
-    flex: 1,
-    fontSize: font.body + 1,
-    lineHeight: 24,
-    color: colors.text,
-    marginBottom: space.md,
-  },
-  list: { marginBottom: space.xs },
-  listItem: { flexDirection: 'row', gap: space.sm },
-  bullet: { fontSize: font.body + 1, lineHeight: 24, color: colors.muted },
-  embed: {
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    padding: space.md,
-    marginBottom: space.md,
-    backgroundColor: colors.surface,
-  },
-  embedPlatform: {
-    fontSize: font.tiny,
-    textTransform: 'uppercase',
-    color: colors.muted,
-    marginBottom: 2,
-  },
-  embedUrl: { fontSize: font.small, color: colors.accent },
-  padding: {
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    marginBottom: space.md,
-    overflow: 'hidden',
-  },
-  paddingHeader: { padding: space.md, backgroundColor: colors.surface },
-  paddingLabel: { fontSize: font.small, color: colors.muted },
-  paddingBody: { paddingHorizontal: space.md, paddingTop: space.md },
-});
+function makeStyles(c: AppColors) {
+  return StyleSheet.create({
+    // The web reader's prose is body copy in full-strength ink.
+    paragraph: {
+      flex: 1,
+      fontSize: font.body + 1,
+      lineHeight: 26,
+      color: c.ink,
+      marginBottom: space.md,
+    },
+    list: { marginBottom: space.xs },
+    listItem: { flexDirection: 'row', gap: space.sm },
+    bullet: { fontSize: font.body + 1, lineHeight: 26, color: c.inkMuted },
+    embed: {
+      borderColor: c.hairlineStrong,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radius.md,
+      padding: space.md,
+      marginBottom: space.md,
+      backgroundColor: c.surface,
+    },
+    embedPlatform: {
+      fontSize: font.tiny,
+      textTransform: 'uppercase',
+      color: c.inkMuted,
+      marginBottom: 2,
+    },
+    embedUrl: { fontSize: font.small, color: c.accent },
+    padding: {
+      borderColor: c.hairline,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radius.md,
+      marginBottom: space.md,
+      overflow: 'hidden',
+    },
+    paddingHeader: { padding: space.md, backgroundColor: c.surface },
+    paddingLabel: { fontSize: font.small, color: c.inkMuted },
+    paddingBody: { paddingHorizontal: space.md, paddingTop: space.md },
+  });
+}
