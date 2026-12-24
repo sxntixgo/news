@@ -35,6 +35,8 @@ export function SignInScreen({
   const insets = useSafeAreaInsets();
   const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
   const [sso, setSso] = useState<SsoInfo | null>(null);
+  // Why no SSO button: shown under the form so a failed lookup is not silent.
+  const [ssoNote, setSsoNote] = useState<string | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
@@ -54,13 +56,22 @@ export function SignInScreen({
     const url = normalizeBaseUrl(baseUrl);
     if (!url) {
       setSso(null);
+      setSsoNote(null);
       return;
     }
     const timer = setTimeout(() => {
       void new BetterNewsClient({ baseUrl: url })
         .ssoInfo()
-        .then((info) => current && setSso(info))
-        .catch(() => current && setSso(null)); // an unreachable server shows no button
+        .then((info) => {
+          if (!current) return;
+          setSso(info);
+          setSsoNote(info.enabled ? null : 'Single sign-on is not configured on this server.');
+        })
+        .catch((e: unknown) => {
+          if (!current) return;
+          setSso(null);
+          setSsoNote(`Single sign-on check failed: ${e instanceof Error ? e.message : String(e)}`);
+        });
     }, 400);
     return () => {
       current = false;
@@ -279,6 +290,8 @@ export function SignInScreen({
                 </Pressable>
               </>
             ) : null}
+
+            {ssoNote ? <Text style={styles.hint}>{ssoNote}</Text> : null}
 
             <Pressable onPress={() => setUseToken(true)} disabled={busy} hitSlop={8}>
               <Text style={styles.link}>Use an API token instead</Text>
