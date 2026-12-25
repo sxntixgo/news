@@ -6,13 +6,16 @@ import './daylight/shell.css'
 import './news.css'
 import { registerServiceWorker } from './pwa'
 import App from './App.tsx'
+import { Crash } from './daylight/Crash'
 import { ToastProvider } from './components/Toast'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ToastProvider>
-      <App />
-    </ToastProvider>
+    <Crash>
+      <ToastProvider>
+        <App />
+      </ToastProvider>
+    </Crash>
   </StrictMode>,
 )
 

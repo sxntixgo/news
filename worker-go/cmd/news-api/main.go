@@ -16,6 +16,7 @@ import (
 
 	gkhealth "github.com/sxntixgo/gokit/healthcheck"
 	"github.com/sxntixgo/news/worker-go/internal/config"
+	"github.com/sxntixgo/news/worker-go/internal/daylight"
 	"github.com/sxntixgo/news/worker-go/internal/db"
 	"github.com/sxntixgo/news/worker-go/internal/migrate"
 	"github.com/sxntixgo/news/worker-go/internal/web"
@@ -83,7 +84,7 @@ func run() error {
 	s.WebDir = webDir
 	web.StartMaintenance(ctx, database.Pool()) // hourly sweep of expired sessions and old audit events
 
-	srv := &http.Server{Addr: host + ":" + port, Handler: s.Handler(staticDir),
+	srv := &http.Server{Addr: host + ":" + port, Handler: daylight.News.Pages(s.Handler(staticDir)),
 		ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 130 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()

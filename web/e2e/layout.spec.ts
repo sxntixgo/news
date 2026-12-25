@@ -275,3 +275,13 @@ test.describe('one at a time', () => {
     await expect(page.getByText('No more stories')).toBeVisible();
   });
 });
+
+test('a page that breaks says so instead of going blank', async ({ page }) => {
+  let broken = true;
+  await page.route('**/api/v1/articles?*', (r) => (broken ? r.fulfill({ json: { articles: [{ id: 1 }], next_offset: null } }) : r.fallback()));
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('This page stopped working');
+  broken = false;
+  await page.getByRole('button', { name: 'Load again' }).click();
+  await expect(page.locator('.article-row').first()).toBeVisible();
+});
