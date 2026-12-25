@@ -147,6 +147,49 @@ def test_prompt_settings(admin, db):
     assert next(x for x in reset["slots"] if x["id"] == slot)["is_default"] is True
 
 
+def test_prompt_edits_that_would_break_scoring_are_refused(admin):
+    def refusal(slot, value):
+        r = admin.post("/api/v1/settings/prompts", {"slot": slot, "value": value})
+        assert_error(r, 400)
+        return r.json()["error"]
+
+    assert "Too long" in refusal("scoring_rules", "a" * 4001)
+    for value, why in [("news", "at least two"), ("news — a\nw/ow — b", "w/ow"), ("news — a\nNews: b", "twice"),
+                       ("news — a\nlive", "needs a description")]:
+        assert why in refusal("kinds", value)
+    for value in ("4", "8-4", "0-3", "4-13", "a-b"):
+        assert "Give a range" in refusal("tag_range", value)
+    for slot, value in [("kinds", "news — events\r\n\r\nmatch report: a game\nlive_blog - as it happens"), ("tag_range", "3–6")]:
+        saved = admin.post("/api/v1/settings/prompts", {"slot": slot, "value": value}).json()
+        assert next(s for s in saved["slots"] if s["id"] == slot)["is_default"] is False
+
+
+def test_renormalize_fixes_stored_topics(admin, db):
+    f = add_feed(db)
+    messy = add_article(db, f, 1, topics=["Machine Learning", "machine-learning"])
+    clean = add_article(db, f, 2, topics=["chess"])
+    assert admin.post("/api/v1/settings/topics", {"action": "renormalize"}).json() == {"renormalized": 1}
+    rows = {r["id"]: r["topics"] for r in sql(db, "SELECT id, topics FROM articles")}
+    assert len(rows[messy]) == 1 and rows[clean] == ["chess"]
+
+
+def test_recommended_models_fit_the_job(admin, web, db):
+    def recommended():
+        body = admin.get("/api/v1/settings/models").json()
+        return {a["id"]: a["recommended"] for a in body["actions"]}
+
+    web.models = ["qwen:7b", "deepseek-r1:14b", "tiny:1b"]
+    got = recommended()
+    assert got["scoring"] == "qwen:7b"        # JSON on every article: no reasoning model
+    assert got["profile"] == "deepseek-r1:14b"  # nightly free text: a reasoning model suits it
+    web.models = ["deepseek-r1:14b"]
+    assert recommended()["scoring"] == "deepseek-r1:14b"
+    web.models = ["mystery"]
+    assert recommended()["scoring"] == "mystery"
+    web.models = []
+    assert recommended()["scoring"] in (None, "")
+
+
 # ── users ──────────────────────────────────────────────────────────────────────
 
 def test_user_admin_rules(admin, reader, new_client):

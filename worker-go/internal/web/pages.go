@@ -8,34 +8,38 @@ import (
 )
 
 // The four server-rendered routes. The markup is the old templates/{base,login,register}.html,
-// ported from Jinja and embedded here when Python was deleted on 2026-12-22; static/auth.css
-// styles it.
+// ported from Jinja and embedded here when Python was deleted on 2026-12-22. static/daylight/ styles
+// it: its own copy of the design system, because these pages must work without the SPA bundle.
 
 const baseTmpl = `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-app="news">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1a1a1a">
-  <link rel="stylesheet" href="/static/auth.css">
-  <link rel="icon" type="image/svg+xml"
-        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a1a1a'/%3E%3Ctext x='16' y='22' font-family='system-ui,sans-serif' font-size='18' font-weight='700' fill='%23f0f0f0' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#E9EEF6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#10141C" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="/static/daylight/theme.css">
+  <link rel="stylesheet" href="/static/daylight/daylight.css">
+  <link rel="stylesheet" href="/static/daylight/shell.css">
+  <link rel="icon" type="image/svg+xml" href="/static/daylight/icon.svg">
   <title>{{template "title" .}}</title>
   <script>
     (function() {
       var stored = localStorage.getItem('theme');
-      var t = stored || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      var t = stored === 'light' || stored === 'dark' ? stored : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
       document.documentElement.dataset.theme = t;
     })();
   </script>
 </head>
 <body>
-  <div class="site-layout site-layout-bare">
-    <div class="site-content">
-      <main class="site-main">
-        {{template "content" .}}
-      </main>
-    </div>
+  <div class="dl-signin">
+    <main>
+      <header>
+        <img src="/static/daylight/icon.svg" alt="" width="64" height="64">
+        {{template "heading" .}}
+      </header>
+      {{template "content" .}}
+    </main>
   </div>
 
   <script>
@@ -53,84 +57,71 @@ const baseTmpl = `<!DOCTYPE html>
 </body>
 </html>`
 
-const loginTmpl = `{{define "title"}}Sign in — Better News{{end}}{{define "content"}}
-<div class="auth-card">
-  <h2>Sign in</h2>
-  {{if .FirstRun}}
-    <p class="hint">No accounts yet — <a href="/register">create the first one</a>.
-    It becomes the administrator.</p>
-  {{end}}
-  <form method="post" action="/login" class="models-form">
-    <div class="models-row">
-      <label for="username">Username</label>
-      <input type="text" name="username" id="username" value="{{.Username}}"
-             autocomplete="username" autofocus required>
-    </div>
-    <div class="models-row">
-      <label for="password">Password</label>
-      <input type="password" name="password" id="password"
-             autocomplete="current-password" required>
-    </div>
-    {{if .Error}}<p class="ollama-result ollama-result-bad">{{.Error}}</p>{{end}}
-    <div class="models-actions">
-      <button type="submit">Sign in</button>
-      {{if not .FirstRun}}
-        <a class="hint" href="/register">Create an account</a>
-      {{end}}
-    </div>
-  </form>
-  {{if .SSOName}}
-    <form method="get" action="/login/sso" class="models-form">
-      <div class="models-actions">
-        <button type="submit">Sign in with {{.SSOName}}</button>
-      </div>
-    </form>
-  {{end}}
-</div>
+const errorTmpl = `{{define "error"}}{{if .Error}}<div class="dl-note is-err" role="alert">
+  <svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.500l8.500 15h-17zM12 10.500v4M12 17v.1"/></svg>
+  <p>{{.Error}}</p>
+</div>{{end}}{{end}}`
+
+const loginTmpl = `{{define "title"}}Sign in to Better News{{end}}{{define "heading"}}
+<h1>Sign in to Better News</h1>
+{{if .FirstRun}}<p class="dl-muted">There are no accounts yet. The first one becomes the admin.</p>{{end}}
+{{end}}{{define "content"}}
+{{if .SSOName}}
+<a class="dl-btn is-primary is-large is-wide" href="/login/sso">Sign in with {{.SSOName}}</a>
+<div class="dl-or">or use a password</div>
+{{end}}
+<form method="post" action="/login">
+  {{template "error" .}}
+  <label class="dl-field">Username
+    <input class="dl-input" type="text" name="username" value="{{.Username}}"
+           autocomplete="username" autocapitalize="none" autofocus required>
+  </label>
+  <label class="dl-field">Password
+    <input class="dl-input" type="password" name="password" autocomplete="current-password" required>
+  </label>
+  <button type="submit" class="dl-btn is-large{{if not .SSOName}} is-primary{{end}}">Sign in</button>
+</form>
+<p class="last"><a class="dl-link" href="/register">{{if .FirstRun}}Create the first account{{else}}Create an account{{end}}</a></p>
 {{end}}`
 
-const registerTmpl = `{{define "title"}}Create account — Better News{{end}}{{define "content"}}
-<div class="auth-card">
-  <h2>Create an account</h2>
+const registerTmpl = `{{define "title"}}Create an account for Better News{{end}}{{define "heading"}}
+<h1>Create an account</h1>
+{{if .FirstRun}}<p class="dl-muted">This is the first account, so it becomes the admin. The setup code is in the server's log.</p>{{end}}
+{{end}}{{define "content"}}
+<form method="post" action="/register">
+  {{template "error" .}}
+  <label class="dl-field">Username
+    <input class="dl-input" type="text" name="username" value="{{.Username}}"
+           autocomplete="username" autocapitalize="none" autofocus required>
+  </label>
+  <label class="dl-field">Password
+    <input class="dl-input" type="password" name="password" autocomplete="new-password" required>
+    <span class="dl-hint">At least 10 characters.</span>
+  </label>
+  <label class="dl-field">Repeat the password
+    <input class="dl-input" type="password" name="confirm" autocomplete="new-password" required>
+  </label>
   {{if .FirstRun}}
-    <p class="hint">This is the first account, so it will be the administrator. Enter the setup
-    code the server printed to its log when it started.</p>
+  <label class="dl-field">Setup code
+    <input class="dl-input" type="text" name="setup_code" autocomplete="off" required>
+  </label>
   {{end}}
-  <form method="post" action="/register" class="models-form">
-    <div class="models-row">
-      <label for="username">Username</label>
-      <input type="text" name="username" id="username" value="{{.Username}}"
-             autocomplete="username" autofocus required>
-    </div>
-    <div class="models-row">
-      <label for="password">Password</label>
-      <input type="password" name="password" id="password"
-             autocomplete="new-password" required>
-    </div>
-    <div class="models-row">
-      <label for="confirm">Repeat</label>
-      <input type="password" name="confirm" id="confirm"
-             autocomplete="new-password" required>
-    </div>
-    <p class="hint">At least 10 characters.</p>
-    {{if .FirstRun}}
-    <div class="models-row">
-      <label for="setup_code">Setup code</label>
-      <input type="text" name="setup_code" id="setup_code" autocomplete="off" required>
-    </div>
-    {{end}}
-    {{if .Error}}<p class="ollama-result ollama-result-bad">{{.Error}}</p>{{end}}
-    <div class="models-actions">
-      <button type="submit">Create account</button>
-      <a class="hint" href="/login">Sign in instead</a>
-    </div>
-  </form>
-</div>
+  <button type="submit" class="dl-btn is-primary is-large">Create account</button>
+</form>
+<p class="last">Have an account? <a class="dl-link" href="/login">Sign in</a></p>
 {{end}}`
+
+func page(content string) *template.Template {
+	t := template.New("base")
+	for _, text := range []string{baseTmpl, errorTmpl, content} {
+		template.Must(t.Parse(text))
+	}
+	return t
+}
 
 var (
-	loginPage    = template.Must(template.Must(template.New("base").Parse(baseTmpl)).Parse(loginTmpl))
-	registerPage = template.Must(template.Must(template.New("base").Parse(baseTmpl)).Parse(registerTmpl))
+	loginPage    = page(loginTmpl)
+	registerPage = page(registerTmpl)
 )
 
 type pageData struct {
@@ -234,7 +225,7 @@ func (s *Server) health(c *ctx) {
 		"feeds_stale": staleFeeds, "last_success_at": iso(last), "ingestion_stale": stale})
 }
 
-// staticFiles serves static/ (auth.css), as Flask's static route does.
+// staticFiles serves static/ (the design system of these pages), as Flask's static route does.
 func (s *Server) staticFiles(dir string) http.Handler {
 	return http.StripPrefix("/static/", http.FileServer(http.Dir(dir)))
 }

@@ -43,14 +43,22 @@ const config: ExpoConfig = {
   slug: 'better-news',
   scheme: 'betternews',
   version: '1.0.0',
+  // iPhone only: the iPad turns freely (see infoPlist below).
   orientation: 'portrait',
   icon: './assets/icon.png',
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'automatic',
   ios: {
     supportsTablet: true,
+    icon: { light: './assets/icon.png', dark: './assets/icon-dark.png', tinted: './assets/icon-tinted.png' },
     bundleIdentifier: iosBundleIdentifier(process.env),
     ...(team ? { appleTeamId: team } : {}),
     infoPlist: {
+      'UISupportedInterfaceOrientations~ipad': [
+        'UIInterfaceOrientationPortrait',
+        'UIInterfaceOrientationPortraitUpsideDown',
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
       NSAppTransportSecurity: {
         NSAllowsLocalNetworking: true,
       },
@@ -69,7 +77,7 @@ const config: ExpoConfig = {
   web: {
     favicon: './assets/favicon.png',
   },
-  plugins: ['expo-secure-store', 'expo-status-bar'],
+  plugins: ['expo-router', 'expo-secure-store', 'expo-status-bar'],
 };
 
 export default config;

@@ -1,212 +1,154 @@
-import { useEffect, useState } from 'react';
-import type { Me, Preferences, Topic, TokenSummary } from '@shared/api';
+import { useState } from 'react';
+import type { Me } from '@shared/api';
 import { api } from '../api/client';
-import { Modal } from '../components/Modal';
+import { Panel, Row } from '../components/Panel';
+import { useToast } from '../components/Toast';
+import { ConfirmDialog, ErrorText, Icon, Note, Seg } from '../daylight/ui';
+import { useLoad } from '../useLoad';
 
-/**
- * The reader's own account: password, devices, topics and their profile.
- *
- * Everything here is scoped to the caller server-side, so this screen never
- * passes a user id — an id in a request is a wish, not a permission.
- */
-export function Profile({ me, onClose }: { me: Me; onClose: () => void }) {
+/** The reader's own account. The server scopes every call to the caller, so no user id is ever sent. */
+export function Profile({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   return (
-    <Modal onClose={onClose} ariaLabel="Your profile" className="modal profile-screen">
-      <nav className="modal-nav">
-        <button className="btn-icon" onClick={onClose}>← Back</button>
-        <strong>{me.username}</strong>
-      </nav>
-      <div className="modal-body">
-        <h3>What you like</h3>
-        <PreferenceProfile />
-
-        <h3>Topics</h3>
-        <TopicStances />
-
-        <h3>Devices</h3>
-        <Tokens />
-
-        <h3>Password</h3>
-        <ChangePassword mustChange={false} />
+    <div className="dl-cols">
+      <div className="dl-stack">
+        <Likes />
+        <Topics />
       </div>
-    </Modal>
+      <div className="dl-stack">
+        <Panel title="Signed in">
+          <Row as="div" label={me.username} hint={me.role === 'admin' ? 'Admin' : 'Reader'}>
+            <button type="button" className="dl-btn" onClick={onSignOut}><Icon name="exit" />Sign out</button>
+          </Row>
+        </Panel>
+        <Devices />
+        <Password />
+      </div>
+    </div>
   );
 }
 
-function PreferenceProfile() {
-  const [data, setData] = useState<Preferences | null>(null);
-  const [text, setText] = useState('');
-  const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    api.preferences().then((p) => {
-      setData(p);
-      setText(p.profile_text);
-    }).catch(() => {});
-  }, []);
-
-  if (!data) return <p className="loading">Loading…</p>;
-
-  const boosted = Object.entries(data.stances).filter(([, v]) => v === 'more');
-  const hidden = Object.entries(data.stances).filter(([, v]) => v === 'hide');
-
+function Likes() {
+  const toast = useToast();
+  const { data, failed, reload } = useLoad(() => api.preferences());
+  const [text, setText] = useState<string | null>(null);
+  const chosen = Object.entries(data?.stances ?? {});
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    try { await fn(); toast(done); } catch (e) { toast((e as Error).message, { tone: 'error' }); }
+  };
   return (
-    <>
-      {/* The evidence first: prose alone reads as vague however specific it is,
-          because nothing says what produced it. */}
-      <p className="prefs-evidence">
-        Built from <strong>{data.liked}</strong> article{data.liked === 1 ? '' : 's'} you
-        liked and <strong>{data.disliked}</strong> you disliked
-        {boosted.length + hidden.length > 0 && ', plus the topics you chose'}.
-      </p>
-      {boosted.length + hidden.length > 0 && (
-        <p className="topic-chips prefs-stances">
-          {boosted.map(([t]) => <span className="topic-chip" key={t}>▲ {t}</span>)}
-          {hidden.map(([t]) => <span className="topic-chip" key={t}>▼ {t}</span>)}
-        </p>
+    <Panel title="What you like" form loading={!data} failed={failed} onRetry={() => void reload()}
+           // The evidence first: the text alone reads as vague, because nothing says what produced it.
+           sub={data && <>Built from <b>{data.liked}</b> articles you liked and <b>{data.disliked}</b> you disliked{chosen.length > 0 && ', plus the topics you chose'}.</>}>
+      {data && (
+        <>
+          {chosen.length > 0 && (
+            <div className="chips">
+              {chosen.map(([t, v]) => <span className="dl-tag" key={t}>{v === 'more' ? `More ${t}` : `Hide ${t}`}</span>)}
+            </div>
+          )}
+          <textarea className="dl-input" rows={8} aria-label="What you like" value={text ?? data.profile_text} onChange={(e) => setText(e.target.value)} />
+          <div className="dl-actions">
+            <button type="button" className="dl-btn" onClick={() => void run(() => api.regeneratePreferences(), 'Writing it again from your votes. This can take a few minutes.')}>Write it again</button>
+            <button type="button" className="dl-btn is-primary" onClick={() => void run(() => api.savePreferences(text ?? data.profile_text), 'Saved what you like.')}>Save text</button>
+          </div>
+        </>
       )}
-      <textarea
-        className="prefs-textarea"
-        rows={8}
-        value={text}
-        onChange={(e) => { setText(e.target.value); setSaved(false); }}
-      />
-      <div className="prefs-actions">
-        <button onClick={async () => { await api.savePreferences(text); setSaved(true); }}>
-          Save
-        </button>
-        <button className="btn-secondary" onClick={() => api.regeneratePreferences()}>
-          Regenerate
-        </button>
-        {saved && <span className="prefs-saved">Saved.</span>}
-      </div>
-    </>
+    </Panel>
   );
 }
 
-function TopicStances() {
-  const [topics, setTopics] = useState<Topic[]>([]);
-  useEffect(() => { api.topics().then((t) => setTopics(t.topics)).catch(() => {}); }, []);
-
+function Topics() {
+  const toast = useToast();
+  const { data, setData, failed, reload } = useLoad(() => api.topics());
   async function set(topic: string, stance: 'more' | 'hide' | null) {
-    await api.setStance(topic, stance);
-    setTopics((prev) => prev.map((t) => (t.topic === topic ? { ...t, stance } : t)));
+    try {
+      await api.setStance(topic, stance);
+      setData((d) => d && { topics: d.topics.map((t) => (t.topic === topic ? { ...t, stance } : t)) });
+    } catch (e) { toast((e as Error).message, { tone: 'error' }); }
   }
-
   return (
-    <table className="topic-table">
-      <tbody>
-        {topics.slice(0, 25).map((t) => (
-          <tr key={t.topic}>
-            <td>{t.topic}</td>
-            <td className="muted">{t.articles}</td>
-            <td>
-              <button className={`btn-icon ${t.stance === 'more' ? 'stance-on' : ''}`}
-                      title="More of this" onClick={() => set(t.topic, 'more')}>▲</button>
-              <button className={`btn-icon ${t.stance === 'hide' ? 'stance-on' : ''}`}
-                      title="Hide this" onClick={() => set(t.topic, 'hide')}>▼</button>
-              <button className="btn-icon" title="Neutral"
-                      onClick={() => set(t.topic, null)}>✕</button>
-            </td>
-          </tr>
+    <Panel title="Topics" sub="Only for you." loading={!data} failed={failed} onRetry={() => void reload()}>
+      <div className="scrollbox">
+        {data?.topics.slice(0, 25).map((t) => (
+          <Row as="div" key={t.topic} label={t.topic} hint={`${t.articles} ${t.articles === 1 ? 'article' : 'articles'}`}>
+            <Seg label={`Show ${t.topic}`} value={t.stance === 'more' || t.stance === 'hide' ? t.stance : 'none'}
+                 options={[{ value: 'hide', label: 'Hide' }, { value: 'none', label: 'Normal' }, { value: 'more', label: 'More' }]}
+                 onChange={(v) => void set(t.topic, v === 'none' ? null : v)} />
+          </Row>
         ))}
-      </tbody>
-    </table>
+        {data?.topics.length === 0 && <p className="dl-muted">No topics yet. They come with the first articles.</p>}
+      </div>
+    </Panel>
   );
 }
 
-function Tokens() {
-  const [tokens, setTokens] = useState<TokenSummary[]>([]);
+function Devices() {
+  const toast = useToast();
+  const { data, failed, reload } = useLoad(() => api.tokens());
   const [fresh, setFresh] = useState<string | null>(null);
   const [name, setName] = useState('');
-
-  const load = () => api.tokens().then((t) => setTokens(t.tokens)).catch(() => {});
-  useEffect(() => { void load(); }, []);
-
+  const [asking, setAsking] = useState<{ id: number; name: string } | null>(null);
   return (
-    <>
-      <p className="muted">
-        For apps that are not this browser — the phone, mostly. This browser uses
-        a cookie and needs no token.
-      </p>
+    <Panel title="Devices" sub="A token lets another app, such as a phone, use your account. This browser needs none."
+           loading={!data} failed={failed} onRetry={() => void reload()}>
       {fresh && (
-        <div className="token-new">
-          <p><strong>Copy this now — it is not shown again.</strong></p>
-          <code className="token-value">{fresh}</code>
-        </div>
+        <Note tone="ok" role="status" action={<button type="button" className="dl-btn" onClick={() => { void navigator.clipboard?.writeText(fresh); toast('Copied the token.'); }}>Copy</button>}>
+          <b>Copy this now, it is not shown again.</b><code className="token-value">{fresh}</code>
+        </Note>
       )}
-      <table className="token-table">
-        <tbody>
-          {tokens.map((t) => (
-            <tr key={t.id}>
-              <td>{t.name}</td>
-              <td className="muted">{t.last_used_at ? t.last_used_at.slice(0, 10) : 'never used'}</td>
-              <td>
-                <button className="btn-icon" onClick={async () => {
-                  await api.revokeToken(t.id);
-                  void load();
-                }}>Revoke</button>
-              </td>
-            </tr>
-          ))}
-          {tokens.length === 0 && <tr><td className="muted">No devices yet.</td></tr>}
-        </tbody>
-      </table>
-      <form
-        className="token-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const made = await api.createToken(name.trim());
-          setFresh(made.token);
+      {data?.tokens.map((t) => (
+        <Row as="div" key={t.id} label={t.name} hint={t.last_used_at ? `Last used ${t.last_used_at.slice(0, 10)}` : 'Never used'}>
+          <button type="button" className="dl-btn" aria-label={`Remove ${t.name}`} onClick={() => setAsking(t)}>Remove</button>
+        </Row>
+      ))}
+      {data?.tokens.length === 0 && <p className="dl-muted">No devices yet.</p>}
+      <form className="folderline" onSubmit={async (e) => {
+        e.preventDefault();
+        try {
+          setFresh((await api.createToken(name.trim())).token);
           setName('');
-          void load();
-        }}
-      >
-        <input value={name} onChange={(e) => setName(e.target.value)}
-               placeholder="Device name, e.g. iPhone" maxLength={60} required />
-        <button type="submit">Create token</button>
+          void reload();
+        } catch (err) { toast((err as Error).message, { tone: 'error' }); }
+      }}>
+        <input className="dl-input" aria-label="Device name" placeholder="Device name, such as iPhone" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} required />
+        <button type="submit" className="dl-btn">Create token</button>
       </form>
-    </>
+      {asking && (
+        <ConfirmDialog title={`Remove ${asking.name}?`} confirm="Remove device" onClose={() => setAsking(null)} onConfirm={async () => {
+          try { await api.revokeToken(asking.id); toast(`Removed ${asking.name}.`); void reload(); } catch (e) { toast((e as Error).message, { tone: 'error' }); }
+          setAsking(null);
+        }}>It is signed out at once.</ConfirmDialog>
+      )}
+    </Panel>
   );
 }
 
-function ChangePassword({ mustChange }: { mustChange: boolean }) {
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [msg, setMsg] = useState<string | null>(null);
-  const [ok, setOk] = useState(false);
-
+function Password() {
+  const toast = useToast();
+  const [form, setForm] = useState({ current: '', next: '', confirm: '' });
+  const [error, setError] = useState<string | null>(null);
+  const field = (key: keyof typeof form, label: string, autoComplete: string) => (
+    <label className="dl-field">{label}
+      <input className="dl-input" type="password" value={form[key]} autoComplete={autoComplete} onChange={(e) => setForm({ ...form, [key]: e.target.value })} required />
+    </label>
+  );
   return (
-    <form
-      className="password-form"
-      onSubmit={async (e) => {
+    <Panel title="Password">
+      <form className="editform" onSubmit={async (e) => {
         e.preventDefault();
-        setMsg(null);
+        setError(null);
         try {
-          await api.changePassword(current, next, confirm);
-          setOk(true);
-          setCurrent(''); setNext(''); setConfirm('');
-        } catch (err) {
-          setOk(false);
-          setMsg((err as Error).message);
-        }
-      }}
-    >
-      {!mustChange && (
-        <input type="password" value={current} autoComplete="current-password"
-               onChange={(e) => setCurrent(e.target.value)}
-               placeholder="Current password" required />
-      )}
-      <input type="password" value={next} autoComplete="new-password"
-             onChange={(e) => setNext(e.target.value)}
-             placeholder="New password" required />
-      <input type="password" value={confirm} autoComplete="new-password"
-             onChange={(e) => setConfirm(e.target.value)}
-             placeholder="Confirm new password" required />
-      {msg && <p className="error">{msg}</p>}
-      {ok && <p className="prefs-saved">Password changed.</p>}
-      <button type="submit">Change password</button>
-    </form>
+          await api.changePassword(form.current, form.next, form.confirm);
+          setForm({ current: '', next: '', confirm: '' });
+          toast('Changed your password.');
+        } catch (err) { setError((err as Error).message); }
+      }}>
+        {field('current', 'Current password', 'current-password')}
+        {field('next', 'New password', 'new-password')}
+        {field('confirm', 'Repeat the new password', 'new-password')}
+        {error && <ErrorText>{error}</ErrorText>}
+        <button type="submit" className="dl-btn">Change password</button>
+      </form>
+    </Panel>
   );
 }

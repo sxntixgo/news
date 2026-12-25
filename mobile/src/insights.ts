@@ -1,7 +1,4 @@
-/**
- * The Insights screen's pure logic, kept out of the component so it can be
- * tested without a renderer (see admin.test.ts for why rendering is out).
- */
+/** The numbers of Your stats, kept out of the components so they can be tested on their own. */
 
 import type { HistogramBucket } from '@shared/api';
 

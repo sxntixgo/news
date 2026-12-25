@@ -1,26 +1,14 @@
-import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useState } from 'react';
+import { Image, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BetterNewsClient, type Me, type SsoInfo } from '@shared/api';
 
 import { deviceLabel, ssoSignIn } from '../auth/sso';
-import { Banner } from '../components/Banner';
 import type { Credentials } from '../credentials';
 import { normalizeBaseUrl, saveCredentials } from '../credentials';
+import { Button, Field, Note, useDs } from '../ds';
 import { describeError, isAuthFailure } from '../errors';
-import type { AppColors } from '../theme';
-import { font, radius, space, useColors } from '../theme';
 
 // iOS reports no model to React Native (its type says so); Android does. The
 // fallback belongs to deviceLabel, the cast to whoever reads Platform.
@@ -33,8 +21,7 @@ export function SignInScreen({
   initialBaseUrl: string;
   onSignedIn: (creds: Credentials, me: Me) => void;
 }) {
-  const c = useColors();
-  const styles = useMemo(() => makeStyles(c), [c]);
+  const { colors, type } = useDs();
   const insets = useSafeAreaInsets();
   const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
   const [username, setUsername] = useState('');
@@ -62,7 +49,7 @@ export function SignInScreen({
   async function submitPassword() {
     const url = normalizeBaseUrl(baseUrl);
     if (!url || !username.trim() || !password) {
-      setError('The server URL, username and password are all needed.');
+      setError('Fill in the server address, your username and your password.');
       return;
     }
     setPending('password');
@@ -89,7 +76,7 @@ export function SignInScreen({
   async function submitSso() {
     const url = normalizeBaseUrl(baseUrl);
     if (!url) {
-      setError('Enter the server URL first.');
+      setError('Fill in the server address first.');
       return;
     }
     setPending('sso');
@@ -123,7 +110,7 @@ export function SignInScreen({
     const url = normalizeBaseUrl(baseUrl);
     const value = token.trim();
     if (!url || !value) {
-      setError('Both the server URL and a token are needed.');
+      setError('Fill in the server address and the token.');
       return;
     }
     setPending('token');
@@ -137,7 +124,7 @@ export function SignInScreen({
     } catch (e: unknown) {
       setError(
         isAuthFailure(e)
-          ? 'That token was rejected. Create a new one under Profile → API tokens.'
+          ? 'That token was not accepted. Make a new one on the web, under Settings, Profile, Devices.'
           : describeError(e),
       );
     } finally {
@@ -146,191 +133,52 @@ export function SignInScreen({
   }
 
   const busy = pending !== null;
+  const label = (kind: typeof pending, words: string) => (pending === kind ? 'Signing in…' : words);
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + space.xl }]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={styles.heading}>Better News</Text>
-        <Text style={styles.subheading}>Sign in to your server.</Text>
+    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.surface }}
+                contentContainerStyle={[styles.content, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 32 }]}>
+      <Image source={require('../../assets/mark.png')} style={styles.mark} accessible={false} />
+      <Text accessibilityRole="header" style={[type.phoneTitle, styles.center, { color: colors.text }]}>Sign in to Better News</Text>
 
-        {error ? <Banner message={error} onDismiss={() => setError(null)} /> : null}
-        {signedInAs ? <Text style={styles.ok}>Signed in as {signedInAs}</Text> : null}
+      {error && <Note tone="error">{error}</Note>}
+      {signedInAs && <Note tone="ok">{`Signed in as ${signedInAs}`}</Note>}
 
-        <Text style={styles.label}>Server URL</Text>
-        <TextInput
-          value={baseUrl}
-          onChangeText={setBaseUrl}
-          placeholder="https://news.example"
-          placeholderTextColor={c.inkMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          inputMode="url"
-          style={styles.input}
-          editable={!busy}
-        />
+      <Field label="Server address" placeholder="https://news.example" autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" editable={!busy}
+             value={baseUrl} onChangeText={setBaseUrl} />
 
-        {useToken ? (
-          <>
-            <Text style={styles.label}>API token</Text>
-            <View style={styles.tokenRow}>
-              <TextInput
-                value={token}
-                onChangeText={setToken}
-                placeholder="bn_…"
-                placeholderTextColor={c.inkMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                secureTextEntry={!showToken}
-                style={[styles.input, styles.flex]}
-                editable={!busy}
-              />
-              <Pressable onPress={() => setShowToken((v) => !v)} hitSlop={8}>
-                <Text style={styles.link}>{showToken ? 'Hide' : 'Show'}</Text>
-              </Pressable>
-            </View>
-
-            <Pressable
-              onPress={() => void submitToken()}
-              disabled={busy}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.submit, (busy || pressed) && styles.submitPressed]}
-            >
-              {pending === 'token' ? (
-                <ActivityIndicator color={c.onAccent} />
-              ) : (
-                <Text style={styles.submitLabel}>Sign in with token</Text>
-              )}
-            </Pressable>
-
-            <Pressable onPress={() => setUseToken(false)} disabled={busy} hitSlop={8}>
-              <Text style={styles.link}>Use your username instead</Text>
-            </Pressable>
-          </>
-        ) : (
-          <>
-            <Text style={styles.label}>Username</Text>
-            <TextInput
-              value={username}
-              onChangeText={setUsername}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="username"
-              textContentType="username"
-              style={styles.input}
-              editable={!busy}
-            />
-
-            <Text style={styles.label}>Password</Text>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoComplete="current-password"
-              textContentType="password"
-              onSubmitEditing={() => void submitPassword()}
-              style={styles.input}
-              editable={!busy}
-            />
-
-            <Pressable
-              onPress={() => void submitPassword()}
-              disabled={busy}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.submit, (busy || pressed) && styles.submitPressed]}
-            >
-              {pending === 'password' ? (
-                <ActivityIndicator color={c.onAccent} />
-              ) : (
-                <Text style={styles.submitLabel}>Sign in</Text>
-              )}
-            </Pressable>
-
-            <View style={styles.orRow}>
-              <View style={styles.orRule} />
-              <Text style={styles.or}>or</Text>
-              <View style={styles.orRule} />
-            </View>
-            <Pressable
-              onPress={() => void submitSso()}
-              disabled={busy}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.sso, (busy || pressed) && styles.submitPressed]}
-            >
-              {pending === 'sso' ? (
-                <ActivityIndicator color={c.accent} />
-              ) : (
-                <Text style={styles.ssoLabel}>Sign in with SSO</Text>
-              )}
-            </Pressable>
-
-            <Pressable onPress={() => setUseToken(true)} disabled={busy} hitSlop={8}>
-              <Text style={styles.link}>Use an API token instead</Text>
-            </Pressable>
-          </>
-        )}
-
-        <Text style={styles.hint}>
-          The credential is kept in the device keychain, never in plain storage.
-        </Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      {useToken ? (
+        <>
+          <Field label="Token" placeholder="bn_…" autoCapitalize="none" autoCorrect={false} autoComplete="off" secureTextEntry={!showToken} editable={!busy} value={token} onChangeText={setToken}
+                 hint="Make one on the web, under Settings, Profile, Devices."
+                 trailing={<Button variant="quiet" label={showToken ? 'Hide token' : 'Show token'} onPress={() => setShowToken((v) => !v)}>{showToken ? 'Hide' : 'Show'}</Button>} />
+          <Button variant="primary" large full disabled={busy} onPress={() => void submitToken()}>{label('token', 'Sign in with the token')}</Button>
+          <Button variant="quiet" full disabled={busy} onPress={() => setUseToken(false)}>Use your username instead</Button>
+        </>
+      ) : (
+        <>
+          <Button variant="primary" large full icon="shield" disabled={busy} onPress={() => void submitSso()}>{label('sso', 'Sign in with SSO')}</Button>
+          <View style={styles.or}>
+            <View style={[styles.line, { backgroundColor: colors.line }]} />
+            <Text style={[type.phoneSmall, { color: colors.textMuted }]}>or use a password</Text>
+            <View style={[styles.line, { backgroundColor: colors.line }]} />
+          </View>
+          <Field label="Username" autoCapitalize="none" autoCorrect={false} autoComplete="username" textContentType="username" editable={!busy} value={username} onChangeText={setUsername} />
+          <Field label="Password" secureTextEntry autoComplete="current-password" textContentType="password" editable={!busy} value={password} onChangeText={setPassword}
+                 returnKeyType="go" onSubmitEditing={() => void submitPassword()} />
+          <Button large full disabled={busy} onPress={() => void submitPassword()}>{label('password', 'Sign in')}</Button>
+          <Button variant="quiet" full disabled={busy} onPress={() => setUseToken(true)}>Use a token instead</Button>
+          <Text style={[type.phoneSmall, styles.center, { color: colors.textMuted }]}>No account? Ask the owner of this server.</Text>
+        </>
+      )}
+    </ScrollView>
   );
 }
 
-function makeStyles(c: AppColors) {
-  return StyleSheet.create({
-    flex: { flex: 1 },
-    content: { padding: space.lg, gap: space.xs, backgroundColor: c.bg, flexGrow: 1 },
-    // The web sign-in wordmark is serif — so is this one.
-    heading: { fontSize: 28, fontWeight: '700', fontFamily: font.serif, color: c.ink },
-    subheading: { fontSize: font.small, color: c.inkMuted, marginBottom: space.lg },
-    label: { fontSize: font.small, color: c.inkMuted, marginTop: space.md },
-    input: {
-      borderColor: c.hairlineStrong,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderRadius: radius.md,
-      padding: space.md,
-      fontSize: font.body,
-      color: c.ink,
-      backgroundColor: c.surface,
-    },
-    tokenRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-    link: { color: c.accent, fontSize: font.small, marginTop: space.md },
-    submit: {
-      backgroundColor: c.accent,
-      borderRadius: radius.md,
-      padding: space.md,
-      alignItems: 'center',
-      marginTop: space.xl,
-    },
-    submitPressed: { opacity: 0.7 },
-    submitLabel: { color: c.onAccent, fontSize: font.title, fontWeight: '600' },
-    orRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: space.md,
-      marginTop: space.lg,
-    },
-    orRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.hairline },
-    or: { color: c.inkMuted, fontSize: font.tiny },
-    sso: {
-      borderColor: c.accent,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      padding: space.md,
-      alignItems: 'center',
-      marginTop: space.sm,
-    },
-    ssoLabel: { color: c.accent, fontSize: font.title, fontWeight: '600' },
-    ok: { color: c.saved, fontSize: font.small, marginTop: space.sm },
-    hint: { color: c.inkMuted, fontSize: font.tiny, marginTop: space.lg },
-  });
-}
+const styles = StyleSheet.create({
+  content: { flexGrow: 1, justifyContent: 'center', width: '100%', maxWidth: 432, alignSelf: 'center', paddingHorizontal: 24, gap: 16 },
+  mark: { width: 64, height: 64, borderRadius: 16, alignSelf: 'center' },
+  center: { textAlign: 'center' },
+  or: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  line: { flex: 1, height: 1 },
+});

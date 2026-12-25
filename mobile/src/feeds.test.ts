@@ -1,9 +1,4 @@
-/**
- * The Manage-feeds screen's field parsing and grouping, tested without a
- * renderer — component tests do not run under jest-expo with React 19 (see
- * logic.test.ts), and on the phone these rules replace browser widgets
- * (`type=number`, `<select>`) that enforced them for free on the web.
- */
+/** Field parsing and grouping of the Feeds settings: these rules replace the web's number box and select. */
 import type { FolderWithCount, ManagedFeed } from '@shared/api';
 
 import { groupFeedsByFolder, parseTags, parseThreshold } from './feeds';

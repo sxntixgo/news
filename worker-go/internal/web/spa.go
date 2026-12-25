@@ -6,37 +6,20 @@
 package web
 
 import (
-	"io"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/sxntixgo/news/worker-go/internal/daylight"
 )
 
-// noBuildHTML is the friendly page for a checkout without npm run build: a missing dist under a
-// configured WEB_DIR is a 200 that says what to run, never a 500 and never an empty 404.
-const noBuildHTML = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Better News - frontend not built</title>
-<style>
-body{font:16px/1.6 system-ui,sans-serif;max-width:40rem;
-     margin:4rem auto;padding:0 1.25rem}
-code{background:#f2f2ec;padding:.15em .4em;border-radius:4px}
-</style>
-</head><body>
-<h1>Frontend not built yet</h1>
-<p>The server is running and <code>/api/v1/</code> works, but there is no
-<code>index.html</code> in WEB_DIR to serve.</p>
-<ul>
-<li>For development: <code>cd web &amp;&amp; npm run dev</code>
-(the dev server proxies <code>/api</code> to a backend on port 5001).</li>
-<li>To serve the SPA from this server:
-<code>cd web &amp;&amp; npm run build</code>, then reload.</li>
-</ul>
-</body></html>
-`
+// noBuild is the page of a checkout without a built web app: it says what to run, never a 500.
+var noBuild = daylight.Message(daylight.Page{
+	Title: "The web app isn't built yet", Text: "The server and its API work. Build the web app, then load this page again.",
+	Detail: "cd web\nnpm run build", Action: "Try again",
+})
 
 // handleSPA is the catch-all behind every route the mux and router do not know. Unknown /api/v1
 // paths never reach it: router.serve answers those with its JSON 404 first, as before.
@@ -85,12 +68,11 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveIndex answers with dist/index.html — read per request, so a redeploy of files takes
-// effect without a restart — or noBuildHTML when there is none.
+// effect without a restart — or noBuild when there is none.
 func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	f, info, ok := openDistFile(s.WebDir, "index.html")
 	if !ok {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, noBuildHTML)
+		daylight.News.Write(w, http.StatusOK, noBuild)
 		return
 	}
 	defer f.Close()
@@ -98,11 +80,11 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "index.html", info.ModTime(), f)
 }
 
-// openDistFile opens a cleaned slash name under dist. path.Clean ran already, so no ".." can
-// escape; anything that is not a plain regular file — missing, a directory (no listings),
-// unreadable — reports false and the caller falls back to index.html.
+// openDistFile opens a cleaned slash name under dist. os.OpenInRoot refuses a name, or a symlink,
+// that leads out of it; anything that is not a plain regular file — missing, a directory (no
+// listings), unreadable — reports false and the caller falls back to index.html.
 func openDistFile(dist, name string) (*os.File, os.FileInfo, bool) {
-	f, err := os.Open(filepath.Join(dist, filepath.FromSlash(name)))
+	f, err := os.OpenInRoot(dist, filepath.FromSlash(name))
 	if err != nil {
 		return nil, nil, false
 	}

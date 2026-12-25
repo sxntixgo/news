@@ -1,3 +1,7 @@
+import { APPS } from './daylight/icons';
+
+const MARK = APPS.find((a) => a.id === 'news')!.mark;
+
 /**
  * The unread count, drawn into the tab icon.
  *
@@ -8,34 +12,29 @@
  * noise instead of the icon. Building the markup touches no pixels, so there is
  * nothing to intercept, and it stays sharp at any tab size.
  */
-export function faviconSvg(unread: number, dark: boolean): string {
-  const fg = dark ? '#f0f0f0' : '#1a1a1a';
-  const bg = dark ? '#1a1a1a' : '#f0f0f0';
-  const font = 'system-ui, -apple-system, sans-serif';
+export function faviconSvg(unread: number): string {
+  // The app icon from public/icon.svg, drawn on 32 units. The badge is dark because the icon is red.
+  const scale = 32 / 24;
   let badge = '';
   if (unread > 0) {
     const label = unread > 99 ? '99+' : String(unread);
-    // Three digits at 11px do not fit in a 16px circle.
-    const size = unread > 99 ? 8 : 11;
+    // Three digits need a wider badge, not smaller text.
+    const width = unread > 99 ? 21 : unread > 9 ? 17 : 14;
     badge =
-      `<circle cx="24" cy="8" r="8" fill="#ef4444"/>` +
-      `<text x="24" y="9" fill="#ffffff" font-family="${font}" font-size="${size}" font-weight="700" ` +
+      `<rect x="${32 - width}" y="0" width="${width}" height="14" rx="7" fill="#191C23" stroke="#FFFFFF" stroke-width="1.5"/>` +
+      `<text x="${32 - width / 2}" y="7.4" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="10" font-weight="700" ` +
       `text-anchor="middle" dominant-baseline="central">${label}</text>`;
   }
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">` +
-    `<rect width="32" height="32" rx="6" fill="${fg}"/>` +
-    `<text x="16" y="17" fill="${bg}" font-family="${font}" font-size="20" font-weight="700" ` +
-    `text-anchor="middle" dominant-baseline="central">B</text>` +
-    badge +
-    `</svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g transform="scale(${scale})">` +
+    `<rect width="24" height="24" rx="6" fill="#E0282E"/>` +
+    `<g fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${MARK}</g></g>${badge}</svg>`
   );
 }
 
 export function drawFavicon(unread: number): void {
   const link = document.getElementById('favicon') as HTMLLinkElement | null;
   if (!link) return;
-  const dark = document.documentElement.dataset.theme === 'dark';
 
   // Replace the element; do not mutate it. Chrome repaints the tab when `href`
   // changes on the existing <link>, and Firefox often does not -- it keeps the
@@ -45,7 +44,7 @@ export function drawFavicon(unread: number): void {
   fresh.id = 'favicon';
   fresh.rel = 'icon';
   fresh.type = 'image/svg+xml';
-  fresh.href = 'data:image/svg+xml,' + encodeURIComponent(faviconSvg(unread, dark));
+  fresh.href = 'data:image/svg+xml,' + encodeURIComponent(faviconSvg(unread));
   link.replaceWith(fresh);
 
   // Installed as a PWA, the OS badge is the one people actually see.

@@ -90,17 +90,17 @@ test('going offline says so, and reconnecting clears it', async ({ page, context
   await mockApi(page);
   await page.goto('/');
   await page.waitForSelector('.article-row');
-  await expect(page.locator('.offline-bar')).toHaveCount(0);
+  await expect(page.getByText('You are offline.')).toHaveCount(0);
 
   await context.setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await expect(page.locator('.offline-bar')).toBeVisible();
+  await expect(page.getByText('You are offline.')).toBeVisible();
   // Still readable: what is already on screen stays there.
   await expect(page.locator('.article-row').first()).toBeVisible();
 
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect(page.locator('.offline-bar')).toHaveCount(0);
+  await expect(page.getByText('You are offline.')).toHaveCount(0);
 });
 
 test('the iOS home-screen icon is its own 180px file', async ({ page }) => {

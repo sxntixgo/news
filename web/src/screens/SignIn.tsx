@@ -1,23 +1,17 @@
 import { useEffect, useState } from 'react';
 import { isNetworkError, type SsoInfo } from '@shared/api';
 import { api } from '../api/client';
+import AuthCard from '../components/AuthCard';
+import { Icon, Note } from '../daylight/ui';
 
-/**
- * Username and password.
- *
- * It used to ask for an API token, which is a developer's sign-in: you had to
- * visit the server UI, mint one, and paste it. The server sets a session cookie
- * now and this screen never handles a credential.
- */
+/** The server sets a session cookie; this screen never handles a token. */
 export function SignIn({ onDone }: { onDone: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Offered only when the server says so. Any failure just leaves it out: the
-  // password form must work whether or not this question gets an answer.
+  // Offered only when the server says so. The password form must work without an answer.
   const [sso, setSso] = useState<SsoInfo | null>(null);
-
   useEffect(() => {
     let live = true;
     api.ssoInfo().then((info) => { if (live && info.enabled && info.url) setSso(info); }).catch(() => {});
@@ -30,70 +24,38 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     setError(null);
     try {
       await api.login(username.trim(), password);
-      // `must_change_password` is not handled here. The shell reads it from
-      // /me and shows the change screen, which is a gate rather than a
-      // message -- this used to point at a server UI that no longer exists.
       onDone();
     } catch (err) {
-      // Never the engine's own words. WebKit rejects an unreachable server with
-      // "Load failed", which this screen printed verbatim under a password
-      // field -- so a certificate the phone did not trust read as a typo.
-      setError(
-        isNetworkError(err)
-          ? 'Could not reach the server. Check your connection, then try again.'
-          : (err as Error).message,
-      );
+      // Never the engine's own words: "Load failed" under a password field reads like a typo.
+      setError(isNetworkError(err) ? 'Could not reach the server. Check your connection, then try again.' : (err as Error).message);
     } finally {
       setBusy(false);
     }
   }
 
+  const name = sso?.name ?? 'SSO';
   return (
-    <form className="signin" onSubmit={submit}>
-      <div className="signin-head">
-        <h1 className="signin-wordmark">Better News</h1>
-        <p className="signin-tagline">Your feeds, ranked and quiet.</p>
-      </div>
-
-      <div className="signin-fields">
-        <label className="field">
-          <span className="field-label">Username</span>
-          <input
-            name="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username"
-            autoFocus
-            required
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Password</span>
-          <input
-            name="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        {error && <p className="error field-error">{error}</p>}
-      </div>
-
-      <div className="signin-cta">
-        <button type="submit" disabled={busy || !username.trim() || !password}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
-        {/* A link, not a button: the provider round trip is a full-page
-            navigation the server drives, and `.signin button` stays the one
-            submit control. */}
-        {sso && (
-          <a className="btn-secondary signin-sso" href={sso.url ?? undefined}>
-            Sign in with {sso.name}
+    <AuthCard title="Sign in to Better News">
+      {sso && (
+        <>
+          {/* A link: the server drives this round trip as a whole-page visit. */}
+          <a className="dl-btn is-primary is-large is-wide" href={sso.url ?? undefined}>
+            <Icon name="shield" />{/^(sign in|continue)/i.test(name) ? name : `Sign in with ${name}`}
           </a>
-        )}
-      </div>
-    </form>
+          <div className="dl-or">or use a password</div>
+        </>
+      )}
+      {error && <div className="autherror"><Note tone="err" role="alert">{error}</Note></div>}
+      <form onSubmit={submit}>
+        <label className="dl-field">Username
+          <input className="dl-input" name="username" autoComplete="username" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus required />
+        </label>
+        <label className="dl-field">Password
+          <input className="dl-input" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </label>
+        <button type="submit" className={sso ? 'dl-btn is-large' : 'dl-btn is-primary is-large'} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      </form>
+      <p className="last"><a className="dl-link" href="/register">Create an account</a></p>
+    </AuthCard>
   );
 }

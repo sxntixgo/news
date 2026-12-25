@@ -1,8 +1,4 @@
-/**
- * The Insights screen's pure decisions: how wide a bar is and how a number
- * reads. Rendering needs no renderer here (see admin.test.ts for why), but the
- * fractions and formats are exactly what the web shows, so they are testable.
- */
+/** How wide a bar is and how a number reads. */
 import {
   allBelowThreshold,
   barFraction,

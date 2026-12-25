@@ -1,236 +1,208 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FolderWithCount, ManagedFeed } from '@shared/api';
 import { api } from '../api/client';
+import { Panel } from '../components/Panel';
+import { useToast } from '../components/Toast';
+import { ConfirmDialog, ErrorText, Icon, Loading, Menu, MenuItem, Note, Overlay } from '../daylight/ui';
 import { downloadBlob } from '../download';
-import { Modal } from '../components/Modal';
+import { useLoad } from '../useLoad';
+
+const nameOf = (f: ManagedFeed) => f.title ?? f.url;
+const count = (n: number) => `${n} ${n === 1 ? 'feed' : 'feeds'}`;
 
 /**
- * Adding, pausing, filing, tagging and deleting feeds, plus OPML and the
- * folders feeds are filed in.
- *
- * Every mutation here is admin-only server-side. The screen is still readable
- * by anyone — seeing that a feed is failing is not a privilege — but the
- * controls are hidden for a plain reader, because a button that 403s reads as
- * breakage rather than as a permission.
+ * Feeds, the folders they are in, and OPML. Changing anything is for admins, on the server too;
+ * everyone can read the page, because seeing that a feed fails is not a privilege.
  */
-export function ManageFeeds({ isAdmin, onClose }: { isAdmin: boolean; onClose: () => void }) {
-  const [feeds, setFeeds] = useState<ManagedFeed[]>([]);
-  const [folders, setFolders] = useState<FolderWithCount[]>([]);
+export function ManageFeeds({ isAdmin, onChanged }: { isAdmin: boolean; onChanged: () => void }) {
+  const toast = useToast();
+  const { data, failed, reload } = useLoad(async () => {
+    const [f, d] = await Promise.all([api.manageFeeds(), api.folders()]);
+    return { feeds: f.feeds, folders: d.folders };
+  });
   const [url, setUrl] = useState('');
-  const [newFolder, setNewFolder] = useState('');
+  const [folder, setFolder] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<ManagedFeed | null>(null);
+  const [asking, setAsking] = useState<{ feed: ManagedFeed } | { folder: FolderWithCount } | null>(null);
 
-  const load = () => Promise.all([
-    api.manageFeeds().then((r) => setFeeds(r.feeds)),
-    api.folders().then((r) => setFolders(r.folders)),
-  ]).catch(() => {});
-  const folderName = (id: number | null) => folders.find((d) => d.id === id)?.name ?? '';
-  useEffect(() => { void load(); }, []);
-
-  async function run(fn: () => Promise<unknown>) {
+  async function run(fn: () => Promise<unknown>, done?: string) {
     setError(null);
+    setBusy(true);
     try {
       await fn();
-      await load();
+      if (done) toast(done);
+      await reload();
+      onChanged();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+      setAsking(null);
     }
   }
 
+  if (failed && !data) return <Note tone="err" action={<button type="button" className="dl-btn" onClick={() => void reload()}>Try again</button>}>Could not load the feeds.</Note>;
+  if (!data) return <div className="dl-card"><Loading rows={4} height={56} /></div>;
+  const folderName = (id: number | null) => data.folders.find((d) => d.id === id)?.name;
+
   return (
-    <Modal onClose={onClose} ariaLabel="Feeds" className="modal manage-feeds">
-      <nav className="modal-nav">
-        <button className="btn-icon" onClick={onClose}>← Back</button>
-        <strong>Feeds</strong>
-      </nav>
-
-      <div className="modal-body">
-        {error && <p className="error">{error}</p>}
-        {note && <p className="prefs-saved">{note}</p>}
-
-        {isAdmin && (
-          <form
-            className="feed-add"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(async () => {
-                await api.addFeed(url.trim());
-                setUrl('');
-              });
-            }}
-          >
-            <input value={url} onChange={(e) => setUrl(e.target.value)}
-                   placeholder="https://example.com/feed.xml" required />
-            <button type="submit">Add feed</button>
-          </form>
-        )}
-
-        {/* Folders are the reader's own groups for the sidebar. Each feed is
-            in at most one; deleting a folder leaves its feeds, unfiled. */}
-        <h3>Folders</h3>
-        <ul className="folder-list">
-          {folders.map((d) => (
-            <li key={d.id}>
-              {isAdmin ? (
-                <input
-                  aria-label={`Folder name: ${d.name}`}
-                  defaultValue={d.name}
-                  onBlur={(e) => {
-                    const name = e.target.value.trim();
-                    if (name && name !== d.name) void run(() => api.renameFolder(d.id, name));
-                    else e.target.value = d.name;
-                  }}
-                />
-              ) : (
-                <span>{d.name}</span>
-              )}
-              <span className="muted">{d.feeds} feed{d.feeds === 1 ? '' : 's'}</span>
-              {isAdmin && (
-                <button
-                  className="btn-icon"
-                  aria-label={`Delete folder ${d.name}`}
-                  onClick={() => {
-                    if (confirm(`Delete the folder ${d.name}? Its feeds stay, just not in a folder.`)) {
-                      void run(() => api.deleteFolder(d.id));
-                    }
-                  }}
-                >
-                  Delete
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {isAdmin && (
-          <form
-            className="folder-add"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(async () => {
-                await api.createFolder(newFolder.trim());
-                setNewFolder('');
-              });
-            }}
-          >
-            <input value={newFolder} onChange={(e) => setNewFolder(e.target.value)}
-                   aria-label="New folder" placeholder="New folder" required />
-            <button type="submit">Add folder</button>
-          </form>
-        )}
-
-        <h3>Feeds</h3>
-        <table className="feed-table">
-          <tbody>
-            {feeds.map((f) => (
-              <tr key={f.id} className={f.paused ? 'paused' : ''}>
-                <td>
-                  <div className="feed-title">{f.title ?? f.url}</div>
-                  <div className="muted feed-url">{f.url}</div>
-                  {/* The reason a 43-day outage went unnoticed was that
-                      nothing showed this. */}
-                  {f.last_error && (
-                    <div className="feed-error">
-                      {f.consecutive_failures}× — {f.last_error}
-                    </div>
-                  )}
-                </td>
-                <td>
-                  {isAdmin ? (
-                    <select
-                      className="feed-folder"
-                      aria-label={`Folder for ${f.title ?? f.url}`}
-                      value={f.folder_id ?? ''}
-                      onChange={(e) => void run(() => api.setFeedFolder(
-                        f.id, e.target.value === '' ? null : Number(e.target.value)))}
-                    >
-                      <option value="">No folder</option>
-                      {folders.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                    </select>
-                  ) : (
-                    <span className="muted">{folderName(f.folder_id)}</span>
-                  )}
-                </td>
-                <td>
-                  {isAdmin ? (
-                    <input
-                      className="feed-tags"
-                      defaultValue={f.tags.join(', ')}
-                      placeholder="tags"
-                      onBlur={(e) => void run(() => api.setFeedTags(f.id, e.target.value))}
-                    />
-                  ) : (
-                    <span className="muted">{f.tags.join(', ')}</span>
-                  )}
-                </td>
-                <td>
-                  {isAdmin && (
-                    <input
-                      className="feed-threshold"
-                      type="number" min="0" max="1" step="0.05"
-                      defaultValue={f.score_threshold ?? ''}
-                      placeholder="default"
-                      title="Score threshold for this feed; blank uses the global one"
-                      onBlur={(e) => void run(() =>
-                        api.setFeedThreshold(f.id, e.target.value === '' ? null : Number(e.target.value)))}
-                    />
-                  )}
-                </td>
-                <td className="feed-actions">
-                  {isAdmin && (
-                    <>
-                      <button className="btn-icon" onClick={() => void run(() =>
-                        f.paused ? api.resumeFeed(f.id) : api.pauseFeed(f.id))}>
-                        {f.paused ? 'Resume' : 'Pause'}
-                      </button>
-                      <button
-                        className="btn-icon"
-                        onClick={() => {
-                          // Deleting a feed takes its articles with it, and
-                          // nothing brings them back.
-                          if (confirm(`Delete ${f.title ?? f.url} and its articles?`)) {
-                            void run(() => api.deleteFeed(f.id));
-                          }
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        <h3>OPML</h3>
-        <div className="opml-actions">
-          <button onClick={() => void run(async () => {
-            const { blob, filename } = await api.exportOpml();
-            downloadBlob(blob, filename);
-          })}>
-            Export
-          </button>
+    <>
+      {error && !editing && <Note tone="err" role="alert">{error}</Note>}
+      <div className="feedcols">
+        <div className="dl-stack">
           {isAdmin && (
-            <label className="btn-secondary opml-import">
-              Import
-              <input
-                type="file"
-                accept=".opml,.xml,text/xml"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  void run(async () => {
-                    const { added } = await api.importOpml(file);
-                    setNote(`${added} feed${added === 1 ? '' : 's'} added.`);
-                  });
-                  e.target.value = '';
-                }}
-              />
-            </label>
+            <form className="dl-card addfeed" onSubmit={(e) => {
+              e.preventDefault();
+              void run(() => api.addFeed(url.trim()), 'Added the feed.').then((ok) => ok && setUrl(''));
+            }}>
+              <label className="dl-field">Add a feed
+                <input className="dl-input" type="url" value={url} placeholder="https://example.com/feed.xml" onChange={(e) => setUrl(e.target.value)} required />
+              </label>
+              <button type="submit" className="dl-btn is-primary" disabled={busy}><Icon name="plus" />Add feed</button>
+            </form>
           )}
+          <ul className="dl-card listcard" aria-label="Feeds">
+            {data.feeds.map((f) => (
+              <li className="bigrow feedrow" key={f.id}>
+                <div className="grow">
+                  <b>{nameOf(f)}</b>
+                  <small className="url">{f.url}</small>
+                  <small>{[folderName(f.folder_id) ?? 'No folder', f.tags.length > 0 && `tagged ${f.tags.join(', ')}`, f.score_threshold !== null && `limit ${f.score_threshold}`].filter(Boolean).join(', ')}</small>
+                  {/* Nothing showed this once, and a feed was out for 43 days. */}
+                  {f.last_error && (
+                    <p className="dl-status"><Icon name="warn" className="is-error" />Failed {f.consecutive_failures} {f.consecutive_failures === 1 ? 'time' : 'times'}: {f.last_error}</p>
+                  )}
+                </div>
+                {f.paused && <span className="dl-tag">Paused</span>}
+                {isAdmin && (
+                  <Menu label={`${nameOf(f)}, more`} items={
+                    <>
+                      <MenuItem icon="settings" onSelect={() => { setError(null); setEditing(f); }}>Edit feed</MenuItem>
+                      {f.paused
+                        ? <MenuItem icon="refresh" onSelect={() => void run(() => api.resumeFeed(f.id), `Resumed ${nameOf(f)}.`)}>Resume feed</MenuItem>
+                        : <MenuItem icon="stop" onSelect={() => void run(() => api.pauseFeed(f.id), `Paused ${nameOf(f)}.`)}>Pause feed</MenuItem>}
+                      <MenuItem icon="trash" danger onSelect={() => setAsking({ feed: f })}>Delete feed</MenuItem>
+                    </>
+                  } />
+                )}
+              </li>
+            ))}
+            {data.feeds.length === 0 && <li className="bigrow dl-muted">No feeds yet.</li>}
+          </ul>
+        </div>
+        <div className="dl-stack">
+          <Panel title="Folders">
+            {data.folders.length === 0 && <p className="dl-muted">Folders group feeds in the sidebar.</p>}
+            {data.folders.map((d) => (
+              <div className="folderline" key={d.id}>
+                {isAdmin ? (
+                  <input className="dl-input" aria-label={`Name of folder ${d.name}`} defaultValue={d.name} onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (name && name !== d.name) void run(() => api.renameFolder(d.id, name), 'Renamed the folder.');
+                    else e.target.value = d.name;
+                  }} />
+                ) : <span className="grow">{d.name}</span>}
+                <span className="dl-muted">{count(d.feeds)}</span>
+                {isAdmin && <button type="button" className="dl-iconbtn" aria-label={`Delete folder ${d.name}`} onClick={() => setAsking({ folder: d })}><Icon name="trash" size={20} /></button>}
+              </div>
+            ))}
+            {isAdmin && (
+              <form className="folderline" onSubmit={(e) => {
+                e.preventDefault();
+                void run(() => api.createFolder(folder.trim()), 'Added the folder.').then((ok) => ok && setFolder(''));
+              }}>
+                <input className="dl-input" aria-label="New folder" placeholder="New folder" value={folder} onChange={(e) => setFolder(e.target.value)} required />
+                <button type="submit" className="dl-btn" disabled={busy}><Icon name="plus" />Add folder</button>
+              </form>
+            )}
+          </Panel>
+          <Panel title="Move your feeds" sub="An OPML file works in every news reader.">
+            <div className="inline">
+              <button type="button" className="dl-btn" onClick={() => void run(async () => {
+                const { blob, filename } = await api.exportOpml();
+                downloadBlob(blob, filename);
+              })}>Export feeds</button>
+              {isAdmin && (
+                <label className="dl-btn filebtn">Import feeds
+                  <input type="file" className="dl-sr" accept=".opml,.xml,text/xml" onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void run(async () => { toast(`Added ${count((await api.importOpml(file)).added)}.`); });
+                  }} />
+                </label>
+              )}
+            </div>
+          </Panel>
         </div>
       </div>
-    </Modal>
+      {editing && (
+        <EditFeed feed={editing} folders={data.folders} busy={busy} error={error} onClose={() => setEditing(null)}
+                  onSave={(changes) => void run(changes, `Saved ${nameOf(editing)}.`).then((ok) => ok && setEditing(null))} />
+      )}
+      {asking && 'feed' in asking && (
+        <ConfirmDialog title={`Delete ${nameOf(asking.feed)}?`} confirm="Delete feed" busy={busy} onClose={() => setAsking(null)}
+                       onConfirm={() => void run(() => api.deleteFeed(asking.feed.id), `Deleted ${nameOf(asking.feed)}.`)}>
+          Its articles go too. This can't be undone.
+        </ConfirmDialog>
+      )}
+      {asking && 'folder' in asking && (
+        <ConfirmDialog title={`Delete the folder ${asking.folder.name}?`} confirm="Delete folder" busy={busy} onClose={() => setAsking(null)}
+                       onConfirm={() => void run(() => api.deleteFolder(asking.folder.id), `Deleted ${asking.folder.name}.`)}>
+          Its feeds stay, just not in a folder.
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+function EditFeed({ feed, folders, busy, error, onSave, onClose }: {
+  feed: ManagedFeed;
+  folders: FolderWithCount[];
+  busy: boolean;
+  error: string | null;
+  onSave: (changes: () => Promise<void>) => void;
+  onClose: () => void;
+}) {
+  const [folder, setFolder] = useState(String(feed.folder_id ?? ''));
+  const [tags, setTags] = useState(feed.tags.join(', '));
+  const [limit, setLimit] = useState(String(feed.score_threshold ?? ''));
+  return (
+    <Overlay kind="dialog" label={`Edit ${nameOf(feed)}`} onClose={onClose} width={480}>
+      <h2>{nameOf(feed)}</h2>
+      <form className="editform" onSubmit={(e) => {
+        e.preventDefault();
+        // Each one has its own endpoint; only what changed is sent.
+        onSave(async () => {
+          const folderId = folder === '' ? null : Number(folder);
+          const threshold = limit === '' ? null : Number(limit);
+          if (folderId !== feed.folder_id) await api.setFeedFolder(feed.id, folderId);
+          if (tags !== feed.tags.join(', ')) await api.setFeedTags(feed.id, tags);
+          if (threshold !== feed.score_threshold) await api.setFeedThreshold(feed.id, threshold);
+        });
+      }}>
+        <label className="dl-field">Folder
+          <select className="dl-select" value={folder} data-autofocus onChange={(e) => setFolder(e.target.value)}>
+            <option value="">No folder</option>
+            {folders.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </label>
+        <label className="dl-field">Tags
+          <input className="dl-input" value={tags} placeholder="tech, local" onChange={(e) => setTags(e.target.value)} />
+        </label>
+        <label className="dl-field">Score limit
+          <input className="dl-input" type="number" min="0" max="1" step="0.05" value={limit} placeholder="Same as every feed" onChange={(e) => setLimit(e.target.value)} />
+          <span className="dl-hint">From 0 to 1. Articles under it are hidden.</span>
+        </label>
+        {error && <ErrorText>{error}</ErrorText>}
+        <div className="dl-actions">
+          <button type="button" className="dl-btn" onClick={onClose}>Cancel</button>
+          <button type="submit" className="dl-btn is-primary" disabled={busy}>Save feed</button>
+        </div>
+      </form>
+    </Overlay>
   );
 }

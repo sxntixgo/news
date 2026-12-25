@@ -164,7 +164,10 @@ func TestSPAPathEscapeNotServed(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("SECRET OUTSIDE"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, target := range []string{"/../secret.txt", "/assets/../../secret.txt", "/%2e%2e/%2e%2e/etc/passwd"} {
+	if err := os.Symlink(outside, filepath.Join(dist, "link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"/../secret.txt", "/assets/../../secret.txt", "/%2e%2e/%2e%2e/etc/passwd", "/link.txt"} {
 		rec := spaGet(t, s, target)
 		if strings.Contains(rec.Body.String(), "SECRET OUTSIDE") || strings.Contains(rec.Body.String(), "root:") {
 			t.Errorf("%s escaped the dist directory", target)

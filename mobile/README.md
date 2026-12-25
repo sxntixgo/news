@@ -72,18 +72,23 @@ separate app.
 ## Layout
 
 ```
-App.tsx                     bootstrap, session, sign-out on 401
+app/                        the pages (expo-router): tabs, the article sheet, settings
 app.config.ts               Expo config; bundle id and team from env (tested)
 scripts/ios-device.sh       one command: Release build onto your iPhone
+src/SessionGate.tsx         restores the session, signs in, signs out on 401
+src/news.tsx                what every page shares: the open list, search, feeds, actions
+src/shell/                  tab bar (phones), sidebar (iPad), the page for crashes
+src/screens/                one file per page
+src/components/             rows, swipes, the reader
+src/ds/                     the Daylight controls, and `useLayout` (phone, iPad)
+src/hooks/                  useArticles (paging), useArticleActions (optimistic), useRefresh
+src/auth/                   SSO: PKCE pair, browser flow, redirect parser
 src/api.ts                  the only place a BetterNewsClient is built
-src/auth/pkce.ts            RFC 7636 pair for SSO (expo-crypto)
-src/auth/sso.ts             browser flow, redirect parser, device label
 src/credentials.ts          expo-secure-store; a token is a password
-src/session.ts              client / me / baseUrl context
-src/hooks/                  useArticles (paging), useArticleActions (optimistic)
-src/components/             ArticleRow, ActionBar, Blocks, ScoreBadge, TopicChips
-src/screens/                SignIn, ArticleList, Reader
 ```
+
+The tab bar, the page stack and the swipes are the system's own, through `expo-router` and
+`react-native-gesture-handler`: there is no gesture or navigation code to maintain here.
 
 ## Rules this client follows
 
@@ -117,12 +122,20 @@ native modules sign-in depends on (`expo-crypto`, `expo-secure-store`) are faked
 in `jest.setup.js`; the crypto fake hashes with Node's real crypto, so the PKCE
 assertion is arithmetic, not a tautology.
 
-**There are no component tests.** `@testing-library/react-native` 14 renders
-nothing under `jest-expo` with React 19 -- `render(<Text/>)` fails, so it is not
-this app's code at fault. Screens, touch targets, gestures, scrolling and
-keychain storage stay unverified until the app runs on a device. Rather than pin
-versions around a broken renderer, the decision logic was made pure and tested
-directly; `optimisticState` is exported for exactly that reason.
+The screens are tested too, with `@testing-library/react-native` 14, whose
+`render` and `fireEvent` are async: a call without `await` renders nothing.
+`src/__tests__/main.test.tsx` covers the list, the article, search, settings and
+the three layouts (phone, iPad portrait, iPad landscape);
+`src/__tests__/start.test.tsx` covers signing in and an unreachable server.
+Gestures, scrolling, rotation and keychain storage stay unverified until the app
+runs on a device.
+
+## The design
+
+Daylight, shared by all of homestack's apps. `src/daylight/theme.native.js` is a
+copy of the kit's tokens: never edit it here. `src/ds/` holds the controls built
+on it, and the font is the system's. The light, dark and tinted app icons are in
+`assets/`.
 
 ## Known gaps
 

@@ -1,0 +1,411 @@
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { Stack } from 'expo-router';
+import { renderRouter, screen } from 'expo-router/testing-library';
+import { ActionSheetIOS, Alert, StyleSheet } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
+
+import type { Article, ArticleDetail, BetterNewsClient, FeedList, Me } from '@shared/api';
+
+import { theme } from '../daylight/theme.native';
+import { setPreference } from '../preferences';
+import { SessionProvider } from '../session';
+import { Shell } from '../shell/Shell';
+
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context/jest/mock').default,
+  useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
+}));
+
+/** The system's tab bar, as buttons. Only the open tab is drawn, as on a phone. */
+jest.mock('expo-router/native-tabs', () => {
+  const { Children, createElement } = jest.requireActual('react');
+  const { Pressable, View } = jest.requireActual('react-native');
+  const { Slot, router: to } = jest.requireActual('expo-router');
+  const Label = () => null;
+  const Trigger = ({ name, children }: { name: string; children: React.ReactNode }) => {
+    const label = Children.toArray(children).find((c: { type: unknown }) => c.type === Label).props.children;
+    return createElement(Pressable, { accessibilityRole: 'button', accessibilityLabel: label, onPress: () => to.navigate(name === 'index' ? '/' : `/${name}`) });
+  };
+  const NativeTabs = ({ children }: { children: React.ReactNode }) => createElement(View, { style: { flex: 1 } }, createElement(Slot), createElement(View, { testID: 'tab-bar' }, children));
+  return { NativeTabs: Object.assign(NativeTabs, { Trigger: Object.assign(Trigger, { Icon: () => null, Label }) }) };
+});
+
+let mockSize = { width: 402, height: 874, scale: 3, fontScale: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockSize }));
+
+const light = theme('news', 'light').colors;
+const state = { read: false, saved: false, dismissed: false, opinion: null };
+const article = (id: number, title: string, rest: Partial<Article> = {}): Article => ({
+  id, url: `https://example.com/${id}`, title, original_title: null, summary: `Summary of ${title}`, score: 0.93, score_reason: null, hidden: false,
+  topics: ['cities', 'parks'], kind: null, feed_id: 1, thumbnail_url: null, reading_time: '3', published_at: null, duplicate_count: 0, state, ...rest,
+} as Article);
+const ARTICLES = [article(1, 'A new park'), article(2, 'An old bridge', { feed_id: 2, score: null })];
+const FEEDS: FeedList = {
+  feeds: [
+    { id: 1, title: 'Tech Daily', unread: 16, hidden: 2, saved: 0, paused: false, tags: [], folder_id: 5 },
+    { id: 2, title: 'Morning Post', unread: 3, hidden: 0, saved: 0, paused: false, tags: [], folder_id: null },
+  ],
+  folders: [{ id: 5, name: 'Tech' }], unread: 19, saved: 1, hidden: 2,
+};
+const ADMIN: Me = { id: 1, username: 'alex', role: 'admin', must_change_password: false, declickbait: true, content_filter_mode: 'remove' };
+
+function fakeClient(over: Record<string, unknown> = {}) {
+  const base = {
+    articles: jest.fn(async () => ({ articles: ARTICLES, next_offset: null, diagnosis: null })),
+    search: jest.fn(async () => ({ articles: [] })),
+    feeds: jest.fn(async () => FEEDS),
+    article: jest.fn(async (id: number): Promise<ArticleDetail> => ({
+      ...ARTICLES.find((a) => a.id === id)!, state: { ...state, read: true }, description: '', aside_count: 1,
+      blocks: [
+        { aside: null, label: null, blocks: [{ type: 'p', text: 'The council voted.' }] },
+        { aside: 'promo', label: 'Related links', blocks: [{ type: 'p', text: 'Buy a mug.' }] },
+      ],
+    })),
+    save: jest.fn(async (id: number) => ({ ...ARTICLES.find((a) => a.id === id)!, state: { ...state, saved: true } })),
+    vote: jest.fn(async (id: number, v: number) => ({ ...ARTICLES.find((a) => a.id === id)!, state: { ...state, opinion: v > 0 ? 'liked' : 'disliked' } })),
+    dismiss: jest.fn(async (id: number) => ({ ...ARTICLES.find((a) => a.id === id)!, state: { ...state, dismissed: true, read: true } })),
+    dismissAll: jest.fn(async () => ({ dismissed: 2 })),
+    ...over,
+  };
+  return base as typeof base & BetterNewsClient;
+}
+
+async function open({ client = fakeClient(), me = ADMIN, size = [402, 874] as [number, number], at = '/' } = {}) {
+  mockSize = { ...mockSize, width: size[0], height: size[1] };
+  const signOut = jest.fn();
+  /** The app's own pages, inside a session that is already there. */
+  const Layout = () => (
+    <SessionProvider value={{ client, me, baseUrl: 'https://news.example', signOut }}>
+      <Shell><Stack screenOptions={{ headerShown: false }} /></Shell>
+    </SessionProvider>
+  );
+  await renderRouter({ appDir: 'app', overrides: { _layout: Layout } }, { initialUrl: at });
+  return { client, signOut };
+}
+const tap = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
+const answer = (alert: jest.SpyInstance, text: string) => act(async () => alert.mock.calls.at(-1)[2].find((b: { text: string }) => b.text === text).onPress());
+
+beforeEach(() => { jest.restoreAllMocks(); setPreference('theme', 'system'); setPreference('tags', 'off'); });
+
+describe('the list on a phone', () => {
+  it('names the list and its count, and says what the score is', async () => {
+    await open();
+    expect(await screen.findByText('A new park')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: /All feeds\s+19/ })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'A new park, 93 match, Tech Daily' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('sidebar')).toBeNull();
+  });
+
+  it('saves and votes with icons that say when they are on', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Save' })[0]!);
+    expect(client.save).toHaveBeenCalledWith(1);
+    expect(await screen.findByRole('button', { name: 'Saved' })).toBeSelected();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Dislike' })[1]!);
+    expect(client.vote).toHaveBeenCalledWith(2, -1);
+  });
+
+  it('puts a vote back and says so when it fails', async () => {
+    await open({ client: fakeClient({ vote: jest.fn(async () => { throw new Error('No luck'); }) }) });
+    await screen.findByText('A new park');
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Like' })[0]!);
+    expect(await screen.findByText('No luck')).toBeOnTheScreen();
+    expect(screen.getAllByRole('button', { name: 'Like' })[0]).not.toBeSelected();
+  });
+
+  it('can take a story off the list without a swipe', async () => {
+    const { client } = await open();
+    await fireEvent(await screen.findByRole('button', { name: /A new park/ }), 'accessibilityAction', { nativeEvent: { actionName: 'dismiss' } });
+    expect(client.dismiss).toHaveBeenCalledWith(1);
+  });
+
+  it('marks the open list read', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await tap('Mark all read');
+    expect(client.dismissAll).toHaveBeenCalledWith({});
+    expect(await screen.findByText('Marked 2 articles read.')).toBeOnTheScreen();
+  });
+
+  it('shows what went wrong and tries again', async () => {
+    const articles = jest.fn().mockRejectedValueOnce(new Error('Server is down')).mockResolvedValue({ articles: ARTICLES, next_offset: null, diagnosis: null });
+    await open({ client: fakeClient({ articles }) });
+    expect(await screen.findByText('Server is down')).toBeOnTheScreen();
+    await tap('Try again');
+    expect(await screen.findByText('A new park')).toBeOnTheScreen();
+  });
+
+  it('shows the last articles while the server does not answer', async () => {
+    const down = Object.assign(new Error('no route'), { name: 'NetworkError' });
+    const articles = jest.fn().mockResolvedValueOnce({ articles: ARTICLES, next_offset: null, diagnosis: null }).mockRejectedValueOnce(down)
+      .mockResolvedValue({ articles: [article(9, 'Fresh story')], next_offset: null, diagnosis: null });
+    const { client } = await open({ client: fakeClient({ articles }) });
+    await screen.findByText('A new park');
+    await screen.unmount();
+    await open({ client });
+    expect(await screen.findByText("Can't reach your server")).toBeOnTheScreen();
+    expect(screen.getByText('A new park')).toBeOnTheScreen();
+    await tap('Try again');
+    expect(await screen.findByText('Fresh story')).toBeOnTheScreen();
+    expect(screen.queryByText("Can't reach your server")).toBeNull();
+  });
+
+  it('shows only a topic, and everything again', async () => {
+    setPreference('tags', 'on');
+    const { client } = await open();
+    await fireEvent.press((await screen.findAllByRole('button', { name: 'Show only cities' }))[0]!);
+    await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.objectContaining({ topic: 'cities' })));
+    await tap('Stop showing only cities');
+    await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.not.objectContaining({ topic: 'cities' })));
+  });
+
+  it('searches in its own tab, after a pause, and clears', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await tap('Search');
+    await fireEvent.changeText(screen.getByLabelText('Search articles'), 'zebra');
+    expect(await screen.findByText('Nothing found')).toBeOnTheScreen();
+    expect(client.search).toHaveBeenCalledTimes(1);
+    await tap('Clear search');
+    expect(await screen.findByText('Search all your articles')).toBeOnTheScreen();
+    await tap('Articles');
+    expect(await screen.findByText('A new park')).toBeOnTheScreen();
+  });
+
+  it('shows the list picked last when an earlier one answers late', async () => {
+    let late!: (v: unknown) => void;
+    const articles = jest.fn()
+      .mockImplementationOnce(() => new Promise((r) => { late = r; }))
+      .mockResolvedValue({ articles: [article(9, 'Saved story')], next_offset: null, diagnosis: null });
+    await open({ client: fakeClient({ articles }) });
+    await tap('Feeds');
+    await tap('Saved, 1 saved');
+    expect(await screen.findByText('Saved story')).toBeOnTheScreen();
+    await act(async () => late({ articles: ARTICLES, next_offset: null, diagnosis: null }));
+    expect(screen.queryByText('A new park')).toBeNull();
+  });
+});
+
+describe('the article', () => {
+  it('opens, folds the padding, and comes back read', async () => {
+    await open();
+    await fireEvent.press(await screen.findByText('A new park'));
+    expect(await screen.findByText('The council voted.')).toBeOnTheScreen();
+    expect(screen.queryByText('Buy a mug.')).toBeNull();
+    await tap('Related links');
+    expect(screen.getByText('Buy a mug.')).toBeOnTheScreen();
+    await tap('Close article');
+    expect(screen.queryByText('The council voted.')).toBeNull();
+    expect(screen.getByText('A new park')).toHaveStyle({ color: light.textMuted });
+  });
+
+  it('can be tried again', async () => {
+    const load = jest.fn().mockRejectedValue(new Error('Too slow'));
+    await open({ client: fakeClient({ article: load }) });
+    await fireEvent.press(await screen.findByText('A new park'));
+    expect(await screen.findByText('Could not load this article.')).toBeOnTheScreen();
+    await tap('Try again');
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('getting around on a phone', () => {
+  it('goes to a feed from the Feeds page', async () => {
+    const { client } = await open();
+    await tap('Feeds');
+    await tap('Close Tech');
+    expect(screen.queryByRole('button', { name: 'Tech Daily, 16 unread' })).toBeNull();
+    await tap('Open Tech');
+    await tap('Tech Daily, 16 unread');
+    await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.objectContaining({ feed: 1 })));
+    expect(screen.getByRole('header', { name: /Tech Daily\s+16/ })).toBeOnTheScreen();
+  });
+
+  it('has settings as a list of pages, without the admin ones for a reader', async () => {
+    const { signOut } = await open({ me: { ...ADMIN, role: 'user' } });
+    expect(screen.queryByRole('button', { name: 'Get new articles' })).toBeNull();
+    await tap('Feeds');
+    expect(screen.queryByRole('button', { name: 'Your stats' })).toBeNull();
+    await tap('Settings');
+    expect(screen.queryByRole('button', { name: 'Users' })).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    await tap('View');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Dark' }));
+    expect(screen.getByText('Photo side')).toHaveStyle({ color: theme('news', 'dark').colors.text });
+    await tap('Back to Settings');
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await tap('Sign out');
+    expect(signOut).not.toHaveBeenCalled();
+    await answer(alert, 'Sign out');
+    expect(signOut).toHaveBeenCalled();
+  });
+
+  it('goes through the stories one at a time', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await tap('One at a time');
+    expect(screen.getByText('1 of 2')).toBeOnTheScreen();
+    await tap('Like');
+    expect(client.vote).toHaveBeenCalledWith(1, 1);
+    expect(await screen.findByText('2 of 2')).toBeOnTheScreen();
+    await tap('Dislike');
+    expect(await screen.findByText('No more stories')).toBeOnTheScreen();
+    await tap('Back to the list');
+    expect(screen).toHavePathname('/');
+  });
+});
+
+it('drops a sign-in link it did not ask for', async () => {
+  await open({ at: '/auth?code=stolen' });
+  expect(screen).toHavePathname('/');
+  expect(await screen.findByText('A new park')).toBeOnTheScreen();
+});
+
+it('goes from View settings back to Settings and Feeds', async () => {
+  await open();
+  await tap('View settings');
+  expect(screen).toHavePathname('/feeds/settings/view');
+  await tap('Back to Settings');
+  expect(screen).toHavePathname('/feeds/settings');
+  await tap('Back to Feeds');
+  expect(screen).toHavePathname('/feeds');
+});
+
+describe('swipes', () => {
+  it('right likes a story and left takes it off the list', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await fireEvent(screen.getAllByTestId('swipe-row')[1]!, 'swipe', 'right');
+    expect(client.vote).toHaveBeenCalledWith(2, 1);
+    await fireEvent(screen.getAllByTestId('swipe-row')[0]!, 'swipe', 'left');
+    expect(client.dismiss).toHaveBeenCalledWith(1);
+  });
+
+  it('counts one at a time only past the middle of the card', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await tap('One at a time');
+    await fireEvent(screen.getByTestId('gesture'), 'release', 100);
+    expect(client.vote).not.toHaveBeenCalled();
+    await fireEvent(screen.getByTestId('gesture'), 'release', -200);
+    expect(client.vote).toHaveBeenCalledWith(1, -1);
+    expect(await screen.findByText('2 of 2')).toBeOnTheScreen();
+  });
+
+  it('votes once when Like is tapped again while the story leaves', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await tap('One at a time');
+    jest.spyOn(Reanimated, 'withTiming').mockReturnValue(0); // never arrives
+    await tap('Like');
+    await tap('Like');
+    expect(client.vote).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('on an iPad', () => {
+  it('searches above the list, which stays until something is typed', async () => {
+    const { client } = await open({ size: [1180, 820] });
+    await screen.findByText('A new park');
+    await tap('Search');
+    expect(screen.getByText('A new park')).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByLabelText('Search articles'), 'zebra');
+    expect(await screen.findByText('Nothing found')).toBeOnTheScreen();
+    expect(client.search).toHaveBeenCalledWith('zebra');
+    expect(screen.getByRole('button', { name: 'Mark all read' })).toBeDisabled();
+    await tap('Close search');
+    expect(await screen.findByText('A new park')).toBeOnTheScreen();
+  });
+
+  it('goes from the sidebar to a page and back to a feed', async () => {
+    const { client } = await open({ size: [1180, 820] });
+    await tap('Your stats');
+    expect(screen).toHavePathname('/feeds/stats');
+    await tap('One at a time');
+    expect(screen).toHavePathname('/one');
+    await tap('Morning Post, 3 unread');
+    expect(screen).toHavePathname('/');
+    await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.objectContaining({ feed: 2 })));
+  });
+
+  it('has the sidebar, the list and the article side by side in landscape', async () => {
+    await open({ size: [1180, 820] });
+    expect(screen.getByTestId('sidebar')).toBeOnTheScreen();
+    expect(screen.getByText('Pick an article')).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByText('A new park'));
+    expect(await screen.findByText('The council voted.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /An old bridge/ })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Show sidebar' })).toBeNull();
+  });
+
+  it('keeps the sidebar behind a button in portrait', async () => {
+    await open({ size: [820, 1180] });
+    expect(screen.queryByTestId('sidebar')).toBeNull();
+    await tap('Show sidebar');
+    await tap('Settings');
+    expect(screen.queryByTestId('sidebar')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'View' })).toBeSelected();
+  });
+
+  it('is the phone app in a narrow window', async () => {
+    await open({ size: [507, 1180] });
+    await tap('Feeds');
+    expect(screen.getByRole('header', { name: 'Feeds' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Show sidebar' })).toBeNull();
+  });
+});
+
+describe('settings that change things', () => {
+  const managed = { id: 1, url: 'https://t.example/feed', title: 'Tech Daily', paused: false, last_polled_at: null, last_success_at: null, last_error: 'HTTP 500', consecutive_failures: 4, score_threshold: null, tags: ['tech'], folder_id: 5 };
+  const forFeeds = () => fakeClient({
+    manageFeeds: jest.fn(async () => ({ feeds: [managed] })),
+    folders: jest.fn(async () => ({ folders: [{ id: 5, name: 'Tech', feeds: 1 }] })),
+    deleteFeed: jest.fn(async () => undefined), setFeedThreshold: jest.fn(async () => undefined), setFeedTags: jest.fn(async () => undefined),
+  });
+  const menu = () => jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
+  const press = (spy: jest.SpyInstance, text: string) => act(async () => { const [o, cb] = spy.mock.calls.at(-1); cb(o.options.indexOf(text)); });
+
+  it('asks before a feed is deleted, and says why one fails', async () => {
+    const client = forFeeds();
+    await open({ client });
+    await tap('Feeds');
+    await tap('Edit feeds');
+    expect(await screen.findByText('Failed 4 times: HTTP 500')).toBeOnTheScreen();
+    const sheet = menu();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await tap('Tech Daily, more');
+    await press(sheet, 'Delete feed');
+    expect((client as unknown as { deleteFeed: jest.Mock }).deleteFeed).not.toHaveBeenCalled();
+    await answer(alert, 'Delete feed');
+    expect((client as unknown as { deleteFeed: jest.Mock }).deleteFeed).toHaveBeenCalledWith(1);
+  });
+
+  it('sends only what changed in a feed, and only a good limit', async () => {
+    const client = forFeeds();
+    await open({ client });
+    await tap('Feeds');
+    await tap('Edit feeds');
+    const sheet = menu();
+    await screen.findByText('Failed 4 times: HTTP 500');
+    await tap('Tech Daily, more');
+    await press(sheet, 'Edit feed');
+    await fireEvent.changeText(screen.getByLabelText('Score limit'), '7');
+    await tap('Save feed');
+    expect(screen.getByText('Use a number from 0 to 1, or leave it blank.')).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByLabelText('Score limit'), '0.4');
+    await tap('Save feed');
+    expect((client as unknown as { setFeedThreshold: jest.Mock }).setFeedThreshold).toHaveBeenCalledWith(1, 0.4);
+    expect((client as unknown as { setFeedTags: jest.Mock }).setFeedTags).not.toHaveBeenCalled();
+    expect(await screen.findByText('Saved Tech Daily.')).toBeOnTheScreen();
+  });
+});
+
+it('every control is at least 44 points high', async () => {
+  await open();
+  await screen.findByText('A new park');
+  for (const name of ['Like', 'Dislike', 'Save']) {
+    const style = StyleSheet.flatten(screen.getAllByRole('button', { name })[0]!.props.style);
+    expect(style.height).toBeGreaterThanOrEqual(44);
+  }
+});

@@ -16,23 +16,17 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-/**
- * What `?` shows.
- *
- * One list, so the overlay cannot drift from the handlers — a shortcuts sheet
- * that lies is worse than none.
- */
-export const SHORTCUTS: { keys: string; does: string }[] = [
-  { keys: 'j', does: 'Next article' },
-  { keys: 'k', does: 'Previous article' },
-  { keys: 'l', does: 'Like the focused article' },
-  { keys: 'd', does: 'Dislike it' },
-  { keys: 's', does: 'Save it for later' },
-  { keys: 'o', does: 'Open it in a new tab' },
-  { keys: 'r', does: 'Read it here' },
-  { keys: 'Shift D', does: 'Dismiss everything shown' },
-  { keys: '/', does: 'Jump to search' },
-  { keys: 'Ctrl/⌘ K', does: 'Command palette' },
-  { keys: '?', does: 'This list' },
-  { keys: 'Esc', does: 'Close whatever is open' },
+/** What `?` shows. One list, so the sheet cannot drift from the handlers in App. */
+export const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
+  {
+    title: 'Anywhere',
+    keys: [[['/'], 'Search'], [['Ctrl K', '⌘ K'], 'Open the command palette'], [['?'], 'Show this list'], [['Esc'], 'Close what is open']],
+  },
+  {
+    title: 'In the list',
+    keys: [
+      [['j'], 'Next article'], [['k'], 'Previous article'], [['r'], 'Read it here'], [['o'], 'Open it in a new tab'],
+      [['l'], 'Like it'], [['d'], 'Dislike it'], [['s'], 'Save it'], [['Shift D'], 'Mark all read'],
+    ],
+  },
 ];

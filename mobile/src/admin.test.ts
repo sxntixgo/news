@@ -1,8 +1,4 @@
-/**
- * The Admin screen's decision logic, tested without a renderer — component tests
- * do not run under jest-expo with React 19 (see __tests__/logic.test.ts), and the
- * two rules here are exactly the ones that must agree with the server.
- */
+/** The admin pages' decisions: the two rules here are exactly the ones that must agree with the server. */
 import {
   CALL_TEXT_LIMIT,
   asksBeforeRoleChange,
@@ -80,7 +76,7 @@ describe('call-log text', () => {
 
 describe('queue line', () => {
   it('writes each count with its state, as the web does', () => {
-    expect(queueLabel({ pending: 3, scoring: 1 })).toBe('3 pending · 1 scoring');
+    expect(queueLabel({ pending: 3, scoring: 1 })).toBe('3 pending, 1 scoring');
   });
 
   it('says "empty" when there is nothing queued', () => {

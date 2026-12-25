@@ -1,121 +1,86 @@
-import { expect, test } from '@playwright/test';
-import { mockApi, signedIn } from './fixtures';
-
-async function openFeeds(page: import('@playwright/test').Page) {
-  await page.keyboard.press('Control+k');
-  await page.locator('.command-palette input').fill('manage feeds');
-  await page.locator('.command-item').first().click();
-  await page.waitForSelector('.manage-feeds');
-}
+import { expect, test, type Page } from '@playwright/test';
+import { PLAIN, openApp, visit } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
-  await signedIn(page);
-  await mockApi(page);
-  await page.goto('/');
-  await page.waitForSelector('.article-row');
+  await openApp(page);
+  await visit(page, 'settings/feeds');
 });
 
-test('a failing feed shows why, and how often', async ({ page }) => {
-  await openFeeds(page);
-  // The 43-day silent outage is the reason this is on screen at all.
-  const broken = page.locator('.feed-table tr').filter({ hasText: 'Broken' });
-  await expect(broken.locator('.feed-error')).toContainText('Name or service not known');
-  await expect(broken.locator('.feed-error')).toContainText('5×');
-  await expect(broken).toHaveClass(/paused/);
+const feed = (page: Page, name: string) => page.getByRole('list', { name: 'Feeds' }).getByRole('listitem').filter({ hasText: name });
+async function feedAction(page: Page, name: string, action: string) {
+  await page.getByRole('button', { name: `${name}, more` }).click();
+  await page.getByRole('menuitem', { name: action }).click();
+}
+
+test('a feed that fails says why, and how often', async ({ page }) => {
+  // One was out for 43 days and nothing showed it.
+  await expect(feed(page, 'Broken')).toContainText('Failed 5 times: Name or service not known');
+  await expect(feed(page, 'Broken')).toContainText('Paused');
 });
 
-test('an admin gets the controls', async ({ page }) => {
-  await openFeeds(page);
-  await expect(page.locator('.feed-add')).toBeVisible();
-  await expect(page.locator('.feed-table tr').first().locator('.feed-actions button')).toHaveCount(2);
-  await expect(page.locator('.opml-import')).toBeVisible();
-});
-
-test('a plain reader sees the feeds but not the controls', async ({ page }) => {
-  // A button that 403s reads as breakage rather than as a permission.
-  await page.route('**/api/v1/me', (r) => r.fulfill({
-    json: { id: 2, username: 'plain', role: 'user', declickbait: false, content_filter_mode: 'off' },
-  }));
+test('a reader sees the feeds and folders but none of the controls', async ({ page }) => {
+  await page.route('**/api/v1/me', (r) => r.fulfill({ json: PLAIN }));
   await page.reload();
-  await page.waitForSelector('.article-row');
-  await openFeeds(page);
-
-  await expect(page.locator('.feed-table')).toContainText('The Verge');
-  await expect(page.locator('.feed-add')).toHaveCount(0);
-  await expect(page.locator('.opml-import')).toHaveCount(0);
+  await expect(feed(page, 'The Verge')).toContainText('Tech');
+  for (const name of ['Add feed', 'The Verge, more', 'Add folder', 'Delete folder Tech']) {
+    await expect(page.getByRole('button', { name })).toHaveCount(0);
+  }
+  await expect(page.locator('input[type=file]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Export feeds' })).toBeVisible();
 });
 
-test('exporting OPML downloads a file', async ({ page }) => {
+test('exporting downloads the file with the name the server gave it', async ({ page }) => {
   await page.route('**/api/v1/feeds/opml', (r) => r.fulfill({
-    status: 200,
     headers: { 'content-disposition': 'attachment; filename="betternews-feeds-20260802.opml"' },
-    body: '<?xml version="1.0"?><opml version="2.0"><body></body></opml>',
-    contentType: 'text/x-opml',
+    body: '<opml version="2.0"><body/></opml>', contentType: 'text/x-opml',
   }));
-  await openFeeds(page);
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.locator('.opml-actions button').first().click(),
-  ]);
-  // The filename has to come from the header: a bearer client cannot use
-  // <a download>, so the URL never carries it.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export feeds' }).click()]);
   expect(download.suggestedFilename()).toBe('betternews-feeds-20260802.opml');
 });
 
-test.describe('folders', () => {
-  test('a feed is filed into a folder from its row', async ({ page }) => {
-    await openFeeds(page);
-    const pick = page.getByRole('combobox', { name: 'Folder for The Verge' });
-    await expect(pick).toHaveValue('2');
-    const request = page.waitForRequest((r) => r.url().endsWith('/feeds/7/folder'));
-    await pick.selectOption({ label: 'Argentina' });
-    expect((await request).postDataJSON()).toEqual({ folder_id: 1 });
-  });
+test('a feed can be paused and resumed', async ({ page }) => {
+  const paused = page.waitForRequest((r) => r.url().endsWith('/feeds/7/pause'));
+  await feedAction(page, 'The Verge', 'Pause feed');
+  await paused;
+  const resumed = page.waitForRequest((r) => r.url().endsWith('/feeds/8/resume'));
+  await feedAction(page, 'Broken', 'Resume feed');
+  await resumed;
+});
 
-  test('"No folder" takes a feed out of its folder', async ({ page }) => {
-    await openFeeds(page);
-    const request = page.waitForRequest((r) => r.url().endsWith('/feeds/7/folder'));
-    await page.getByRole('combobox', { name: 'Folder for The Verge' }).selectOption({ label: 'No folder' });
-    expect((await request).postDataJSON()).toEqual({ folder_id: null });
+for (const [folder, id] of [['Argentina', 1], ['No folder', null]] as const) {
+  test(`editing a feed moves it to ${folder}, and sends only what changed`, async ({ page }) => {
+    const sent: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST') sent.push(new URL(r.url()).pathname); });
+    await feedAction(page, 'The Verge', 'Edit feed');
+    await expect(page.getByRole('dialog').getByRole('combobox')).toHaveValue('2');
+    const moved = page.waitForRequest((r) => r.url().endsWith('/feeds/7/folder'));
+    await page.getByRole('dialog').getByRole('combobox').selectOption({ label: folder });
+    await page.getByRole('button', { name: 'Save feed' }).click();
+    expect((await moved).postDataJSON()).toEqual({ folder_id: id });
+    await expect(page.getByText('Saved The Verge.')).toBeVisible();
+    expect(sent.filter((p) => p.includes('/feeds/7/'))).toEqual(['/api/v1/feeds/7/folder']);
   });
+}
 
-  test('a new folder is created by name', async ({ page }) => {
-    await openFeeds(page);
-    const request = page.waitForRequest((r) => r.url().endsWith('/api/v1/folders') && r.method() === 'POST');
-    await page.getByRole('textbox', { name: 'New folder' }).fill('Travel');
-    await page.getByRole('button', { name: 'Add folder' }).click();
-    expect((await request).postDataJSON()).toEqual({ name: 'Travel' });
-  });
+test('folders are added and renamed in place', async ({ page }) => {
+  const added = page.waitForRequest((r) => r.url().endsWith('/api/v1/folders') && r.method() === 'POST');
+  await page.getByRole('textbox', { name: 'New folder' }).fill('Travel');
+  await page.getByRole('button', { name: 'Add folder' }).click();
+  expect((await added).postDataJSON()).toEqual({ name: 'Travel' });
 
-  test('a folder is renamed in place', async ({ page }) => {
-    await openFeeds(page);
-    const name = page.getByRole('textbox', { name: 'Folder name: Tech' });
-    const request = page.waitForRequest((r) => r.url().endsWith('/folders/2/rename'));
-    await name.fill('Technology');
-    await name.blur();
-    expect((await request).postDataJSON()).toEqual({ name: 'Technology' });
-  });
+  const renamed = page.waitForRequest((r) => r.url().endsWith('/folders/2/rename'));
+  const name = page.getByRole('textbox', { name: 'Name of folder Tech' });
+  await name.fill('Technology');
+  await name.blur();
+  expect((await renamed).postDataJSON()).toEqual({ name: 'Technology' });
+});
 
-  test('deleting a folder asks first and says the feeds stay', async ({ page }) => {
-    await openFeeds(page);
-    let asked = '';
-    page.once('dialog', (d) => { asked = d.message(); void d.accept(); });
-    const request = page.waitForRequest((r) => r.url().endsWith('/folders/3') && r.method() === 'DELETE');
-    await page.getByRole('button', { name: 'Delete folder Empty' }).click();
-    await request;
-    expect(asked).toContain('Empty');
-    expect(asked).toMatch(/feeds stay/i);
-  });
-
-  test('a plain reader sees folders but cannot change them', async ({ page }) => {
-    await page.route('**/api/v1/me', (r) => r.fulfill({
-      json: { id: 2, username: 'plain', role: 'user', declickbait: false, content_filter_mode: 'off' },
-    }));
-    await page.reload();
-    await page.waitForSelector('.article-row');
-    await openFeeds(page);
-    await expect(page.getByRole('combobox', { name: 'Folder for The Verge' })).toHaveCount(0);
-    await expect(page.getByRole('textbox', { name: 'New folder' })).toHaveCount(0);
-    await expect(page.locator('.feed-table')).toContainText('Tech');
-  });
+test('deleting a folder asks first and says the feeds stay', async ({ page }) => {
+  await page.getByRole('button', { name: 'Delete folder Empty' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('Empty');
+  await expect(ask).toContainText('feeds stay');
+  const deleted = page.waitForRequest((r) => r.url().endsWith('/folders/3') && r.method() === 'DELETE');
+  await ask.getByRole('button', { name: 'Delete folder' }).click();
+  await deleted;
 });

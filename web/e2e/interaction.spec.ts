@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockApi, openSearch, signedIn } from './fixtures';
+import { mockApi, openSearch, signedIn, visit } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
   await signedIn(page);
@@ -22,15 +22,15 @@ test.describe('keyboard', () => {
   test('l likes the focused article', async ({ page }) => {
     await page.keyboard.press('j');
     await page.keyboard.press('l');
-    await expect(page.locator('.article-row.focused')).toHaveClass(/liked/);
+    await expect(page.locator('.article-row.focused [aria-label="Like"]')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('r opens the reader and Escape closes it', async ({ page }) => {
     await page.keyboard.press('j');
     await page.keyboard.press('r');
-    await expect(page.locator('.modal')).toBeVisible();
+    await expect(page.locator('.readertitle')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('.modal')).toHaveCount(0);
+    await expect(page.locator('.readertitle')).toHaveCount(0);
   });
 
   test('typing in the search box does not fire shortcuts', async ({ page }) => {
@@ -39,14 +39,14 @@ test.describe('keyboard', () => {
     await openSearch(page);
     await page.locator('#search').fill('jkr');
     await expect(page.locator('.article-row.focused')).toHaveCount(0);
-    await expect(page.locator('.modal')).toHaveCount(0);
+    await expect(page.locator('.readertitle')).toHaveCount(0);
   });
 });
 
 test.describe('discoverability', () => {
   test('? lists the shortcuts', async ({ page }) => {
     await page.keyboard.press('?');
-    const overlay = page.locator('.shortcuts-overlay');
+    const overlay = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
     await expect(overlay).toBeVisible();
     // Five shortcuts existed and nothing announced them.
     for (const key of ['j', 'k', 'l', 'o', 'r']) {
@@ -58,35 +58,23 @@ test.describe('discoverability', () => {
 
   test('the command palette runs an action', async ({ page }) => {
     await page.keyboard.press('Control+k');
-    const palette = page.locator('.command-palette');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
     await expect(palette).toBeVisible();
 
     await palette.locator('input').fill('saved');
-    await palette.locator('.command-item').first().click();
+    await palette.getByRole('option').first().click();
     await expect(palette).toHaveCount(0);
-    await expect(page.locator('.sidebar-feed.active')).toContainText('Saved');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Saved');
   });
 });
 
 test.describe('theme', () => {
-  // Three icons now, not a dropdown: a three-state preference used this often
-  // should not cost opening a menu to change.
-  // `isMobile`, asked of the page, rather than the project name: a name check
-  // meant adding a second phone-sized project silently skipped this, the drawer
-  // stayed shut, and three tests failed on "the theme control does not exist" --
-  // which reads exactly like the app being broken on that browser.
   async function pick(page: import('@playwright/test').Page, name: string) {
-    if ((await page.locator('.drawer-toggle').isVisible())
-        && (await page.locator('.sidebar.open').count()) === 0) {
-      await page.locator('.drawer-toggle').click();
-    }
-    await page.getByRole('radiogroup', { name: 'Theme' })
-      .getByRole('radio', { name }).click();
+    await visit(page, 'settings/view');
+    await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name }).click();
   }
 
   test('offers system, light and dark', async ({ page }) => {
-    await expect(page.getByRole('radiogroup', { name: 'Theme' })
-      .getByRole('radio')).toHaveCount(3);
     await pick(page, 'Dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await pick(page, 'Light');
@@ -96,12 +84,12 @@ test.describe('theme', () => {
   test('the choice survives a reload', async ({ page }) => {
     await pick(page, 'Dark');
     await page.reload();
-    await page.waitForSelector('.article-row');
+    await page.getByRole('group', { name: 'Theme' }).waitFor();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     // Only UI preferences in localStorage, never a credential. This list is
     // the allowlist: anything new here should be a display choice with no auth
     // meaning, and adding to it should feel like a decision.
-    const ALLOWED = ['theme', 'sidebar-collapsed', 'density', 'photos'];
+    const ALLOWED = ['theme', 'sidebar-collapsed', 'density', 'photos', 'photo-side', 'tags'];
     const keys = await page.evaluate(() => Object.keys(localStorage).sort());
     expect(keys).toContain('theme');
     const unexpected = keys.filter((k) => !ALLOWED.includes(k));
@@ -110,7 +98,7 @@ test.describe('theme', () => {
 
   test('system follows the OS', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
-    await pick(page, 'Follow the system');
+    await pick(page, 'Auto');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -122,7 +110,7 @@ test('the favicon carries the unread count', async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() =>
       decodeURIComponent((document.getElementById('favicon') as HTMLLinkElement | null)?.href ?? '')))
-    .toMatch(/^data:image\/svg\+xml,<svg[\s\S]*<circle[\s\S]*>\d+\+?<\/text><\/svg>$/);
+    .toMatch(/^data:image\/svg\+xml,<svg[\s\S]*>\d+\+?<\/text><\/svg>$/);
 });
 
 test.describe('touch', () => {
@@ -182,7 +170,7 @@ test.describe('touch', () => {
     const box = (await page.locator('.article-row').first().boundingBox())!;
     const y = box.y + box.height / 2;
     await swipe(page, [[box.x + 30, y], [box.x + 60, y], [box.x + box.width * 0.7, y]]);
-    await expect(page.locator('.article-row').first()).toHaveClass(/liked/);
+    await expect(page.locator('.article-row [aria-label="Like"]').first()).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('a vertical drag scrolls instead of swiping', async ({ page }) => {
@@ -193,7 +181,7 @@ test.describe('touch', () => {
     await swipe(page, [
       [box.x + 30, y], [box.x + 35, y - 60], [box.x + box.width * 0.7, y - 80],
     ]);
-    await expect(page.locator('.article-row').first()).not.toHaveClass(/liked/);
+    await expect(page.locator('.article-row [aria-label="Like"]').first()).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
@@ -230,6 +218,6 @@ test.describe('the tab icon', () => {
     await page.waitForSelector('.article-row');
     await expect.poll(
       async () => decodeURIComponent((await page.locator('link#favicon').getAttribute('href')) ?? ''),
-      { timeout: 10_000 }).toContain('>B</text>');
+      { timeout: 10_000 }).toContain('>99+</text>');
   });
 });

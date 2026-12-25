@@ -1,31 +1,26 @@
+import { Icon, Overlay } from '../daylight/ui';
 import { SHORTCUTS } from '../keyboard';
-import { Modal } from './Modal';
 
-/**
- * The shortcut list, on `?`.
- *
- * The server-rendered UI has had five keyboard shortcuts for months with
- * nothing announcing them, which makes them features only their author knows
- * about. Borrowed from job-application-tracker, where the palette and this
- * overlay are why its shortcuts get used.
- */
+/** The list of shortcuts, on `?` and from Settings. */
 export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
   return (
-    <Modal onClose={onClose} ariaLabel="Keyboard shortcuts" className="shortcuts-overlay">
-      <h2>Keyboard shortcuts</h2>
-      <table>
-        <tbody>
-          {SHORTCUTS.map((s) => (
-            <tr key={s.keys}>
-              <td>
-                <kbd>{s.keys}</kbd>
-              </td>
-              <td>{s.does}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="muted">Esc to close</p>
-    </Modal>
+    <Overlay kind="dialog" label="Keyboard shortcuts" onClose={onClose} width={660}>
+      <div className="subhead">
+        <h2>Keyboard shortcuts</h2>
+        <button type="button" className="dl-iconbtn" data-autofocus aria-label="Close" onClick={onClose}><Icon name="close" /></button>
+      </div>
+      <div className="shortcuts">
+        {SHORTCUTS.map((g) => (
+          <section key={g.title}>
+            <h3>{g.title}</h3>
+            <dl>
+              {g.keys.map(([keys, what]) => (
+                <div key={what}><dt>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</dt><dd>{what}</dd></div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </Overlay>
   );
 }

@@ -178,75 +178,19 @@ export function usePreferences(): Preferences {
 
 /* ------------------------------------------------------------------- card */
 
-/**
- * Every number `App.css` gives the article card below 900px — which is the base,
- * not an override: the web stylesheet is written for the phone first and only
- * widened in one desktop block. It lives here as a function of the preferences
- * because that mapping (compact hides the summary; photos off removes the image)
- * is what goes wrong silently when either side changes, and it has to be testable
- * without a renderer.
- */
+/** What the reader's choices leave of a row in the list. */
 export interface CardLayout {
-  compact: boolean;
   showPhoto: boolean;
   photoOnLeft: boolean;
   showSummary: boolean;
   showTag: boolean;
-
-  titleSize: number;
-  titleLineHeight: number;
-  summarySize: number;
-  summaryLineHeight: number;
-  /** `.article-summary { margin-top: 4px }` */
-  summaryGap: number;
-
-  thumb: number;
-  /** The float's gutter (`margin-left/right: 16px`). */
-  photoGap: number;
-
-  /** `.article-row { padding: 5px 0 }`, 4px in compact. */
-  rowPaddingY: number;
-  /** `.article-row { gap: 5px }` — the largest gap inside a card. */
-  innerGap: number;
-  /** `#article-list { gap: 7px }` — separation between two stories. */
-  listGap: number;
-
-  metaSize: number;
-  metaLetterSpacing: number;
-  actionGap: number;
-  actionSize: number;
-  /** `[data-tags='on'] .meta-tag { max-width: 13ch }` */
-  tagMaxChars: number;
 }
 
 export function cardLayout(prefs: Preferences): CardLayout {
-  const compact = prefs.density === 'compact';
   return {
-    compact,
-    showPhoto: prefs.photos !== 'off',
+    showPhoto: prefs.photos === 'on',
     photoOnLeft: prefs.photoSide === 'left',
-    // Compact is the summary leaving and one pixel off the row's padding. Not
-    // the type: the web changes no font size here, so neither does this.
-    showSummary: !compact,
+    showSummary: prefs.density !== 'compact',
     showTag: prefs.tags === 'on',
-
-    titleSize: 15,
-    titleLineHeight: 21,
-    summarySize: 13,
-    summaryLineHeight: 20,
-    summaryGap: 4,
-
-    thumb: 76,
-    photoGap: 16,
-
-    rowPaddingY: compact ? 4 : 5,
-    innerGap: 5,
-    listGap: 7,
-
-    metaSize: 11,
-    metaLetterSpacing: 0.44,
-    actionGap: 18,
-    actionSize: 12,
-    tagMaxChars: 13,
   };
 }

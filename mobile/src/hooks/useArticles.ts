@@ -1,23 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { Article, BetterNewsClient } from '@shared/api';
+import { isNetworkError, type Article, type BetterNewsClient } from '@shared/api';
 
 import { describeError, isAuthFailure } from '../errors';
-import { selectionQuery, type Selection } from '../listFilter';
+import { keepLast, readLast } from '../lastList';
+import { ALL_FEEDS, selectionQuery, type Selection } from '../listFilter';
 import type { Sort } from '../preferences';
 import type { MergeArticle } from './useArticleActions';
 
 const PAGE_SIZE = 30;
-
-/** The knobs the header and the drawer own: what to order by, which list is
- *  selected, and a query. */
-export interface ListOptions {
-  sort?: Sort;
-  /** What the drawer picked; absent means "All feeds". */
-  selection?: Selection;
-  /** Non-empty and the list *is* the search result — see `configure`. */
-  search?: string;
-}
 
 export interface ArticleListState {
   articles: Article[];
@@ -27,16 +18,15 @@ export interface ArticleListState {
   loadingMore: boolean;
   atEnd: boolean;
   error: string | null;
+  /** The server does not answer: these are the articles it sent at this time (milliseconds). */
+  keptAt: number | null;
   refresh: () => void;
   loadMore: () => void;
   merge: MergeArticle;
-  clearError: () => void;
-  /** Replace the sort/query and reload page one. */
-  configure: (next: ListOptions) => void;
 }
 
 /**
- * `next_offset` is exact — Phase A collapses duplicate clusters in SQL — so
+ * `next_offset` is exact — the server collapses duplicate clusters in SQL — so
  * this is insurance against two pages fetched either side of a refresh, not a
  * second implementation of the collapsing. Duplicate keys crash a FlatList.
  */
@@ -45,104 +35,77 @@ function append(prev: Article[], page: Article[]): Article[] {
   return [...prev, ...page.filter((a) => !seen.has(a.id))];
 }
 
+/**
+ * A list of articles, page by page: the ones `selection` picks or, with `search`, the ones it finds
+ * (nothing for an empty search). Page one loads again when any of these change.
+ */
 export function useArticles(
   client: BetterNewsClient,
-  initial: ListOptions = {},
+  { sort, selection = ALL_FEEDS, search }: { sort?: Sort; selection?: Selection; search?: string },
 ): ArticleListState {
   const [articles, setArticles] = useState<Article[]>([]);
   const [phase, setPhase] = useState<'first' | 'refresh' | 'more' | null>('first');
   const [atEnd, setAtEnd] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Refs, not state: `load` has to stay a stable callback or FlatList's
-  // onEndReached re-fires on every render that changes the offset. The options
-  // live here for the same reason — they change on a keystroke, not a mount.
+  const [keptAt, setKeptAt] = useState<number | null>(null);
+
   const nextOffset = useRef<number | null>(0);
-  const busy = useRef(false);
-  const options = useRef<ListOptions>(initial);
+  // The newest load wins: picking another list while one still loads must show the picked one.
+  const running = useRef<symbol | null>(null);
 
   const load = useCallback(
     async (mode: 'first' | 'refresh' | 'more') => {
-      if (busy.current) return;
+      if (running.current && mode === 'more') return;
       const offset = mode === 'more' ? nextOffset.current : 0;
       if (offset === null) return; // already at the end
 
-      busy.current = true;
+      /** The search's answer is capped by the server: there is no next page. */
+      const ask = async (): Promise<{ articles: Article[]; next_offset: number | null }> => {
+        if (search === undefined) return client.articles(selectionQuery(selection, { sort, offset, limit: PAGE_SIZE }));
+        return { articles: search ? (await client.search(search)).articles : [], next_offset: null };
+      };
+
+      // The list the app opens with is the one worth keeping.
+      const home = search === undefined && mode !== 'more' && selection.base.kind === 'all' && !selection.topic;
+
+      const me = Symbol(mode);
+      running.current = me;
       setPhase(mode);
       setError(null);
       try {
-        // A query replaces the list rather than extending it, and its answer is
-        // capped by the server: there is no next page to reach for.
-        const query = options.current.search?.trim() ?? '';
-        if (query) {
-          const found = await client.search(query);
-          nextOffset.current = null;
-          setAtEnd(true);
-          setArticles(found.articles);
-          return;
-        }
-
-        const page = await client.articles(
-          selectionQuery(options.current.selection ?? { base: { kind: 'all' } }, {
-            sort: options.current.sort,
-            offset,
-            limit: PAGE_SIZE,
-          }),
-        );
+        const page = await ask();
+        if (running.current !== me) return;
         nextOffset.current = page.next_offset;
         setAtEnd(page.next_offset === null);
-        setArticles((prev) =>
-          mode === 'more' ? append(prev, page.articles) : page.articles,
-        );
+        setKeptAt(null);
+        if (home) void keepLast({ articles: page.articles, at: Date.now() });
+        setArticles((prev) => (mode === 'more' ? append(prev, page.articles) : page.articles));
       } catch (e: unknown) {
-        if (!isAuthFailure(e)) setError(describeError(e));
+        if (running.current !== me || isAuthFailure(e)) return;
+        const last = home && isNetworkError(e) ? readLast() : null;
+        if (last?.articles.length) {
+          nextOffset.current = null;
+          setAtEnd(true);
+          setKeptAt(last.at);
+          setArticles(last.articles);
+        } else setError(describeError(e));
       } finally {
-        busy.current = false;
-        setPhase(null);
+        if (running.current === me) {
+          running.current = null;
+          setPhase(null);
+        }
       }
     },
-    [client],
+    [client, sort, selection, search],
   );
 
-  useEffect(() => {
-    void load('first');
-  }, [load]);
-
-  const refresh = useCallback(() => {
-    void load('refresh');
-  }, [load]);
-
-  const loadMore = useCallback(() => {
-    void load('more');
-  }, [load]);
-
-  // The web reloads page one the moment sort or the query changes; a second
-  // page fetched under an old order would stitch itself onto a new list.
-  const configure = useCallback(
-    (next: ListOptions) => {
-      options.current = next;
-      void load('first');
-    },
-    [load],
-  );
-
+  useEffect(() => { void load('first'); }, [load]);
+  const refresh = useCallback(() => { void load('refresh'); }, [load]);
+  const loadMore = useCallback(() => { void load('more'); }, [load]);
   const merge = useCallback<MergeArticle>((id, patch) => {
     setArticles((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   }, []);
 
-  const clearError = useCallback(() => setError(null), []);
-
-  return {
-    articles,
-    loading: phase === 'first',
-    refreshing: phase === 'refresh',
-    loadingMore: phase === 'more',
-    atEnd,
-    error,
-    refresh,
-    loadMore,
-    merge,
-    clearError,
-    configure,
-  };
+  return { articles, loading: phase === 'first', refreshing: phase === 'refresh', loadingMore: phase === 'more', atEnd, error, keptAt, refresh, loadMore, merge };
 }

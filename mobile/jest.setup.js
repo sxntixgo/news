@@ -29,3 +29,30 @@ jest.mock('expo-crypto', () => {
 
 // React 18+ requires this for act-based rendering; jest-expo does not set it.
 global.IS_REACT_ACT_ENVIRONMENT = true;
+
+// Reanimated's own mock does not load in this version. This one ends every animation at once.
+// Loaded here, it also wins over the one expo-router's testing library brings.
+jest.mock('react-native-worklets', () => ({ scheduleOnRN: (fn, ...args) => fn(...args) }));
+jest.mock('react-native-reanimated', () => {
+  const { useRef } = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: { View },
+    useSharedValue(initial) {
+      const box = useRef(null);
+      if (!box.current) {
+        let value = initial;
+        box.current = { get: () => value, set: (next) => { value = next; } };
+      }
+      return box.current;
+    },
+    useAnimatedStyle: (style) => style(),
+    withTiming(to, _config, done) {
+      if (done) done(true);
+      return to;
+    },
+  };
+});
+require('react-native-worklets');
+require('react-native-reanimated');
