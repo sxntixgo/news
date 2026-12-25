@@ -57,6 +57,8 @@
 .dl-signin > main { width: 100%; max-width: 440px; padding: 40px; border-radius: 32px; background: var(--surface); box-shadow: var(--shadow-card); }
 .dl-signin header { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 26px; }
 .dl-signin h1 { margin: 16px 0 0; font-size: 30px; line-height: 36px; letter-spacing: -.025em; outline: none; }
+.dl-signin .dl-note > p { margin: 0; }
+.dl-signin main > .dl-note { margin-bottom: 16px; }
 .dl-signin form { display: flex; flex-direction: column; gap: 16px; }
 .dl-signin .dl-input { min-height: 50px; }
 .dl-signin .last { margin: 20px 0 0; text-align: center; color: var(--text-muted); }
