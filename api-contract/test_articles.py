@@ -176,6 +176,19 @@ def test_diagnosis_reports_waiting_work_by_whether_ollama_answers(reader, db, we
     assert listing(reader)["diagnosis"]["kind"] == "model_missing"
 
 
+def test_diagnosis_names_the_failure_that_stops_the_work(reader, admin, db, web):
+    f = add_feed(db)
+    add_article(db, f, 1, status="new")
+    add_article(db, f, 2, status="scored", summary=None)
+    sql(db, "INSERT INTO settings (key, value) VALUES ('last_llm_error', :v)",
+        v='{"message": "HTTP 500", "model": "llama3.2:3b", "endpoint": "chat"}')
+    d = listing(reader)["diagnosis"]
+    assert d["kind"] == "llm_failing" and d["title"].startswith("2 articles waiting")
+    assert "HTTP 500 (model llama3.2:3b, endpoint chat)" in d["detail"]
+    sql(db, "INSERT INTO settings (key, value) VALUES ('ollama_host', 'http://127.0.0.1'), ('ollama_port', '1')")
+    assert listing(reader)["diagnosis"]["kind"] == "ollama_unreachable"
+
+
 def test_declickbait_shows_the_rewrite_with_the_original(reader, admin, db):
     add_article(db, add_feed(db), 1, title="You won't believe this", clean_title="Club signs striker",
                 title_was_clickbait=True)
