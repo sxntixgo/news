@@ -14,7 +14,7 @@
 // name, which is the only way to clear the poisoned '/' entry v1 left on
 // devices that had already signed in. Bump it whenever this file's caching
 // behaviour changes, not merely when the app does.
-const VERSION = 'shell-v2';
+const VERSION = 'shell-v3';
 
 // Paths Caddy routes to Flask, not to the SPA. The worker must not touch them.
 // /api was already excluded; the rest were not, and that was the bug: a

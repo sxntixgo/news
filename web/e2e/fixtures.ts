@@ -500,61 +500,49 @@ export async function mockPrompts(page: Page) {
 }
 
 
-/**
- * Reveal the search field if this viewport keeps it behind a button.
- *
- * On a phone it is a magnifier that opens a full-width field; on a desktop the
- * field is simply there. Asked of the page rather than of the project name --
- * a name check silently skips on a new project, which is how three tests once
- * failed looking like missing UI.
- */
+/** Sign in, mock the API and wait for the list. */
+export async function openApp(page: Page, articles?: Article[]) {
+  await signedIn(page);
+  await mockApi(page, articles);
+  await page.goto('/');
+  await page.waitForSelector('.article-row');
+}
+
+export const PLAIN: Me = { id: 2, username: 'plain', role: 'user', must_change_password: false, declickbait: false, content_filter_mode: 'off' };
+
+/** Load the page again as someone who is not an admin. */
+export async function asReader(page: Page) {
+  await page.route('**/api/v1/me', (r) => r.fulfill({ json: PLAIN }));
+  await page.reload();
+  await page.waitForSelector('.article-row');
+}
+
+/** Open the search field: `/` works on every width, and there is a button for it on every width. */
 export async function openSearch(page: Page) {
-  const toggle = page.locator('.search-toggle');
-  if (await toggle.isVisible()) {
-    await toggle.click();
-    await page.locator('#search').waitFor({ state: 'visible' });
-  }
+  await page.getByRole('button', { name: 'Search', exact: true }).or(page.getByRole('link', { name: 'Search', exact: true })).first().click();
+  await page.locator('#search').waitFor();
 }
 
-
-/**
- * Open the drawer if this viewport keeps the sidebar behind one.
- *
- * Density, sort and theme all live in the drawer's Settings section now, so a
- * phone test that wants any of them has to open it first. Asked of the page,
- * never of the project name.
- */
-export async function openDrawer(page: Page) {
-  const toggle = page.locator('.drawer-toggle');
-  // Wait for the shell before asking whether the toggle is showing.
-  // `isVisible()` samples once and does not wait, so on a page still rendering
-  // it answers false, this function quietly does nothing, and every later click
-  // aims at a drawer parked off-screen -- the control's box sits at a negative
-  // x and Playwright reports "element is outside of the viewport", which reads
-  // as a mysterious flake rather than as a drawer that never opened. It bit
-  // hardest under parallel load and on WebKit, where first paint is slowest.
-  await page.locator('.app-header').waitFor();
-  if (await toggle.isVisible() && !(await page.locator('.sidebar.open').count())) {
-    await toggle.click();
-    const sidebar = page.locator('.sidebar.open');
-    await sidebar.waitFor();
-    // `.open` is set when the transition *starts*, not when it ends: the drawer
-    // slides in over 0.18s, so for that whole window the class is present and
-    // the drawer is still arriving. A control clicked in that window fails with
-    // "element is outside of the viewport" -- Playwright scrolls the inner
-    // scroller, then measures against a box that has since moved. It only bites
-    // under the parallel load of a full run, which is why it read as a flake
-    // rather than as the race it is.
-    //
-    // Waiting on `transitionend` rather than on a position: the drawer arrives
-    // at x=0 before the transition is finished settling, so polling the box
-    // reports success early and the race survives.
-    await sidebar.evaluate((el) => new Promise<void>((resolve) => {
-      if (getComputedStyle(el).transitionDuration === '0s') return resolve();
-      const done = () => { el.removeEventListener('transitionend', done); resolve(); };
-      el.addEventListener('transitionend', done, { once: true });
-      // Safety net: a dropped transitionend must not hang the suite.
-      setTimeout(done, 500);
-    }));
-  }
+/** Show the feed tree: the sidebar, or the Feeds page on phones. Asked of the page, not of the project name. */
+export async function openFeedTree(page: Page) {
+  await page.locator('.dl-shell').waitFor();
+  if (await page.locator('.dl-phonebar').isVisible()) await page.locator('.dl-phonebar').getByRole('link', { name: 'Feeds' }).click();
+  await page.locator('.feedtree').first().waitFor();
 }
+
+/** Go to a page by its address. */
+export async function visit(page: Page, hash: string) {
+  await page.evaluate((h) => { window.location.hash = h; }, hash);
+}
+
+/** Set something in Settings, View, then go back to the list. */
+export async function inView(page: Page, change: () => Promise<unknown>) {
+  await visit(page, 'settings/view');
+  await page.getByRole('switch', { name: 'Photos' }).waitFor();
+  await change();
+  await visit(page, '');
+  await page.waitForSelector('.article-row');
+}
+
+export const articlesAre = (page: Page, articles: Article[], diagnosis: unknown = null) =>
+  page.route('**/api/v1/articles?*', (r) => r.fulfill({ json: { articles, next_offset: null, diagnosis } }));

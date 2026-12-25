@@ -252,50 +252,30 @@ the API sends exactly those fields, so a rename cannot silently break both clien
 ## Frontend
 - **`web/` is the reader**: Vite + React + TypeScript, served at `/` by news-api itself
   (`WEB_DIR`). `shared/api.ts` is the one API contract, imported by both `web/` and `mobile/`.
-- **`web/src/index.css` is the design system** — ~30 tokens whose *structure* still follows
-  `job-application-tracker`, but whose values are the warm cream-and-gold redesign. Three theme
-  blocks that must agree: light `:root`, `[data-theme=dark]`, and a `prefers-color-scheme`
-  fallback repeating the dark declarations — it covers first paint before `theme.ts` stamps
-  `data-theme`, and a token missing from it flashes the wrong colour. **`App.css` contains no hex
-  literal and no literal radius**, `e2e/design-system.spec.ts` asserts that plus every used
-  `var(--token)` being defined — a typo there is silent.
-- **Token names outlive their values**: unreferenced tokens are deleted when the rationale
-  expires; `--color-surface-2` stays because a focused row still paints with it.
-- **Source Serif 4 is self-hosted** in `public/fonts/`, never linked — this box is LAN-only and a
-  Google Fonts `<link>` hangs first paint whenever the WAN is down. `font-display: swap`.
-- **`components/Modal.tsx` is the only modal** (focus trap, `aria-modal`, focus restoration; its
-  focusable filter skips elements with no layout box — the OPML file input). The drawer groups are
-  four unlabelled sections plus a footer; separation is a hairline rule on
-  `--color-hairline-strong` (~1.3:1), not spacing alone and never `--color-divider` (~1.15:1,
-  invisible to the pixel suite) — `design-system.spec.ts` asserts the computed colour *and* its
-  contrast. All feeds / Saved / Hidden share one type tier **and a left edge** (Hidden's collapse
-  caret moved to the trailing edge rather than indenting the label). Both feed lists collapse via
-  the same `useCollapsed()` hook and `sidebar-collapsed` key (`'all'` vs `'hidden'` vs tag keys).
-- **The drawer is its own component**, `components/Drawer.tsx`: every prop required, none made
-  optional to quiet the compiler.
-- **One header** (`components/Toolbar.tsx`): Refresh, Mark all read, Search as text; sticky at
-  z-index 15, `.drawer-toggle` inside it. The coarse-pointer tap floor exempts controls whose
-  shape carries meaning (`.toggle` takes a 44px target from `::after`, `.segment` 32px).
-- **The article card is two rows**: `.article-head` with the photo floated right and text wrapping
-  around it (`display: flow-root`; flex reserved a dead column), over one `.article-meta` line.
-  The headline stays `<span role="button">` — a real button can never wrap a float. Score is a
-  bare gold number, **no pills on the card**; actions are words; tags are one plain text topic
-  behind `[data-tags='on']`, capped at 13ch by design not breakpoint. Read state is opacity `.8`
-  plus muted ink — no background tints (the old `.55` compounded to 1.64:1 contrast); the spec
-  measures **effective** contrast through the ancestor chain, and its fixture includes a read
-  article because that was the unmeasurable state for months.
-- **Whitespace separates the stories — nothing else does.** The between-card gap and each card's
-  own rhythm were halved *together* (14/18/10→7/9/5) so the ratio that matters — separation vs.
-  the largest gap inside a card — stayed ≥3:1 on phone and desktop; `mobile.spec.ts` measures it.
-- **Single-story mode** (`components/SingleStory.tsx`, "One at a time") renders only
-  `article.summary`; an alternative to the list, not a replacement; capped at 420px and centred,
-  with that override **last in App.css on purpose** (a media query adds no specificity).
-- **The reader's headline is the one in the list, a step up** (16→18px desktop); `reading.spec.ts`
-  asserts the relationship, not magic numbers.
-- **Desktop is a reading measure**: `#article-list` capped at 760px; one `@media (min-width: 900px)`
-  block owns the layout below which it collapses fully to the phone layout.
-- **Four display preferences, all per-device localStorage**: `theme`, `density`, `photos`, `tags`;
-  plus `sidebar-collapsed`. Nothing credential-shaped is ever stored — auth is an HttpOnly cookie
+- **Daylight is the design system**, shared by all of homestack's apps. `web/src/daylight/` is a copy
+  of the kit (`theme.css` tokens, `daylight.css` components, `shell.css`, `Shell.tsx`, `ui.tsx`,
+  `icons.ts`, Figtree): never edit it here. Fix the kit in `homestack/design/daylight-kit/` and run
+  `design/sync-daylight.sh` for every app. `static/daylight/` is the same copy for the
+  server-rendered `/login` and `/register`, which must work without the SPA bundle.
+- **`web/src/news.css` is this app's own CSS**: tokens only, no hex literal, and every `var(--token)`
+  must exist (`e2e/design-system.spec.ts` asserts both; a typo there is silent).
+- **Fonts are self-hosted, never linked**: this box is LAN-only and a Google Fonts `<link>` hangs
+  first paint whenever the WAN is down.
+- **Pages are hashes** (`useView.ts`: list, `#one`, `#feeds`, `#stats`, `#log`, `#settings/<section>`);
+  which articles the list shows is the `Filter` in `App.tsx`, not in the address.
+- **Three layouts, from `useShellMode` and one query**: phone (<720 px, floating bar with icons, the
+  article is a page, settings are a list of pages), tablet (the sidebar opens from a button under
+  1000 px, the article is a panel over the list), and from 1200 px the list and the article side by
+  side. Opening an article marks it read, so nothing opens by itself.
+- **Every dialog, panel, sheet and page is `Overlay`** in `ui.tsx` (focus trap, `aria-modal`, focus
+  restoration). `ConfirmDialog` starts on Cancel. Single-key shortcuts rest while one is open.
+- **Ratings are icons with names** (Save, Like, Dislike), pressed state in `aria-pressed`. Errors use
+  normal text beside a red icon. Read articles are muted, never faded: opacity once compounded to
+  1.64:1, so the contrast test measures color as painted, on every page.
+- **One at a time** (`components/SingleStory.tsx`) shows only `article.summary`; it is another way
+  through the open list, not a replacement for it.
+- **Display preferences are per device, in localStorage**: `theme`, `density`, `photos`, `photo-side`,
+  `tags`, `sidebar-collapsed`. Nothing credential-shaped is ever stored: auth is an HttpOnly cookie
   the page cannot read, which is why the shell asks `/api/v1/me` who it is.
 - **Every action needs a visible control**, not only a command-palette entry (asserted in
   `design-system.spec.ts`, including that a plain reader sees none of the admin ones).
@@ -309,8 +289,8 @@ the API sends exactly those fields, so a rename cannot silently break both clien
 - **An empty list says why.** `GET /api/v1/articles` carries a `diagnosis` on an empty *first*
   page (`no_feeds`, `ollama_unreachable`, `model_missing`, `processing`, `all_hidden`,
   `caught_up`). The server decides wording; the client decides which screen the button opens.
-- Charts on `/insights` are hand-rolled SVG (`components/BarChart.tsx`); `react` and `react-dom`
-  are the only dependencies and it stays that way.
+- Charts on Your stats are plain elements (`screens/Insights.tsx`), each with its numbers as a table;
+  `react` and `react-dom` are the only dependencies and it stays that way.
 
 ## Tests
 
@@ -338,11 +318,8 @@ a focus trap that leaked because WebKit's Tab skips buttons, a swipe helper that
 top-level `use.channel` is inherited and cannot be un-set (set it per Chromium project), and tests
 must key phone-only setup on `isMobile`, never on `project.name`.
 
-**`e2e/visual.spec.ts` is pixel coverage, not DOM coverage.** It screenshots the four redesign
-surfaces at two widths in both themes, masking relative timestamps. **Its known blind spot:**
-`toHaveScreenshot`'s 0.2 per-pixel YIQ threshold sits above this palette's hairline-vs-page delta
-(~0.085), so a low-contrast rule can move or vanish with every snapshot green — verify such
-changes by measuring (the drawer rules do, in `design-system.spec.ts`). Regenerate baselines with
+**`e2e/visual.spec.ts` is pixel coverage, not DOM coverage**: four pages at two widths in both themes,
+with relative times masked. Its threshold misses low-contrast lines, so measure those. Regenerate with
 `npx playwright test visual.spec.ts --update-snapshots`, but only after a human has looked.
 
 CI runs Go unit + both contract suites, the web mocked suite and mobile on every push; **it also

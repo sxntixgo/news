@@ -1,103 +1,83 @@
-import { useEffect, useState } from 'react';
-import type { AdminUserList } from '@shared/api';
+import { useState } from 'react';
+import type { AdminUser, AdminUserList } from '@shared/api';
 import { api } from '../api/client';
-import { Modal } from '../components/Modal';
+import { useToast } from '../components/Toast';
+import { ConfirmDialog, Loading, Menu, MenuItem, Note } from '../daylight/ui';
+import { useLoad } from '../useLoad';
 
 /**
- * The user table.
- *
- * Two rules the server enforces and this mirrors: the last admin cannot be
- * demoted or deleted, and you cannot delete yourself. Both come back as a 409
- * with a readable message, so the screen shows the server's words rather than
- * guessing at the reason.
+ * People who can sign in. The server refuses to demote or delete the last admin, or to delete
+ * yourself; its own words are shown.
  */
-export function AdminUsers({ onClose }: { onClose: () => void }) {
-  const [data, setData] = useState<AdminUserList | null>(null);
+export function AdminUsers() {
+  const toast = useToast();
+  const { data, setData, failed, reload } = useLoad(() => api.adminUsers());
   const [error, setError] = useState<string | null>(null);
   const [temp, setTemp] = useState<{ username: string; password: string } | null>(null);
+  const [asking, setAsking] = useState<{ user: AdminUser; what: 'delete' | 'reset' } | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const load = () => api.adminUsers().then(setData).catch((e) => setError((e as Error).message));
-  useEffect(() => { void load(); }, []);
-
-  async function run(fn: () => Promise<AdminUserList>) {
+  async function run(fn: () => Promise<AdminUserList>, done: string) {
     setError(null);
-    try {
-      setData(await fn());
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    setBusy(true);
+    try { setData(await fn()); toast(done); } catch (e) { setError((e as Error).message); } finally { setBusy(false); setAsking(null); }
+  }
+  async function reset(u: AdminUser) {
+    setError(null);
+    setBusy(true);
+    try { setTemp(await api.resetUserPassword(u.id)); await reload(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); setAsking(null); }
   }
 
   return (
-    <Modal onClose={onClose} ariaLabel="Users" className="modal admin-users">
-      <nav className="modal-nav">
-        <button className="btn-icon" onClick={onClose}>← Back</button>
-        <strong>Users</strong>
-      </nav>
-      <div className="modal-body">
-        {error && <p className="error">{error}</p>}
-        {/* Shown once and stored nowhere else, exactly like the HTML page. */}
-        {temp && (
-          <p className="prefs-saved">
-            Temporary password for {temp.username}: <code>{temp.password}</code>
-            {' '}— they must change it at next sign-in. It is not shown again.
-          </p>
-        )}
-        {!data ? <p className="loading">Loading…</p> : (
-          <table className="settings-table">
-            <tbody>
-              {data.users.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <div className="feed-title">
-                      {u.username}{u.id === data.me && <span className="muted"> — you</span>}
-                    </div>
-                    <div className="muted">
-                      {u.votes} votes · {u.read_count} read
-                      {u.last_login_at && ` · last in ${u.last_login_at.slice(0, 10)}`}
-                    </div>
-                    {u.must_change_password && (
-                      <div className="muted">must change password at next sign-in</div>
-                    )}
-                  </td>
-                  <td>
-                    <select
-                      value={u.role}
-                      onChange={(e) => void run(() =>
-                        api.setUserRole(u.id, e.target.value as 'user' | 'admin'))}
-                    >
-                      <option value="user">user</option>
-                      <option value="admin">admin</option>
-                    </select>
-                  </td>
-                  <td>
-                    <button className="btn-icon" onClick={async () => {
-                      setError(null);
-                      try {
-                        setTemp(await api.resetUserPassword(u.id));
-                        await load();
-                      } catch (e) { setError((e as Error).message); }
-                    }}>
-                      Reset password
-                    </button>
-                    {/* Not offered on your own row. The server refuses it
-                        anyway; this is about not showing a dead control. */}
-                    {u.id !== data.me && (
-                      <button className="btn-icon" onClick={() => {
-                        if (confirm(`Delete ${u.username}? Their votes and read state go too.`)) {
-                          void run(() => api.deleteUser(u.id));
-                        }
-                      }}>
-                        Delete
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </Modal>
+    <div className="dl-stack narrow">
+      {error && <Note tone="err" role="alert">{error}</Note>}
+      {/* Shown once and stored nowhere else. */}
+      {temp && (
+        <Note tone="ok" role="status">
+          <b>Temporary password for {temp.username}: <code>{temp.password}</code></b>
+          Copy it now, it is not shown again. They have to change it when they sign in.
+        </Note>
+      )}
+      {failed && !data ? <Note tone="err" action={<button type="button" className="dl-btn" onClick={() => void reload()}>Try again</button>}>Could not load the users.</Note>
+      : !data ? <div className="dl-card"><Loading rows={2} height={48} /></div> : (
+        <ul className="dl-card listcard" aria-label="Users">
+          {data.users.map((u) => (
+            <li className="bigrow" key={u.id}>
+              <div className="grow">
+                <b>{u.username}</b>
+                <small>
+                  {u.id === data.me && 'That is you. '}
+                  {u.votes} votes, {u.read_count} read{u.last_login_at && `, last here ${u.last_login_at.slice(0, 10)}`}
+                  {u.must_change_password && '. Must change the password'}
+                </small>
+              </div>
+              {u.role === 'admin' && <span className="dl-tag">Admin</span>}
+              <Menu label={`${u.username}, more`} items={
+                <>
+                  {u.role === 'admin'
+                    ? <MenuItem icon="person" onSelect={() => void run(() => api.setUserRole(u.id, 'user'), `${u.username} is a reader now.`)}>Make a reader</MenuItem>
+                    : <MenuItem icon="key" onSelect={() => void run(() => api.setUserRole(u.id, 'admin'), `${u.username} is an admin now.`)}>Make an admin</MenuItem>}
+                  <MenuItem icon="refresh" onSelect={() => setAsking({ user: u, what: 'reset' })}>Reset password</MenuItem>
+                  {/* Not on your own row: the server refuses it. */}
+                  {u.id !== data.me && <MenuItem icon="trash" danger onSelect={() => setAsking({ user: u, what: 'delete' })}>Delete user</MenuItem>}
+                </>
+              } />
+            </li>
+          ))}
+        </ul>
+      )}
+      {asking?.what === 'delete' && (
+        <ConfirmDialog title={`Delete ${asking.user.username}?`} confirm="Delete user" busy={busy} onClose={() => setAsking(null)}
+                       onConfirm={() => void run(() => api.deleteUser(asking.user.id), `Deleted ${asking.user.username}.`)}>
+          Their votes and what they read go too. This can't be undone.
+        </ConfirmDialog>
+      )}
+      {asking?.what === 'reset' && (
+        <ConfirmDialog title={`Reset the password of ${asking.user.username}?`} confirm="Reset password" danger={false} busy={busy} onClose={() => setAsking(null)}
+                       onConfirm={() => void reset(asking.user)}>
+          The old password stops working. You get a temporary one to give them.
+        </ConfirmDialog>
+      )}
+    </div>
   );
 }

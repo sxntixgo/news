@@ -1,12 +1,22 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-app="news">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- "web" was the Vite scaffold's, and it is what the browser tab, a
          bookmark and the install prompt all showed. -->
     <title>Better News</title>
-    <meta name="theme-color" content="#1f1d1a" />
+    <meta name="theme-color" content="#E9EEF6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#10141C" media="(prefers-color-scheme: dark)" />
+    <script>
+      // Before the app loads, so the first paint has the right theme. "theme" is a preference, not a secret.
+      (function () {
+        var stored = null;
+        try { stored = localStorage.getItem('theme'); } catch (e) { /* storage blocked */ }
+        document.documentElement.dataset.theme = stored === 'light' || stored === 'dark' ? stored
+          : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link id="favicon" rel="icon" type="image/svg+xml" href="/icon.svg" />
     <!-- 180x180 and at the conventional path. iOS probes /apple-touch-icon.png

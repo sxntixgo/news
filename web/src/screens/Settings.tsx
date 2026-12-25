@@ -1,502 +1,98 @@
-import { useEffect, useState } from 'react';
-import type {
-  ModelSettingsWithReason, OllamaSettings, PromptSettings, ReaderSettings,
-  RetentionSettings, SSOSettings, TopicRule,
-} from '@shared/api';
-import { api } from '../api/client';
-import { Modal } from '../components/Modal';
+import type { Me } from '@shared/api';
+import type { ViewPrefs } from '../App';
+import { Panel, Row, Switch } from '../components/Panel';
+import { PageHead, useShell } from '../daylight/Shell';
+import { Icon, Seg, Tabs, type IconName } from '../daylight/ui';
+import type { View } from '../useView';
+import { AdminUsers } from './AdminUsers';
+import { ManageFeeds } from './ManageFeeds';
+import { Profile } from './Profile';
+import { RetentionSettings } from './RetentionSettings';
+import { ServerSettings } from './ServerSettings';
 
-/**
- * The settings panels.
- *
- * Admin-only end to end: the screen is only reachable from an admin's command
- * palette, and every endpoint behind it checks again. Hiding a control is not
- * a permission.
- */
-export function Settings({ onClose }: { onClose: () => void }) {
-  return (
-    <Modal onClose={onClose} ariaLabel="Settings" className="modal settings-screen">
-      <nav className="modal-nav">
-        <button className="btn-icon" onClick={onClose}>← Back</button>
-        <strong>Settings</strong>
-      </nav>
-      <div className="modal-body">
-        <h3>LLM server</h3>
-        <OllamaPanel />
-        <h3>Models</h3>
-        <ModelsPanel />
-        <h3>Reading</h3>
-        <ReaderPanel />
-        <h3>Retention</h3>
-        <RetentionPanel />
-        <h3>Topic rules</h3>
-        <TopicsPanel />
-        <h3>Prompts</h3>
-        <PromptsPanel />
-        <h3>Single sign-on</h3>
-        <SSOPanel />
-      </div>
-    </Modal>
-  );
+const SECTIONS = [
+  { value: 'view', label: 'View', sub: 'Photos, tags, sorting, theme', icon: 'settings', admin: false },
+  { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false },
+  { value: 'feeds', label: 'Feeds', sub: 'Add, sort into folders, import', icon: 'feeds', admin: false },
+  { value: 'server', label: 'Server', sub: 'Model server and models', icon: 'server', admin: true },
+  { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
+  { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true },
+] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean }[];
+
+interface SettingsProps {
+  section?: string;
+  me: Me;
+  prefs: ViewPrefs;
+  onPrefs: (patch: Partial<ViewPrefs>) => void;
+  go: (view: View, section?: string) => void;
+  onSignOut: () => void;
+  onShortcuts: () => void;
+  /** Feeds or reading options changed, so the list has to load again. */
+  onChanged: () => void;
 }
 
-function OllamaPanel() {
-  const [state, setState] = useState<OllamaSettings | null>(null);
-  const [host, setHost] = useState('');
-  const [port, setPort] = useState('');
-  const [probe, setProbe] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** Tabs on wide screens; on phones a list, and each section is a page. */
+export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcuts, onChanged }: SettingsProps) {
+  const phone = useShell().mode === 'phone';
+  // Hiding a section is not a permission: every endpoint behind these checks again.
+  const sections = SECTIONS.filter((s) => !s.admin || me.role === 'admin');
+  const open = sections.find((s) => s.value === section);
 
-  useEffect(() => {
-    api.ollamaSettings().then((s) => { setState(s); setHost(s.host); setPort(s.port); })
-      .catch(() => {});
-  }, []);
-  if (!state) return <p className="loading">Loading…</p>;
-
-  return (
-    <div className="settings-panel">
-      <p className="muted">
-        {state.using_env
-          ? `Blank, so the environment is used: ${state.env_base}`
-          : `In use: ${state.active_base}`}
-      </p>
-      <div className="settings-row">
-        <input value={host} onChange={(e) => setHost(e.target.value)} placeholder="host" />
-        <input value={port} onChange={(e) => setPort(e.target.value)} placeholder="port" />
-      </div>
-      {error && <p className="error">{error}</p>}
-      {probe && <p className="prefs-saved">{probe}</p>}
-      <div className="settings-actions">
-        <button onClick={async () => {
-          setError(null);
-          try { setState(await api.saveOllama(host, port)); } catch (e) { setError((e as Error).message); }
-        }}>Save</button>
-        {/* Tests what is in the boxes, not what is stored: saving first and
-            testing after is how a working setup gets replaced by a broken one. */}
-        <button className="btn-secondary" onClick={async () => {
-          setProbe('Testing…');
-          const r = await api.testOllama(host, port);
-          setProbe(r.message);
-        }}>Test connection</button>
-      </div>
-    </div>
-  );
-}
-
-function ModelsPanel() {
-  const [state, setState] = useState<ModelSettingsWithReason | null>(null);
-  useEffect(() => { api.modelSettings().then(setState).catch(() => {}); }, []);
-  if (!state) return <p className="loading">Loading…</p>;
-
-  const unreachable = state.installed.length === 0;
-  // The server says why it could not be listed, in the same words as Test
-  // connection. Busy is not dead: it asks for patience, and it must not read
-  // like a broken setup that needs fixing.
-  const problem = state.installed_error || '';
-  const busy = /\bis busy \(HTTP (503|429)\)/.test(problem);
-
-  return (
-    <div className="settings-panel">
-      {unreachable && (
-        <p className="error">
-          {problem || 'Could not reach the LLM server, so the installed models are unknown.'}{' '}
-          {busy
-            ? 'Nothing has been changed: your saved model choices stay as they are until it answers again.'
-            : 'Check the connection above — a model configured here but not installed there fails silently on every call.'}
-        </p>
-      )}
-      {/* The most load-bearing paragraph in Settings: it is the knowledge that
-          stops someone picking a model that fails on every call, and it was
-          dropped entirely when this panel was ported from the server UI. */}
-      <p className="muted">
-        Each job can use a different model, chosen from what your LLM server
-        actually has. Recommendations weigh two things: whether the job needs
-        structured JSON, and whether it runs on every article or only
-        occasionally. <strong>Reasoning models</strong> (gpt-oss, deepseek-r1
-        and similar) spend their output budget thinking before answering —
-        fatal for the JSON jobs, expensive per article, and the best choice for
-        the rare free-text ones.
-      </p>
-
-      <ul className="action-models">
-        {state.actions.map((a) => (
-          <li key={a.id} className={`action-model ${a.installed === false ? 'action-model-missing' : ''}`}>
-            <div className="action-model-info">
-              <strong>{a.label}</strong>
-              {a.json_output && <span className="pill action-tag">JSON</span>}
-              {a.heavy && <span className="pill action-tag">every article</span>}
-              <p className="muted">{a.description}</p>
-              <p className="muted action-guidance">{a.guidance}</p>
-            </div>
-
-            <select
-              value={a.explicit}
-              onChange={async (e) => setState(await api.saveModels({ [a.id]: e.target.value }))}
-            >
-              {/* Blank is a real choice, not a placeholder: it clears the
-                  setting and lets the job fall back. Saying what it resolves
-                  to is the difference between "set" and "defaulting". */}
-              <option value="">Default{a.inherited ? ` (${a.current})` : ''}</option>
-              {state.installed.map((m) => (
-                <option key={m} value={m}>
-                  {m}{m === a.recommended ? ' — recommended' : ''}
-                </option>
-              ))}
-              {/* Kept in the list rather than silently swapped out, or the
-                  panel would show a model the server is not using. */}
-              {a.explicit && !state.installed.includes(a.explicit) && (
-                <option value={a.explicit}>{a.explicit} — not installed</option>
-              )}
-            </select>
-
-            {a.installed === false && (
-              <p className="ollama-result ollama-result-bad">
-                <strong>{a.current}</strong> is not installed on this LLM server,
-                so this job fails every time. Pick one of the models listed.
-              </p>
-            )}
-            {a.suboptimal && (
-              <p className="action-suggestion action-suggestion-warn">
-                {a.current} reasons before answering, which suits this job
-                poorly. {a.recommended && <>Try {a.recommended} — {a.why}</>}
-              </p>
-            )}
-            {!a.suboptimal && a.recommended && a.recommended !== a.current && (
-              <p className="action-suggestion">Suggested: {a.recommended} — {a.why}</p>
-            )}
-          </li>
-        ))}
-      </ul>
-
-      <button className="btn-secondary" disabled={unreachable} onClick={async () => {
-        await api.useRecommendedModels();
-        setState(await api.modelSettings());
-      }}>Apply every recommendation</button>
-    </div>
-  );
-}
-
-
-function ReaderPanel() {
-  const [state, setState] = useState<ReaderSettings | null>(null);
-  useEffect(() => { api.readerSettings().then(setState).catch(() => {}); }, []);
-  if (!state) return <p className="loading">Loading…</p>;
-
-  const save = async (patch: Partial<ReaderSettings>) =>
-    setState(await api.saveReaderSettings(patch));
-
-  return (
-    <div className="settings-panel">
-      <label className="settings-toggle">
-        <input type="checkbox" checked={state.declickbait}
-               onChange={(e) => save({ declickbait: e.target.checked })} />
-        Rewrite clickbait headlines
-      </label>
-      <label className="settings-toggle">
-        Article padding
-        <select value={state.content_filter_mode}
-                onChange={(e) => save({ content_filter_mode: e.target.value })}>
-          {state.content_filter_modes.map((m) => <option key={m} value={m}>{m}</option>)}
-        </select>
-      </label>
-      <label className="settings-toggle">
-        <input type="checkbox" checked={state.content_filter_llm}
-               onChange={(e) => save({ content_filter_llm: e.target.checked })} />
-        Use the model to find padding as well as the regex
-      </label>
-      <label className="settings-toggle">
-        <input type="checkbox" checked={state.notify_high_score}
-               onChange={(e) => save({ notify_high_score: e.target.checked })} />
-        Notify about high-scoring articles
-      </label>
-    </div>
-  );
-}
-
-function RetentionPanel() {
-  const [state, setState] = useState<RetentionSettings | null>(null);
-  const [days, setDays] = useState('');
-  const [note, setNote] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = () => api.retentionSettings().then((s) => {
-    setState(s);
-    setDays(String(s.days));
-  }).catch(() => {});
-  useEffect(() => { void load(); }, []);
-  if (!state) return <p className="loading">Loading…</p>;
-
-  return (
-    <div className="settings-panel">
-      <p className="muted">
-        {state.preview.articles} of {state.preview.total} articles are older than{' '}
-        {state.days} days. {state.preview.saved} saved articles are never pruned.
-      </p>
-      <div className="settings-row">
-        <input value={days} onChange={(e) => setDays(e.target.value)}
-               type="number" min="0" />
-        <button onClick={async () => {
-          setError(null);
-          try { setState(await api.saveRetention({ days: Number(days) })); }
-          catch (e) { setError((e as Error).message); }
-        }}>Save</button>
-      </div>
-      <label className="settings-toggle">
-        <input type="checkbox" checked={state.confirmed}
-               onChange={async (e) => setState(await api.saveRetention({ confirmed: e.target.checked }))} />
-        {/* Ships inert on purpose: the default window is shorter than most
-            existing corpora, so the first run would take nearly everything. */}
-        I understand this deletes articles permanently
-      </label>
-      {error && <p className="error">{error}</p>}
-      {note && <p className="prefs-saved">{note}</p>}
-      <div className="settings-actions">
-        <button
-          disabled={!state.confirmed}
-          onClick={async () => {
-            if (!confirm(`Delete ${state.preview.articles} articles now?`)) return;
-            setError(null);
-            try {
-              const { removed } = await api.pruneNow();
-              setNote(`${removed} articles deleted.`);
-              await load();
-            } catch (e) { setError((e as Error).message); }
-          }}
-        >
-          Prune now
-        </button>
-        <button className="btn-secondary" onClick={async () => {
-          if (!confirm('Clear read articles for every reader?')) return;
-          const { cleared } = await api.clearRead();
-          setNote(`${cleared} cleared.`);
-        }}>Clear read for everyone</button>
-      </div>
-    </div>
-  );
-}
-
-function TopicsPanel() {
-  const [topics, setTopics] = useState<TopicRule[]>([]);
-  const [note, setNote] = useState<string | null>(null);
-  const load = () => api.topicRules().then((r) => setTopics(r.topics)).catch(() => {});
-  useEffect(() => { void load(); }, []);
-
-  return (
-    <div className="settings-panel">
-      <p className="muted">
-        These apply to everyone. Your own preferences live on your profile.
-      </p>
-      {note && <p className="prefs-saved">{note}</p>}
-      <table className="settings-table">
-        <tbody>
-          {topics.slice(0, 30).map((t) => (
-            <tr key={t.topic}>
-              <td>{t.topic}</td>
-              <td className="muted">{t.articles}</td>
-              <td>
-                <button className={`btn-icon ${t.muted ? 'stance-on' : ''}`}
-                        onClick={async () => { setTopics((await api.setTopicRule('mute', t.topic)).topics); }}>
-                  Mute
-                </button>
-                <button className={`btn-icon ${t.adjustment > 0 ? 'stance-on' : ''}`}
-                        onClick={async () => { setTopics((await api.setTopicRule('boost', t.topic, 0.1)).topics); }}>
-                  Boost
-                </button>
-                <button className="btn-icon"
-                        onClick={async () => { setTopics((await api.setTopicRule('clear', t.topic)).topics); }}>
-                  Clear
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <button className="btn-secondary" onClick={async () => {
-        const { renormalized } = await api.tidyTopics();
-        setNote(`${renormalized} articles re-tagged.`);
-        void load();
-      }}>Tidy existing topics</button>
-    </div>
-  );
-}
-
-
-/**
- * What the model is actually told, and the parts of it you may change.
- *
- * Deliberately not a textarea over the whole prompt. They are templates —
- * `scoring_prompt` interpolates six values, and dropping `{title}` does not
- * raise, it produces a confident score for an article the model never saw. So
- * the opinions are editable, the contracts are not, and every save is checked
- * by rendering the real prompts and looking for the invariants.
- */
-function PromptsPanel() {
-  const [state, setState] = useState<PromptSettings | null>(null);
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
-  const [shown, setShown] = useState<string | null>(null);
-
-  useEffect(() => {
-    api.promptSettings().then((p) => {
-      setState(p);
-      setDraft(Object.fromEntries(p.slots.map((s) => [s.id, s.value])));
-    }).catch(() => {});
-  }, []);
-  if (!state) return <p className="loading">Loading…</p>;
-
-  async function save(slot: string, value: string) {
-    setError(null);
-    setSaved(null);
-    try {
-      const next = await api.savePrompt(slot, value);
-      setState(next);
-      setDraft(Object.fromEntries(next.slots.map((s) => [s.id, s.value])));
-      setSaved(slot);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-
-  return (
-    <div className="settings-panel">
-      <p className="muted">
-        These are sent to the model on every article. The parts below are
-        judgement calls and yours to change; the rest of each template is not
-        editable, because an edit that drops a placeholder does not fail loudly
-        — it scores an article the model never saw.
-      </p>
-      <ul className="prompt-locked">
-        {state.locked.map((w) => <li key={w}>Kept: {w}</li>)}
-      </ul>
-
-      {error && <p className="error">{error}</p>}
-
-      {state.slots.map((slot) => (
-        <div className="prompt-slot" key={slot.id}>
-          <label htmlFor={`prompt-${slot.id}`}>
-            <strong>{slot.label}</strong>
-            {!slot.is_default && <span className="pill kind-chip">edited</span>}
-          </label>
-          <p className="muted">{slot.help}</p>
-          <textarea
-            id={`prompt-${slot.id}`}
-            value={draft[slot.id] ?? ''}
-            rows={Math.min(14, Math.max(2, (draft[slot.id] ?? '').split('\n').length + 1))}
-            onChange={(e) => setDraft({ ...draft, [slot.id]: e.target.value })}
-          />
-          <div className="settings-actions">
-            <button onClick={() => save(slot.id, draft[slot.id] ?? '')}>Save</button>
-            {/* Empty resets rather than blanking: a cleared slot falls back to
-                the built-in text, so there is no way to end up with none. */}
-            <button className="btn-secondary" disabled={slot.is_default}
-                    onClick={() => save(slot.id, '')}>
-              Reset to default
+  if (phone && !open) {
+    return (
+      <>
+        <PageHead title="Settings" back={{ label: 'Back to Feeds', onClick: () => go('feeds') }} />
+        <div className="dl-card settingslist">
+          {sections.map((s) => (
+            <button type="button" className="dl-row" key={s.value} onClick={() => go('settings', s.value)}>
+              <Icon name={s.icon} />
+              <span className="grow"><b>{s.label}</b><small>{s.sub}</small></span>
+              <Icon name="right" size={20} />
             </button>
-            {saved === slot.id && <span className="prefs-saved">Saved.</span>}
-          </div>
+          ))}
         </div>
-      ))}
-
-      <h4>What is actually sent</h4>
-      <p className="muted">
-        Rendered with a real article. The LLM server log truncates at 1,500
-        characters and the scoring prompt is about twice that, so this is the
-        only place the whole thing is visible.
-      </p>
-      {state.rendered.map((r) => (
-        <div className="prompt-rendered" key={r.id}>
-          <button className="btn-secondary"
-                  onClick={() => setShown(shown === r.id ? null : r.id)}>
-            {shown === r.id ? '▾' : '▸'} {r.label} ({r.text.length} chars)
-          </button>
-          {shown === r.id && <pre>{r.text}</pre>}
+        <div className="dl-card settingslist">
+          <button type="button" className="dl-row" onClick={onSignOut}><Icon name="exit" /><span className="grow"><b>Sign out</b></span></button>
         </div>
-      ))}
-    </div>
+      </>
+    );
+  }
+  const current = open?.value ?? 'view';
+  return (
+    <>
+      <PageHead title={phone ? open!.label : 'Settings'} back={phone ? { label: 'Back to Settings', onClick: () => go('settings') } : undefined} />
+      {!phone && <Tabs label="Settings" value={current} options={sections} onChange={(v) => go('settings', v)} />}
+      {current === 'view' && <ViewSettings prefs={prefs} onPrefs={onPrefs} onShortcuts={onShortcuts} />}
+      {current === 'profile' && <Profile me={me} onSignOut={onSignOut} />}
+      {current === 'feeds' && <ManageFeeds isAdmin={me.role === 'admin'} onChanged={onChanged} />}
+      {current === 'server' && <ServerSettings onLog={() => go('log')} onChanged={onChanged} />}
+      {current === 'retention' && <RetentionSettings onChanged={onChanged} />}
+      {current === 'users' && <AdminUsers />}
+    </>
   );
 }
 
-/**
- * SSO an admin configures here. Who may sign in comes from the provider's groups (news-admins,
- * news-users), not from this form. The client secret is write-only: blank keeps the stored one.
- */
-function SSOPanel() {
-  const [state, setState] = useState<SSOSettings | null>(null);
-  const [enabled, setEnabled] = useState(false);
-  const [issuer, setIssuer] = useState('');
-  const [clientId, setClientId] = useState('');
-  const [secret, setSecret] = useState('');
-  const [label, setLabel] = useState('');
-  const [note, setNote] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = (s: SSOSettings) => {
-    setState(s); setEnabled(s.enabled); setIssuer(s.issuer); setClientId(s.client_id);
-    setLabel(s.button_label); setSecret('');
-  };
-  useEffect(() => { api.ssoSettings().then(load).catch(() => {}); }, []);
-  if (!state) return <p className="loading">Loading…</p>;
-  const readOnly = !state.available;
-
+/** Kept on this device, on purpose: what suits a phone does not suit a desktop. */
+function ViewSettings({ prefs, onPrefs, onShortcuts }: Pick<SettingsProps, 'prefs' | 'onPrefs' | 'onShortcuts'>) {
   return (
-    <div className="settings-panel">
-      {readOnly && <p className="muted">{state.unavailable_reason}</p>}
-      <p className="muted">
-        Who may sign in comes from the provider&apos;s groups: news-admins (admin) and news-users.
-        The first sign-in creates the account. Password sign-in always stays available.
-      </p>
-      <label className="settings-row">
-        <input type="checkbox" checked={enabled} disabled={readOnly} onChange={(e) => setEnabled(e.target.checked)} />
-        Enabled
-      </label>
-      <div className="settings-row">
-        <input value={issuer} disabled={readOnly} onChange={(e) => setIssuer(e.target.value)}
-          placeholder="Issuer URL (https://sso.example/application/o/news/)" aria-label="Issuer URL" />
-      </div>
-      <div className="settings-row">
-        <input value={clientId} disabled={readOnly} onChange={(e) => setClientId(e.target.value)}
-          placeholder="Client ID" aria-label="Client ID" />
-        <input type="password" value={secret} disabled={readOnly} onChange={(e) => setSecret(e.target.value)}
-          placeholder={state.has_secret ? 'Client secret (set — blank keeps it)' : 'Client secret'}
-          aria-label="Client secret" autoComplete="new-password" />
-      </div>
-      {state.secret_unreadable && (
-        <p className="error">The stored client secret can no longer be read (the app secret changed). Enter it again.</p>
-      )}
-      <div className="settings-row">
-        <input value={label} disabled={readOnly} onChange={(e) => setLabel(e.target.value)}
-          placeholder="Button label" aria-label="Button label" />
-      </div>
-      <p className="muted">
-        Redirect URI for the provider: <code>{state.redirect_url || 'set PUBLIC_URL or OIDC_REDIRECT_URI'}</code>{' '}
-        {state.redirect_url && (
-          <button className="btn-secondary" onClick={() => navigator.clipboard?.writeText(state.redirect_url)}>Copy</button>
-        )}
-      </p>
-      {error && <p className="error">{error}</p>}
-      {note && <p className="prefs-saved">{note}</p>}
-      {!readOnly && (
-        <div className="settings-actions">
-          <button onClick={async () => {
-            setError(null); setNote(null);
-            try {
-              load(await api.saveSSOSettings({
-                enabled, issuer, client_id: clientId, button_label: label,
-                ...(secret ? { client_secret: secret } : {}),
-              }));
-              setNote('Saved.');
-            } catch (e) { setError((e as Error).message); }
-          }}>Save</button>
-          <button className="btn-secondary" onClick={async () => {
-            setError(null); setNote('Testing…');
-            try {
-              const r = await api.testSSOIssuer(issuer);
-              setNote(`The issuer answered: ${r.authorization_endpoint}`);
-            } catch (e) { setNote(null); setError((e as Error).message); }
-          }}>Test</button>
-        </div>
-      )}
+    <div className="dl-cols">
+      <Panel title="Articles">
+        <Row label="Photos"><Switch label="Photos" checked={prefs.photos === 'on'} onChange={(on) => onPrefs({ photos: on ? 'on' : 'off' })} /></Row>
+        <Row as="div" label="Photo side">
+          <Seg label="Photo side" value={prefs.photoSide} options={[{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} onChange={(photoSide) => onPrefs({ photoSide })} />
+        </Row>
+        <Row label="Compact" hint="Headlines without summaries"><Switch label="Compact" checked={prefs.density === 'compact'} onChange={(on) => onPrefs({ density: on ? 'compact' : 'comfortable' })} /></Row>
+        <Row label="Tags"><Switch label="Tags" checked={prefs.tags === 'on'} onChange={(on) => onPrefs({ tags: on ? 'on' : 'off' })} /></Row>
+        <Row as="div" label="Sort by">
+          <Seg label="Sort by" value={prefs.sort} options={[{ value: 'score', label: 'Score' }, { value: 'date', label: 'Date' }]} onChange={(sort) => onPrefs({ sort })} />
+        </Row>
+      </Panel>
+      <Panel title="This app">
+        <Row as="div" label="Theme">
+          <Seg label="Theme" value={prefs.theme} options={[{ value: 'system', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} onChange={(theme) => onPrefs({ theme })} />
+        </Row>
+        <Row as="div" label="Keyboard shortcuts"><button type="button" className="dl-btn" onClick={onShortcuts}>Show shortcuts</button></Row>
+      </Panel>
     </div>
   );
 }

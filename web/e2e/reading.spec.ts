@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DETAIL, article, mockApi, openDrawer, openSearch, signedIn } from './fixtures';
+import { DETAIL, article, mockApi, inView, openFeedTree, openSearch, signedIn } from './fixtures';
 
 /**
  * The reading features the server-rendered UI has and the SPA did not:
@@ -24,32 +24,31 @@ test('search narrows the list, and clearing it restores', async ({ page }) => {
   await expect(page.locator('.article-row')).toHaveCount(before);
 });
 
-test('the hidden view asks for hidden articles', async ({ page, isMobile }) => {
+test('the hidden view asks for hidden articles', async ({ page }) => {
   const asked: string[] = [];
   page.on('request', (r) => {
     if (r.url().includes('/api/v1/articles?')) asked.push(r.url());
   });
-  // On a phone the sidebar is a drawer, so nothing in it is clickable until it
-  // is open -- the same reason the drawer had to exist at all.
-  if (isMobile) await page.locator('.drawer-toggle').click();
-  await page.locator('.sidebar-feed').filter({ hasText: 'Hidden' }).click();
+  await openFeedTree(page);
+  await page.getByRole('button', { name: /^Hidden/ }).click();
   await expect.poll(() => asked.some((u) => u.includes('hidden=1'))).toBe(true);
 });
 
 test('dismiss-all clears the list, and the pile is one press away', async ({ page }) => {
   await expect(page.locator('.article-row').first()).toBeVisible();
-  await page.locator('#dismiss-all-btn').click();
+  await page.getByRole('button', { name: 'Mark all read' }).click();
 
   // They leave the reading list rather than staying in it greyed out: after
   // one press those rows were most of what a reader scrolled past.
   await expect(page.locator('.article-row')).toHaveCount(0);
+  await expect(page.getByText('Marked 10 articles read.')).toBeVisible();
 
   // Reachable, just not in the way. Nothing is fetched until it is asked for.
-  const toggle = page.locator('.pile-toggle');
+  const toggle = page.getByRole('button', { name: 'Show dismissed articles' });
   await expect(toggle).toBeVisible();
   await toggle.click();
   await expect(page.locator('.article-row.dismissed').first()).toBeVisible();
-  await expect(page.locator('.pile-heading')).toHaveText('Dismissed');
+  await expect(page.locator('h2.pile')).toHaveText('Dismissed');
 });
 
 test('the dismissed pile is not fetched until it is asked for', async ({ page }) => {
@@ -57,11 +56,11 @@ test('the dismissed pile is not fetched until it is asked for', async ({ page })
   page.on('request', (r) => {
     if (r.url().includes('/api/v1/articles?')) asked.push(r.url());
   });
-  await page.locator('#dismiss-all-btn').click();
-  await expect(page.locator('.pile-toggle')).toBeVisible();
+  await page.getByRole('button', { name: 'Mark all read' }).click();
+  await expect(page.getByRole('button', { name: 'Show dismissed articles' })).toBeVisible();
   expect(asked.some((u) => u.includes('dismissed=1'))).toBe(false);
 
-  await page.locator('.pile-toggle').click();
+  await page.getByRole('button', { name: 'Show dismissed articles' }).click();
   await expect.poll(() => asked.some((u) => u.includes('dismissed=1'))).toBe(true);
 });
 
@@ -78,15 +77,15 @@ test('scrolling keeps paging the pile once it is open', async ({ page }) => {
     }
   });
 
-  await page.locator('#dismiss-all-btn').click();
-  await page.locator('.pile-toggle').click();
+  await page.getByRole('button', { name: 'Mark all read' }).click();
+  await page.getByRole('button', { name: 'Show dismissed articles' }).click();
   await expect(page.locator('.article-row').first()).toBeVisible();
   expect(offsets).toEqual(['0']);
 
   // The sentinel feeds the unread list until it runs out, then this one -- so
   // scrolling on has to keep asking for the next page of the pile.
   for (let i = 0; i < 4; i++) {
-    await page.evaluate(() => window.scrollBy(0, 4000));
+    await page.evaluate(() => { window.scrollBy(0, 4000); document.querySelector('.listpane > .scroll')?.scrollBy(0, 4000); });
     await page.waitForTimeout(200);
   }
   await expect.poll(() => offsets.length).toBeGreaterThan(1);
@@ -109,24 +108,22 @@ test('refresh kicks the pipeline and reloads when it finishes', async ({ page })
     return r.fulfill({ json: { started: true } });
   });
 
-  await page.locator('#poll-btn').click();
+  await page.getByRole('button', { name: 'Refresh' }).click();
   await expect.poll(() => polled).toBe(true);
   // The button reports progress rather than looking inert for two minutes.
-  // The redesign says that inline on the label rather than with a spinner
-  // overlay, so the evidence is the word, not a class.
-  await expect(page.locator('#poll-btn')).toHaveText('Refreshing…');
+  await expect(page.getByRole('button', { name: 'Refreshing' })).toBeVisible();
 });
 
 test('refresh is offered to an admin and withheld from a plain reader', async ({ page }) => {
   // /poll is admin-only on the server; showing the button to everyone would be
   // a control that 403s, which reads as breakage rather than as a permission.
-  await expect(page.locator('#poll-btn')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
 
   await page.route('**/api/v1/me', (r) =>
     r.fulfill({ json: { id: 2, username: 'plain', role: 'user', declickbait: false, content_filter_mode: 'off' } }));
   await page.reload();
   await page.waitForSelector('.article-row');
-  await expect(page.locator('#poll-btn')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
 });
 
 test('scrolling to the end never shows the same article twice', async ({ page }) => {
@@ -150,7 +147,7 @@ test('scrolling to the end never shows the same article twice', async ({ page })
   // `page.mouse.wheel` is unsupported in mobile WebKit, and scrolling the
   // window is what the sentinel actually observes anyway.
   for (let i = 0; i < 4; i++) {
-    await page.evaluate(() => window.scrollBy(0, 4000));
+    await page.evaluate(() => { window.scrollBy(0, 4000); document.querySelector('.listpane > .scroll')?.scrollBy(0, 4000); });
     await page.waitForTimeout(200);
   }
   const titles = await page.locator('.article-row .article-title').allInnerTexts();
@@ -172,11 +169,11 @@ test('an empty list says why, and offers the fix', async ({ page }) => {
     },
   }));
   await page.reload();
-  await expect(page.locator('.diagnosis h2')).toHaveText('No feeds yet');
+  await expect(page.locator('.dl-empty h2')).toHaveText('No feeds yet');
   // Scoped: the sidebar now has its own "Manage feeds" control with the same
   // accessible name, which is correct -- two ways to the same screen.
-  await page.locator('.diagnosis').getByRole('button', { name: 'Manage feeds' }).click();
-  await expect(page.locator('.manage-feeds')).toBeVisible();
+  await page.locator('.dl-empty').getByRole('button', { name: 'Manage feeds' }).click();
+  await expect(page.getByRole('list', { name: 'Feeds' })).toBeVisible();
 });
 
 test('an admin-only diagnosis withholds the button from a plain reader', async ({ page }) => {
@@ -195,109 +192,51 @@ test('an admin-only diagnosis withholds the button from a plain reader', async (
   }));
   await page.reload();
   // They still get told what is wrong -- just not a button that would 403.
-  await expect(page.locator('.diagnosis h2')).toHaveText('Ollama is unreachable');
+  await expect(page.locator('.dl-empty h2')).toHaveText('Ollama is unreachable');
   await expect(page.getByRole('button', { name: 'Ollama settings' })).toHaveCount(0);
 });
 
-test.describe('the sidebar', () => {
-  // The sidebar is off-screen on a phone until the drawer is opened; these are
-  // about grouping, not about the drawer, which mobile.spec covers.
-  test.beforeEach(async ({ page, isMobile }) => {
-    if (isMobile) {
-      await page.locator('.drawer-toggle').click();
-      await expect(page.locator('.sidebar')).toHaveClass(/open/);
-    }
+test.describe('the feed tree', () => {
+  test.beforeEach(({ page }) => openFeedTree(page));
+  const group = (page: import('@playwright/test').Page, name: string) => page.getByRole('group', { name, exact: true });
+
+  test('has feeds under their folders, empty ones too, with the rest last', async ({ page }) => {
+    const names = await page.locator('.feedtree [role=group]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+    expect(names).toEqual(['Argentina', 'Empty', 'Tech', 'No folder']);
+    await expect(group(page, 'Tech')).toContainText('The Verge');
+    await expect(group(page, 'Argentina').getByRole('button', { name: /^Argentina/ })).toContainText('120');
+    // A heading, not a folder: there is nothing to ask the server for.
+    await expect(group(page, 'No folder').getByRole('button', { name: /^No folder/ })).toHaveCount(0);
   });
 
-  test('groups feeds under their folders, empty ones too, with unfiled last', async ({ page }) => {
-    // Folders are made by hand in Manage feeds; tags no longer drive this.
-    const labels = await page.locator('.sidebar-tag-label').allInnerTexts();
-    expect(labels.map((l) => l.toLowerCase())).toEqual(['argentina', 'empty', 'tech', 'no folder']);
-
-    const tech = page.locator('.sidebar-group').filter({ hasText: 'tech' }).first();
-    await expect(tech.locator('.sidebar-feed-nested')).toContainText(['The Verge']);
-  });
-
-  test('a collapsed group stays collapsed across a reload', async ({ page }) => {
-    const group = page.locator('.sidebar-group').filter({ has: page.locator('.sidebar-tag-label', { hasText: 'tech' }) });
-    await expect(group.locator('.sidebar-feed-nested')).toHaveCount(1);
-    await group.locator('.sidebar-collapse').click();
-    await expect(group.locator('.sidebar-feed-nested')).toHaveCount(0);
-
-    // The whole point with six tags is keeping the ones you are not reading
-    // shut; re-opening them on every load would be worse than a flat list.
+  test('a closed folder stays closed after a reload', async ({ page }) => {
+    await group(page, 'Tech').getByRole('button', { name: 'Close Tech' }).click();
+    await expect(group(page, 'Tech')).not.toContainText('The Verge');
     await page.reload();
-    await page.waitForSelector('.article-row');
-    const after = page.locator('.sidebar-group').filter({ has: page.locator('.sidebar-tag-label', { hasText: 'tech' }) });
-    await expect(after.locator('.sidebar-feed-nested')).toHaveCount(0);
+    await expect(group(page, 'Tech').getByRole('button', { name: 'Open Tech' })).toBeVisible();
+    await expect(group(page, 'Tech')).not.toContainText('The Verge');
   });
 
-  test('Hidden lists per-feed counts, and a feed there keeps the hidden filter', async ({ page }) => {
-    // "Everything is below the threshold" and "one noisy feed is" are different
-    // problems and used to look identical.
-    const hiddenGroup = page.locator('.sidebar-group').filter({ hasText: 'Hidden' });
-    await expect(hiddenGroup.locator('.sidebar-feed-nested')).toHaveCount(2);
-
-    const request = page.waitForRequest((r) => r.url().includes('/articles?') && r.url().includes('hidden=1'));
-    await hiddenGroup.locator('.sidebar-feed-nested').first().click();
-    expect((await request).url()).toContain('feed=');
+  test('a folder opens all of its feeds, and a feed after it drops the folder', async ({ page }) => {
+    let request = page.waitForRequest((r) => r.url().includes('folder=2'));
+    await group(page, 'Tech').getByRole('button', { name: /^Tech/ }).click();
+    expect((await request).url()).not.toContain('feed=');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Tech');
+    await openFeedTree(page);
+    request = page.waitForRequest((r) => r.url().includes('/articles?') && r.url().includes('feed=8'));
+    await page.getByRole('button', { name: /^LA NACION/ }).click();
+    expect((await request).url()).not.toContain('folder=');
   });
 
-  test('All feeds collapses its own children and nothing else', async ({ page }) => {
-    // Scoped by class, not by accessible name: the name itself flips between
-    // "Collapse All feeds" and "Expand All feeds" as the state changes, so a
-    // locator bound to one name would stop resolving after the first click.
-    const toggle = page.locator('.drawer-all .sidebar-collapse');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(toggle).toHaveAttribute('aria-label', 'Collapse All feeds');
-
-    const children = page.locator('.drawer-children:not(.hidden-children)');
-    await expect(children).toHaveCount(1);
-    const hiddenGroup = page.locator('.sidebar-group').filter({ hasText: 'Hidden' });
-    await expect(hiddenGroup.locator('.sidebar-feed-nested')).toHaveCount(2);
-
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(toggle).toHaveAttribute('aria-label', 'Expand All feeds');
-    await expect(children).toHaveCount(0);
-    // A sibling group in a different `.drawer-group` -- untouched.
-    await expect(hiddenGroup.locator('.sidebar-feed-nested')).toHaveCount(2);
-
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(toggle).toHaveAttribute('aria-label', 'Collapse All feeds');
-    await expect(children).toHaveCount(1);
-  });
-
-  test('a collapsed All feeds stays collapsed across a reload', async ({ page }) => {
-    await page.getByRole('button', { name: 'Collapse All feeds' }).click();
-    await expect(page.locator('.drawer-children:not(.hidden-children)')).toHaveCount(0);
-
-    // Same reasoning as a collapsed tag group: re-opening on every load would
-    // make the feature worse than not having it.
-    await page.reload();
-    await page.waitForSelector('.article-row');
-    await expect(page.getByRole('button', { name: 'Expand All feeds' })).toHaveCount(1);
-    await expect(page.locator('.drawer-children:not(.hidden-children)')).toHaveCount(0);
-  });
-
-  test('collapsing All feeds does not change which list is being read', async ({ page, isMobile }) => {
-    // Read a specific feed nested under All feeds first.
-    await page.getByRole('button', { name: /^The Verge/ }).first().click();
-    await expect(page.locator('.header-name')).toHaveText('The Verge');
-
-    // Choosing a feed closes the drawer on a phone; reopen it to reach the
-    // caret.
-    if (isMobile) {
-      await page.locator('.drawer-toggle').click();
-      await expect(page.locator('.sidebar')).toHaveClass(/open/);
-    }
-
-    await page.getByRole('button', { name: 'Collapse All feeds' }).click();
-    // The row that carried the filter is gone from the DOM along with the
-    // rest of the group, but the filter is separate state: the header still
-    // names the feed being read, not "All feeds".
-    await expect(page.locator('.header-name')).toHaveText('The Verge');
+  test('Hidden lists the feeds that hide something, and one of them stays within Hidden', async ({ page }) => {
+    // "Everything is under the limit" and "one feed is" are different problems.
+    await page.getByRole('button', { name: /^Hidden/ }).click();
+    await openFeedTree(page);
+    const rows = page.locator('.is-kept .is-nested');
+    await expect(rows).toHaveCount(2);
+    const request = page.waitForRequest((r) => r.url().includes('hidden=1') && r.url().includes('feed='));
+    await rows.first().click();
+    await request;
   });
 });
 
@@ -331,51 +270,35 @@ test('an embed renders as a card and loads nothing from a third party', async ({
   await page.waitForSelector('.article-row');
   await page.locator('.article-title').first().click();
   await expect(page.locator('.embed-card')).toBeVisible();
-  await expect(page.locator('.embed-platform')).toHaveText('X');
+  await expect(page.locator('.embed-card')).toContainText('Open on X');
   // The whole reason the toggle went: widgets.js was the one thing in the app
   // that ever contacted anyone else.
   expect(external, `contacted: ${external.join(', ')}`).toEqual([]);
 });
 
-test('the reader headline is a headline, not a banner', async ({ page, isMobile }) => {
-  // It had no rule at all: 32px was the browser default h1 and the 57.6px
-  // line-height was `.modal-body`'s 1.8 -- a body-copy value inherited onto a
-  // heading -- so a three-line headline stood 173px tall and the article began
-  // below the fold on a phone. The leading was doing more damage than the size.
-  await signedIn(page);
-  await mockApi(page);
-  await page.goto('/');
-  await page.waitForSelector('.article-row');
-  // Read off the page, before the reader covers it. Hard-coding the card's
-  // size here would be a second magic number that rots the moment the list's
-  // type moves again -- which is exactly how this pair got out of step.
-  const card = parseFloat(await page.locator('.article-title').first()
-    .evaluate((el) => getComputedStyle(el).fontSize));
+test('padding is folded, never dropped', async ({ page }) => {
   await page.locator('.article-title').first().click();
+  const fold = page.locator('.aside-group');
+  await expect(fold.getByText('Older news rail')).toBeHidden();
+  await fold.locator('summary').click();
+  await expect(fold.getByText('Older news rail')).toBeVisible();
+});
 
-  const h1 = page.getByRole('dialog').locator('.modal-body h1');
-  await expect(h1).toBeVisible();
-  const size = await h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  if (isMobile) expect(size, 'the phone reader is 16px').toBe(16);
-  // The relationship, at whichever width this ran: opening a story must never
-  // shrink its own headline. The card is scaled per width (15 phone, 17
-  // desktop) and the reader was a flat 16, so on a desktop the reader was a
-  // point *smaller* than the list it was opened from.
-  expect(size, `reader ${size}px against a ${card}px card headline`)
-    .toBeGreaterThanOrEqual(card);
-  // The leading is the point: 1.8 on a heading is what made it a banner. As a
-  // ratio, so it keeps meaning something now that the size moves with width.
-  const lh = await h1.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
-  expect(lh / size, 'a heading takes a heading leading, not body copy\'s 1.8')
-    .toBeLessThanOrEqual(1.3);
-  // At 16px it matches the body copy exactly, so weight is the only thing left
-  // saying "heading". It must not be given up too.
-  const [hw, pw] = await Promise.all([
-    h1.evaluate((el) => parseInt(getComputedStyle(el).fontWeight, 10)),
-    page.getByRole('dialog').locator('.modal-body p').first()
-      .evaluate((el) => parseInt(getComputedStyle(el).fontWeight, 10)),
-  ]);
-  expect(hw, 'at body size, weight is all that marks the heading').toBeGreaterThan(pw);
+test('an article that fails to load can be tried again', async ({ page }) => {
+  let fail = true;
+  await page.route('**/api/v1/articles/*', (r) => (fail && r.request().method() === 'GET'
+    ? r.fulfill({ status: 500, json: { error: 'Internal error.', status: 500 } }) : r.fallback()));
+  await page.locator('.article-title').first().click();
+  await expect(page.getByText('Could not load this article.')).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('The first paragraph of the body.')).toBeVisible();
+});
+
+test('a vote that fails says so', async ({ page }) => {
+  await page.route('**/api/v1/articles/*/vote', (r) => r.fulfill({ status: 500, json: { error: 'x', status: 500 } }));
+  await page.locator('.article-row').first().getByRole('button', { name: 'Like', exact: true }).click();
+  await expect(page.getByText('Could not save your vote.')).toBeVisible();
 });
 
 test.describe('keyboard votes', () => {
@@ -386,7 +309,7 @@ test.describe('keyboard votes', () => {
     const votes: number[] = [];
     await page.route('**/api/v1/articles/*/vote', async (r) => {
       votes.push(JSON.parse(r.request().postData() || '{}').value);
-      await r.fulfill({ json: { ok: true } });
+      await r.fulfill({ json: article(1) });
     });
 
     // `j` first: focus starts at -1, and clicking a row opens the reader.
@@ -438,53 +361,30 @@ test.describe('keyboard votes', () => {
   });
 });
 
-test.describe('opening an article', () => {
-  test('the title, the summary and the thumbnail all open the reader', async ({ page }) => {
-    for (const target of ['.article-title', '.article-summary']) {
-      await page.locator(`.article-row ${target}`).first().click();
-      await expect(page.getByRole('dialog')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('dialog')).toBeHidden();
-    }
-  });
+test('the title and the summary open the article; the buttons do only their own job', async ({ page }) => {
+  for (const target of ['.article-title', '.article-summary']) {
+    await page.locator(`.article-row ${target}`).first().click();
+    await expect(page.locator('.readertitle')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.readertitle')).toHaveCount(0);
+  }
+  const calls: string[] = [];
+  for (const name of ['vote', 'save']) {
+    await page.route(`**/api/v1/articles/*/${name}`, (r) => { calls.push(name); return r.fulfill({ json: article(1) }); });
+  }
+  for (const name of ['Save', 'Like', 'Dislike']) {
+    await page.locator('.article-row').first().getByRole('button', { name, exact: true }).click();
+  }
+  await expect.poll(() => calls.toSorted()).toEqual(['save', 'vote', 'vote']);
+  await expect(page.locator('.readertitle')).toHaveCount(0);
+});
 
-  test('the controls on a card do their own job and nothing else', async ({ page }) => {
-    // Every one of these sits inside the card, so a naive card-level click
-    // handler would fire the reader on top of whatever they do.
-    const calls: string[] = [];
-    for (const [path, name] of [
-      ['**/api/v1/articles/*/vote', 'vote'],
-      ['**/api/v1/articles/*/save', 'save'],
-    ] as const) {
-      await page.route(path, async (r) => {
-        calls.push(name);
-        await r.fulfill({ json: { ok: true } });
-      });
-    }
-
-    const row = page.locator('.article-row').first();
-    for (const name of ['Save', 'Up', 'Down']) {
-      await row.getByRole('button', { name }).click();
-      await expect(page.getByRole('dialog')).toBeHidden();
-    }
-    expect(calls.sort()).toEqual(['save', 'vote', 'vote']);
-  });
-
-  test('opening in the browser does not also open the reader', async ({ page, isMobile }) => {
-    test.skip(isMobile, 'the external link is hidden on a phone');
-    // Deleted with the four-row card and restored here: the same claim against
-    // the desktop layout's `.action-open`, which is the same link doing the
-    // same job in the redesign's meta line.
-    const link = page.locator('.article-row .action-open').first();
-    await expect(link).toHaveAttribute('target', '_blank');
-    // Neutralised rather than clicked: a real click opens a tab Playwright
-    // then has to chase, and the question here is only whether the card's
-    // handler stayed out of the way.
-    await link.evaluate((a: HTMLAnchorElement) => a.removeAttribute('target'));
-    await page.route('https://**', (r) => r.fulfill({ body: 'ok' }));
-    await link.click();
-    await expect(page.getByRole('dialog')).toBeHidden();
-  });
+test('the article links to its own page, in a new tab', async ({ page }) => {
+  await page.locator('.article-title').first().click();
+  const link = page.getByRole('link', { name: 'Open in browser' });
+  await expect(link).toHaveAttribute('href', 'https://example.com/1');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', /noopener/);
 });
 
 test('no article is ever rendered twice', async ({ page }) => {
@@ -500,46 +400,9 @@ test('no article is ever rendered twice', async ({ page }) => {
   await page.waitForSelector('.article-row');
 
   // Compact shrinks every card, which is what brings the sentinel into view.
-  await openDrawer(page);
-  await page.getByRole('switch', { name: 'Compact list' }).click();
+  await inView(page, () => page.getByRole('switch', { name: 'Compact' }).click());
   await page.waitForTimeout(300);
 
   const ids = await page.locator('.article-row').evaluateAll((els) => els.map((e) => e.id));
   expect(ids).toEqual([...new Set(ids)]);
-});
-
-test.describe('folders', () => {
-  // A folder's name opens every feed filed in it as one list; the caret beside
-  // it still only collapses it.
-  test.beforeEach(async ({ page }) => {
-    await openDrawer(page);
-  });
-
-  const folder = (page: import('@playwright/test').Page, name: string) =>
-    page.locator('.sidebar-folder', { hasText: name });
-
-  test('opening a folder lists every feed in it, and says so in the header', async ({ page }) => {
-    const request = page.waitForRequest((r) => r.url().includes('/articles?') && r.url().includes('folder=2'));
-    await folder(page, 'Tech').click();
-    const url = (await request).url();
-    expect(url, 'a folder is not one feed').not.toContain('feed=');
-    await expect(page.locator('.app-header')).toContainText('Tech');
-  });
-
-  test('a folder shows the unread count of the feeds in it', async ({ page }) => {
-    await expect(folder(page, 'Argentina')).toContainText('120');
-  });
-
-  test('choosing a feed after a folder drops the folder', async ({ page }) => {
-    await folder(page, 'Tech').click();
-    await openDrawer(page);
-    const request = page.waitForRequest((r) => r.url().includes('/articles?') && r.url().includes('feed=8'));
-    await page.locator('.sidebar-feed-nested', { hasText: 'LA NACION' }).first().click();
-    expect((await request).url()).not.toContain('folder=');
-  });
-
-  test('"No folder" is a heading, not a folder', async ({ page }) => {
-    await expect(page.locator('.sidebar-tag-label', { hasText: /^No folder$/i })).toHaveCount(1);
-    await expect(page.locator('.sidebar-folder', { hasText: /No folder/i })).toHaveCount(0);
-  });
 });

@@ -57,7 +57,7 @@ test.describe('live stack', () => {
     await page.goto('/');
     await page.locator('input[name=username]').fill(USER!);
     await page.locator('input[name=password]').fill(PASS!);
-    await page.locator('.signin button').click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.locator('.article-row').first()).toBeVisible({ timeout: 30_000 });
 
     // Real data, real serialization: a title that came out of Postgres.
@@ -69,25 +69,22 @@ test.describe('live stack', () => {
     test.skip(!USER || !PASS, 'set BN_E2E_USER and BN_E2E_PASS');
     await signIn(page);
 
-    // Pin the row by id before clicking. Filtering on
-    // An enabled Up button is fine for *finding* a row, but voting
-    // disables that button, so the same locator silently re-resolves to a
-    // different row and the assertion checks the wrong article.
+    // Pinned by id: the list can move between the two looks.
     const candidate = page.locator('.article-row')
-      .filter({ has: page.getByRole('button', { name: 'Up' }) }).first();
+      .filter({ has: page.getByRole('button', { name: 'Like', exact: true }) }).first();
     const id = await candidate.getAttribute('id');
     const title = (await candidate.locator('.article-title').innerText()).trim();
     const row = page.locator(`#${id}`);
 
-    await row.getByRole('button', { name: 'Up' }).click();
-    await expect(row).toHaveClass(/liked/);
+    await row.getByRole('button', { name: 'Like', exact: true }).click();
+    await expect(row.getByRole('button', { name: 'Like', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
     // Persisted, not just optimistic: the whole point of the round trip.
     await page.reload();
     await page.waitForSelector('.article-row', { timeout: 30_000 });
     await expect(
-      page.locator('.article-row').filter({ hasText: title }).first(),
-    ).toHaveClass(/liked/);
+      page.locator('.article-row').filter({ hasText: title }).first().getByRole('button', { name: 'Like', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('paging the real corpus never repeats an article', async ({ request }) => {
@@ -117,7 +114,7 @@ test.describe('live stack', () => {
     await signIn(page);
     await page.locator('.article-title').first().click();
 
-    const modal = page.locator('.modal-body');
+    const modal = page.locator('.readerbody');
     await expect(modal).toBeVisible();
     await expect(modal.locator('p').first()).not.toBeEmpty();
   });
@@ -128,7 +125,7 @@ async function signIn(page: import('@playwright/test').Page) {
   await page.goto('/');
   await page.locator('input[name=username]').fill(USER!);
   await page.locator('input[name=password]').fill(PASS!);
-  await page.locator('.signin button').click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForSelector('.article-row', { timeout: 30_000 });
 }
 

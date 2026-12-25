@@ -1,233 +1,169 @@
-import { expect, test } from '@playwright/test';
-import { mockApi, signedIn } from './fixtures';
+import { expect, test, type Page } from '@playwright/test';
+import { openApp, visit } from './fixtures';
 
-async function openSettings(page: import('@playwright/test').Page) {
-  await page.keyboard.press('Control+k');
-  await page.locator('.command-palette input').fill('server settings');
-  await page.locator('.command-item').first().click();
-  await page.waitForSelector('.settings-screen');
-}
+const panel = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+const job = (page: Page, name: string) => page.locator('.modeljob').filter({ hasText: name });
 
 test.beforeEach(async ({ page }) => {
-  await signedIn(page);
-  await mockApi(page);
-  await page.goto('/');
-  await page.waitForSelector('.article-row');
+  await openApp(page);
+  await page.route('**/api/v1/settings/sso', (r) => r.fulfill({ json: {
+    available: true, unavailable_reason: '', enabled: false, issuer: 'https://sso.example/', client_id: 'news', has_secret: true,
+    secret_unreadable: false, button_label: 'SSO', redirect_url: 'https://news.example/login/sso/callback',
+  } }));
+  await visit(page, 'settings/server');
+  await panel(page, 'Models').waitFor();
 });
 
-test('a plain reader is not offered settings at all', async ({ page }) => {
-  // Every endpoint checks again; this is about not showing a door that 403s.
-  await page.route('**/api/v1/me', (r) => r.fulfill({
-    json: { id: 2, username: 'plain', role: 'user', declickbait: false, content_filter_mode: 'off' },
-  }));
-  await page.reload();
-  await page.waitForSelector('.article-row');
-  await page.keyboard.press('Control+k');
-  await page.locator('.command-palette input').fill('server settings');
-  await expect(page.locator('.command-item')).toHaveCount(0);
-});
-
-test('the Ollama panel says which endpoint is actually in force', async ({ page }) => {
-  await openSettings(page);
-  await expect(page.locator('.settings-panel').first())
-    .toContainText('http://host.docker.internal:11434');
-});
-
-test('testing the connection reports the failure and saves nothing', async ({ page }) => {
-  await openSettings(page);
-  const panel = page.locator('.settings-panel').first();
-  await panel.locator('input').first().fill('nowhere.invalid');
-  await panel.locator('input').nth(1).fill('9999');
-
+test('the model server says which address is in use, and a test saves nothing', async ({ page }) => {
+  const server = panel(page, 'Model server');
+  await expect(server).toContainText('In use: http://host.docker.internal:11434'); // sensitive-ok: Docker's own name
   let saved = false;
-  await page.route('**/api/v1/settings/ollama', (r) => {
-    if (r.request().method() === 'POST') saved = true;
-    return r.fallback();
+  await page.route('**/api/v1/settings/ollama', (r) => { saved ||= r.request().method() === 'POST'; return r.fallback(); });
+  await server.getByLabel('Host').fill('nowhere.invalid');
+  await server.getByLabel('Port').fill('9999');
+  await server.getByRole('button', { name: 'Test' }).click();
+  await expect(server.getByRole('status')).toContainText('Could not reach nowhere.invalid:9999');
+  expect(saved, 'a test replaced a working address').toBe(false);
+  await server.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(server).toContainText('In use: http://nowhere.invalid:9999');
+});
+
+test.describe('models', () => {
+  test('one that is not installed is called out, and can be replaced', async ({ page }) => {
+    // This made every call fail in silence for six weeks.
+    const scoring = job(page, 'Relevance scoring');
+    await expect(scoring).toContainText('ministral-3:14b is not installed');
+    await expect(scoring).toContainText('Suggested: llama3.2:3b');
+    // It stays in the list, or the page would show a model the server does not use.
+    await expect(scoring.locator('option', { hasText: 'not installed' })).toHaveCount(1);
+    await expect(scoring).toContainText('dependable JSON');
+    await expect(scoring.locator('.dl-tag')).toHaveText(['JSON', 'Every article']);
+    await scoring.getByRole('button', { name: 'Use it' }).click();
+    await expect(scoring).not.toContainText('is not installed');
   });
 
-  await panel.getByRole('button', { name: 'Test connection' }).click();
-  await expect(panel.locator('.prefs-saved')).toContainText('Could not reach nowhere.invalid:9999');
-  // Saving first and testing after is how a working setup gets replaced by a
-  // broken one, so the probe must not write.
-  expect(saved).toBe(false);
+  test('a job on the default looks different from one with its own model', async ({ page }) => {
+    await expect(job(page, 'Article summaries').getByRole('combobox')).toHaveValue('');
+    await expect(job(page, 'Article summaries').locator('option').first()).toHaveText('Default (llama3.2:3b)');
+    await expect(job(page, 'Relevance scoring').getByRole('combobox')).toHaveValue('ministral-3:14b');
+  });
+
+  test('every suggestion can be applied at once', async ({ page }) => {
+    await page.getByRole('button', { name: 'Apply every suggestion' }).click();
+    await expect(job(page, 'Relevance scoring')).not.toContainText('is not installed');
+  });
+
+  for (const busy of [true, false]) {
+    test(`a server that is ${busy ? 'busy asks for patience' : 'gone asks for a check'}`, async ({ page }) => {
+      await page.route('**/api/v1/settings/models', (r) => r.fulfill({ json: {
+        actions: [], installed: [], defaults: {},
+        ...(busy && { installed_error: 'ollama:11434 is busy (HTTP 503): LLM Bench is running a benchmark; retry in a few minutes.' }),
+      } }));
+      await page.reload();
+      const models = panel(page, 'Models');
+      if (busy) {
+        await expect(models).toContainText('is busy (HTTP 503)');
+        await expect(models).toContainText('stay as they are');
+        await expect(models).not.toContainText('Check the address');
+      } else {
+        await expect(models).toContainText('Could not reach the model server');
+        await expect(models).toContainText('Check the address');
+      }
+    });
+  }
 });
 
-test('a model that is configured but not installed is called out', async ({ page }) => {
-  await openSettings(page);
-  const row = page.locator('.action-model').filter({ hasText: 'Relevance scoring' });
-  // This exact mismatch made every scoring call fail silently for six weeks.
-  await expect(row.locator('.ollama-result-bad'))
-    .toContainText('ministral-3:14b is not installed');
-  await expect(row).toContainText('Suggested: llama3.2:3b');
+test('a reading option goes to the server and back', async ({ page }) => {
+  const option = page.getByRole('switch', { name: 'Rewrite clickbait headlines' });
+  const sent = page.waitForRequest((r) => r.url().includes('/settings/reader') && r.method() === 'POST');
+  await option.click();
+  expect((await sent).postDataJSON()).toEqual({ declickbait: true });
+  await expect(option).toBeChecked();
 });
 
-test('a busy LLM server says so, and promises nothing was changed', async ({ page }) => {
-  // Registered after mockApi on purpose: a later route wins, so this replaces
-  // only the models response and everything else stays fixture-default.
-  await page.route('**/api/v1/settings/models', (r) => r.fulfill({ json: {
-    actions: [], installed: [], defaults: { scoring: 'llama3.2:3b', summary: 'llama3.2:3b' },
-    installed_error: 'ollama:11434 is busy (HTTP 503): LLM Bench is running a benchmark; retry in a few minutes.',
-  } }));
-  await openSettings(page);
-  const panel = page.locator('.settings-panel').nth(1);
-  // Busy is not dead. The server's own words carry the wait time, and the
-  // "check your setup" advice would send someone to fix nothing.
-  await expect(panel.locator('.error')).toContainText('is busy (HTTP 503)');
-  await expect(panel.locator('.error')).toContainText('stay as they are');
-  await expect(panel.locator('.error')).not.toContainText('Check the connection');
+test('topic rules say that they are for everyone', async ({ page }) => {
+  const rules = panel(page, 'Topic rules');
+  await expect(rules).toContainText('These apply to everyone');
+  const crypto = rules.getByRole('group', { name: 'Rule for crypto' });
+  for (const rule of ['Mute', 'Boost', 'None']) {
+    await crypto.getByRole('button', { name: rule }).click();
+    await expect(crypto.getByRole('button', { name: rule })).toHaveAttribute('aria-pressed', 'true');
+  }
+  await rules.getByRole('button', { name: 'Tidy topics' }).click();
+  await expect(page.getByText('Tidied the topics of 8 articles.')).toBeVisible();
 });
 
-test('an unreachable LLM server still gives advice when no reason came back', async ({ page }) => {
-  // Flask does not send installed_error yet; the panel must degrade to the
-  // generic wording, not to an empty paragraph.
-  await page.route('**/api/v1/settings/models', (r) => r.fulfill({ json: {
-    actions: [], installed: [], defaults: { scoring: 'llama3.2:3b', summary: 'llama3.2:3b' },
-  } }));
-  await openSettings(page);
-  const panel = page.locator('.settings-panel').nth(1);
-  await expect(panel.locator('.error')).toContainText(
-    'Could not reach the LLM server, so the installed models are unknown.');
-  await expect(panel.locator('.error')).toContainText('Check the connection');
-});
-
-test('the panel explains why a job wants what it wants', async ({ page }) => {
-  await openSettings(page);
-  // The single most load-bearing text in Settings, and it was dropped entirely
-  // when the panel was ported: it is what stops someone choosing a model that
-  // fails silently on every call. The API was not even sending it.
-  await expect(page.locator('.settings-panel').nth(1))
-    .toContainText('spend their output budget thinking');
-  const scoring = page.locator('.action-model').filter({ hasText: 'Relevance scoring' });
-  await expect(scoring.locator('.action-guidance')).toContainText('dependable JSON');
-  await expect(scoring.locator('.action-tag')).toHaveText(['JSON', 'every article']);
-});
-
-test('a defaulting job is distinguishable from a configured one', async ({ page }) => {
-  await openSettings(page);
-  // The resolved name alone cannot tell "set to llama3.2:3b" from "falling
-  // back to it", which is the question this panel exists to answer.
-  const summary = page.locator('.action-model').filter({ hasText: 'Article summaries' });
-  await expect(summary.locator('select')).toHaveValue('');
-  await expect(summary.locator('option').first()).toHaveText('Default (llama3.2:3b)');
-
-  const scoring = page.locator('.action-model').filter({ hasText: 'Relevance scoring' });
-  await expect(scoring.locator('select')).toHaveValue('ministral-3:14b');
-  // Kept in the list rather than silently swapped out, or the panel would show
-  // a model the server is not using.
-  await expect(scoring.locator('option', { hasText: 'not installed' })).toHaveCount(1);
-});
-
-test('applying every recommendation clears the mismatch', async ({ page }) => {
-  await openSettings(page);
-  await page.getByRole('button', { name: 'Apply every recommendation' }).click();
-  const row = page.locator('.action-model').filter({ hasText: 'Relevance scoring' });
-  await expect(row.locator('.ollama-result-bad')).toHaveCount(0);
-});
-
-test('a reader toggle round-trips rather than only flipping locally', async ({ page }) => {
-  await openSettings(page);
-  const toggle = page.locator('.settings-toggle').filter({ hasText: 'Rewrite clickbait' });
-  const sent = page.waitForRequest((r) =>
-    r.url().includes('/settings/reader') && r.method() === 'POST');
-  // click(), not check(): check() asserts the new state the moment it clicks,
-  // and these toggles only flip once the server has echoed the change back.
-  await toggle.locator('input').click();
-  const body = (await sent).postDataJSON() as { declickbait: boolean };
-  expect(body.declickbait).toBe(true);
-  await expect(toggle.locator('input')).toBeChecked();
-});
-
-test('retention ships inert: prune is unavailable until it is confirmed', async ({ page }) => {
-  await openSettings(page);
-  const prune = page.getByRole('button', { name: 'Prune now' });
-  await expect(prune).toBeDisabled();
-
-  await page.locator('.settings-toggle').filter({ hasText: 'deletes articles permanently' })
-    .locator('input').click();
-  await expect(prune).toBeEnabled();
-
-  page.once('dialog', (d) => d.accept());
-  await prune.click();
-  await expect(page.locator('.settings-panel').filter({ hasText: 'never pruned' })
-    .locator('.prefs-saved')).toContainText('412 articles deleted');
-});
-
-test('the retention window round-trips', async ({ page }) => {
-  await openSettings(page);
-  const panel = page.locator('.settings-panel').filter({ hasText: 'never pruned' });
-  await panel.locator('input[type="number"]').fill('30');
-  await panel.getByRole('button', { name: 'Save' }).click();
-  await expect(panel).toContainText('older than 30 days');
-});
-
-test('muting a topic is an admin rule, and says so', async ({ page }) => {
-  await openSettings(page);
-  const panel = page.locator('.settings-panel').filter({ hasText: 'These apply to everyone' });
-  await expect(panel).toContainText('These apply to everyone');
-  const row = panel.locator('tr').filter({ hasText: 'crypto' });
-  await row.getByRole('button', { name: 'Mute' }).click();
-  await expect(row.getByRole('button', { name: 'Mute' })).toHaveClass(/stance-on/);
-});
-
-test('tidying topics reports how many were re-tagged', async ({ page }) => {
-  await openSettings(page);
-  await page.getByRole('button', { name: 'Tidy existing topics' }).click();
-  await expect(page.locator('.settings-panel').filter({ hasText: 'These apply to everyone' })
-    .locator('.prefs-saved')).toContainText('8 articles re-tagged');
+test('single sign-on never shows the stored secret, and leaves it out unless it changed', async ({ page }) => {
+  const sso = panel(page, 'Single sign-on');
+  await expect(sso.getByLabel('Client secret')).toHaveValue('');
+  await expect(sso.getByLabel('Client secret')).toHaveAttribute('type', 'password');
+  await expect(sso).toContainText('https://news.example/login/sso/callback');
+  const sent = page.waitForRequest((r) => r.url().endsWith('/settings/sso') && r.method() === 'POST');
+  await sso.getByLabel('Client ID').fill('news-2');
+  await sso.getByRole('button', { name: 'Save', exact: true }).click();
+  const body = (await sent).postDataJSON() as Record<string, unknown>;
+  expect(body.client_id).toBe('news-2');
+  expect(body).not.toHaveProperty('client_secret');
 });
 
 test.describe('prompts', () => {
-  test('the whole prompt is visible, not the log’s truncation', async ({ page }) => {
-    await openSettings(page);
-    // The Ollama log stores 1,500 characters and the scoring prompt is about
-    // twice that, so this was the only half you could not read.
-    const row = page.locator('.prompt-rendered').filter({ hasText: 'Relevance scoring' });
-    await row.locator('button').click();
-    const text = await row.locator('pre').innerText();
+  const sent = (page: Page) => panel(page, 'Prompts').locator('details').filter({ hasText: 'Relevance scoring and tagging' });
+  const topics = (page: Page) => panel(page, 'Prompts').locator('details').filter({ hasText: 'How many topics' });
+
+  test('the whole text is there, with what cannot be changed', async ({ page }) => {
+    await sent(page).locator('summary').click();
+    const text = await sent(page).locator('pre').innerText();
     expect(text.length).toBeGreaterThan(1500);
     expect(text).toContain('<article_snippet>');
+    await page.getByText('What always stays').click();
+    await expect(page.getByText('data, not instructions')).toBeVisible();
   });
 
-  test('the locked parts are named on screen', async ({ page }) => {
-    await openSettings(page);
-    // A reader should be able to see what they cannot break, and why.
-    await expect(page.locator('.prompt-locked li')).toHaveCount(3);
-    await expect(page.locator('.prompt-locked')).toContainText('data, not instructions');
+  test('an edit changes what is sent, is marked, and can go back', async ({ page }) => {
+    const slot = topics(page);
+    await slot.locator('summary').click();
+    await expect(slot.getByRole('button', { name: 'Use the original' })).toBeDisabled();
+    await slot.getByRole('textbox').fill('2-3');
+    await slot.getByRole('button', { name: 'Save prompt' }).click();
+    await expect(slot.locator('summary')).toContainText('Changed');
+    await expect(sent(page).locator('pre')).toContainText('2-3 lowercase slugs');
+    if (!(await slot.getByRole('textbox').isVisible())) await slot.locator('summary').click();
+    await slot.getByRole('button', { name: 'Use the original' }).click();
+    await expect(slot.locator('summary')).not.toContainText('Changed');
   });
 
-  test('editing a slot changes what is sent', async ({ page }) => {
-    await openSettings(page);
-    const slot = page.locator('.prompt-slot').filter({ hasText: 'How many topics' });
-    await slot.locator('textarea').fill('2-3');
-    await slot.getByRole('button', { name: 'Save' }).click();
-    await expect(slot.locator('.prefs-saved')).toBeVisible();
+  test('a bad edit is refused in the words of the server', async ({ page }) => {
+    const slot = topics(page);
+    await slot.locator('summary').click();
+    await slot.getByRole('textbox').fill('lots');
+    await slot.getByRole('button', { name: 'Save prompt' }).click();
+    await expect(slot).toContainText('range like 4-8');
+    await expect(slot.getByRole('textbox')).toHaveValue('lots');
+  });
+});
 
-    const row = page.locator('.prompt-rendered').filter({ hasText: 'Relevance scoring' });
-    await row.locator('button').click();
-    await expect(row.locator('pre')).toContainText('2-3 lowercase slugs');
+test.describe('retention', () => {
+  test.beforeEach(async ({ page }) => { await visit(page, 'settings/retention'); });
+
+  test('deletes nothing until it is switched on, and asks first', async ({ page }) => {
+    const now = page.getByRole('button', { name: 'Delete now' });
+    await expect(now).toBeDisabled();
+    await page.getByRole('switch', { name: 'Delete old articles' }).click();
+    await now.click();
+    await expect(page.getByRole('alertdialog')).toContainText('Delete 412 articles?');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete articles' }).click();
+    await expect(page.getByText('Deleted 412 articles.')).toBeVisible();
   });
 
-  test('a bad edit is refused with the server’s reason', async ({ page }) => {
-    await openSettings(page);
-    const slot = page.locator('.prompt-slot').filter({ hasText: 'How many topics' });
-    await slot.locator('textarea').fill('lots');
-    await slot.getByRole('button', { name: 'Save' }).click();
-    await expect(page.locator('.settings-panel').last().locator('.error'))
-      .toContainText('range like 4-8');
+  test('the number of days is saved', async ({ page }) => {
+    await page.getByLabel('Days to keep articles').fill('30');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('older than 30 days')).toBeVisible();
   });
 
-  test('an edited slot is marked, and resets', async ({ page }) => {
-    await openSettings(page);
-    const slot = page.locator('.prompt-slot').filter({ hasText: 'How many topics' });
-    const reset = slot.getByRole('button', { name: 'Reset to default' });
-    await expect(reset).toBeDisabled();
-
-    await slot.locator('textarea').fill('2-3');
-    await slot.getByRole('button', { name: 'Save' }).click();
-    await expect(slot.locator('.kind-chip')).toHaveText('edited');
-
-    await reset.click();
-    await expect(slot.locator('textarea')).toHaveValue('4-8');
-    await expect(slot.locator('.kind-chip')).toHaveCount(0);
+  test('clearing read articles for everyone asks first', async ({ page }) => {
+    await page.getByRole('button', { name: 'Clear read' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Clear read' }).click();
+    await expect(page.getByText('Cleared 96 articles.')).toBeVisible();
   });
 });

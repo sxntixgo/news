@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockApi, mockEverything, signInFlow, signedIn } from './fixtures';
+import { mockApi, mockEverything, openApp, signInFlow, signedIn, visit } from './fixtures';
 
 /**
  * The first screen every reader meets, and the one they meet again when a token
@@ -12,12 +12,12 @@ test.describe('signing in', () => {
     await page.route('**/api/v1/auth/sso', (r) =>
       r.fulfill({ json: { enabled: true, name: 'SSO', url: '/login/sso' } }));
     await page.goto('/');
-    const link = page.locator('.signin a.signin-sso');
+    const link = page.getByRole('link', { name: /SSO/ });
     await expect(link).toHaveText('Sign in with SSO');
     // A plain link: the provider round trip is a full-page navigation.
     await expect(link).toHaveAttribute('href', '/login/sso');
     // The password form is untouched and still the one submit button.
-    await expect(page.locator('.signin button')).toHaveCount(1);
+    await expect(page.getByRole('button')).toHaveCount(1);
   });
 
   test('no single sign-on button when it is off or the question fails', async ({ page }) => {
@@ -26,7 +26,7 @@ test.describe('signing in', () => {
     await page.route('**/api/v1/auth/sso', (r) => r.fulfill({ status: 500, json: { error: 'x', status: 500 } }));
     await page.goto('/');
     await expect(page.locator('input[name=username]')).toBeVisible();
-    await expect(page.locator('.signin-sso')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /SSO/ })).toHaveCount(0);
   });
 
   test('a wrong password is refused at the form, not as an empty list', async ({ page }) => {
@@ -38,11 +38,11 @@ test.describe('signing in', () => {
 
     await page.locator('input[name=username]').fill('reader');
     await page.locator('input[name=password]').fill('wrong');
-    await page.locator('.signin button').click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
 
     // The message has to arrive here. Letting a bad token through and showing an
     // empty reading list is indistinguishable from having read everything.
-    await expect(page.locator('.signin .error')).toContainText(/wrong username or password/i);
+    await expect(page.getByRole('alert')).toContainText(/wrong username or password/i);
     await expect(page.locator('.article-row')).toHaveCount(0);
   });
 
@@ -52,13 +52,13 @@ test.describe('signing in', () => {
     await page.goto('/');
     await page.locator('input[name=username]').fill('reader');
     await page.locator('input[name=password]').fill('right');
-    await page.locator('.signin button').click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.locator('.article-row').first()).toBeVisible();
 
     await page.reload();
     // Stored, so the reader is not asked again every time they open the app.
     await expect(page.locator('.article-row').first()).toBeVisible();
-    await expect(page.locator('.signin')).toHaveCount(0);
+    await expect(page.locator('input[name=password]')).toHaveCount(0);
   });
 
   test('no credential is left anywhere JavaScript can read', async ({ page }) => {
@@ -70,7 +70,7 @@ test.describe('signing in', () => {
     await page.goto('/');
     await page.locator('input[name=username]').fill('reader');
     await page.locator('input[name=password]').fill('hunter2');
-    await page.locator('.signin button').click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.locator('.article-row').first()).toBeVisible();
 
     // Four keys exist -- theme, density, photos, sidebar-collapsed -- and all
@@ -107,9 +107,9 @@ test.describe('losing the session', () => {
     // exists -- which is exactly how this passed locally and failed in CI.
     await page.route('**/api/v1/articles/*/vote', (r) =>
       r.fulfill({ status: 401, json: { error: 'revoked', status: 401 } }));
-    await page.getByRole('button', { name: 'Up' }).first().click();
+    await page.getByRole('button', { name: 'Like', exact: true }).first().click();
 
-    await expect(page.locator('.signin')).toBeVisible();
+    await expect(page.locator('input[name=password]')).toBeVisible();
     // Nothing to clear: the credential was never in the page's reach.
     // Four keys exist -- theme, density, photos, sidebar-collapsed -- and all
     // four are display preferences. The claim worth asserting is not how many
@@ -127,9 +127,9 @@ test.describe('losing the session', () => {
     await mockEverything(page, 500, { error: 'Internal error.', status: 500 });
     await page.goto('/');
 
-    await expect(page.locator('.error')).toContainText(/internal error/i);
+    await expect(page.getByRole('alert')).toContainText(/internal error/i);
     // A 500 is the server's problem, not the credential's.
-    await expect(page.locator('.signin')).toHaveCount(0);
+    await expect(page.locator('input[name=password]')).toHaveCount(0);
   });
 });
 
@@ -151,7 +151,7 @@ test('a reset password blocks the reading list until it is changed', async ({ pa
   });
   await page.goto('/');
 
-  await expect(page.locator('.forced-password')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Change your password' })).toBeVisible();
   await expect(page.locator('.article-row')).toHaveCount(0);
 
   await page.locator('input[autocomplete="current-password"]').fill('the-temp-one');
@@ -160,34 +160,28 @@ test('a reset password blocks the reading list until it is changed', async ({ pa
   await next.nth(1).fill('a-much-better-one');
   await page.getByRole('button', { name: 'Change password' }).click();
 
-  await expect(page.locator('.forced-password')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Change your password' })).toHaveCount(0);
   await expect(page.locator('.article-row').first()).toBeVisible();
 });
 
-test('the sidebar has a sign-out button, not just a keyboard shortcut', async ({ page }) => {
-  // It lived only in the command palette, so the way out of your own reader
-  // was a shortcut you had to already know about.
-  await signedIn(page);
-  await mockApi(page);
-  await page.goto('/');
-  await page.waitForSelector('.article-row');
-
-  // Asked of the page, not of the project name -- a name check silently skips
-  // on any new phone-sized project, and the failure then looks like a missing
-  // button rather than a test that forgot to open the drawer.
-  if (await page.locator('.drawer-toggle').isVisible()) {
-    await page.locator('.drawer-toggle').click();
-    await expect(page.locator('.sidebar')).toHaveClass(/open/);
-  }
-  const out = page.getByRole('button', { name: 'Sign out' });
-  await expect(out).toBeVisible();
-
-  const posted = page.waitForRequest((r) =>
-    r.url().includes('/auth/logout') && r.method() === 'POST');
+test('signing out goes back to sign-in', async ({ page }) => {
+  await openApp(page);
+  await visit(page, 'settings/profile');
+  const posted = page.waitForRequest((r) => r.url().includes('/auth/logout') && r.method() === 'POST');
   await page.route('**/api/v1/auth/logout', (r) => r.fulfill({ json: { ok: true } }));
-  await page.route('**/api/v1/me', (r) =>
-    r.fulfill({ status: 401, json: { error: 'Not signed in.', status: 401 } }));
-  await out.click();
+  await page.route('**/api/v1/me', (r) => r.fulfill({ status: 401, json: { error: 'Not signed in.', status: 401 } }));
+  await page.getByRole('button', { name: 'Sign out' }).click();
   await posted;
-  await expect(page.locator('form.signin')).toBeVisible();
+  await expect(page.locator('input[name=password]')).toBeVisible();
+});
+
+test('a server that cannot be reached is not a wrong password', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/v1/me', (r) => r.abort());
+  await page.goto('/');
+  await expect(page.getByText("Can't reach Better News")).toBeVisible();
+  await expect(page.locator('input[name=password]')).toHaveCount(0);
+  await signedIn(page);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('.article-row').first()).toBeVisible();
 });

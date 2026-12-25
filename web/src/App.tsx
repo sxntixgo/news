@@ -1,49 +1,59 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isNetworkError } from '@shared/api';
 import type { Article, FeedList, ListQuery, Me } from '@shared/api';
 import { api, setAuthFailureHandler } from './api/client';
 import { useArticles } from './api/useArticles';
 import { ArticleCard } from './components/ArticleCard';
-import { SingleStory } from './components/SingleStory';
-import { Reader } from './components/Reader';
 import { CommandPalette, type Command } from './components/CommandPalette';
+import { FeedTree, KeptRows } from './components/FeedTree';
+import { Reader } from './components/Reader';
 import { ShortcutsOverlay } from './components/ShortcutsOverlay';
-import { drawFavicon, askForNotificationsOnce, notifyHighScores } from './favicon';
-import { isEditableTarget } from './keyboard';
-import { watchConnectivity } from './pwa';
-import { useSwipe } from './useSwipe';
-import { applyTheme, loadTheme, setTheme, watchSystemTheme, type ThemePreference } from './theme';
+import { SingleStory } from './components/SingleStory';
+import { useToast } from './components/Toast';
+import { cx, Empty, Icon, Loading, Note, useMedia } from './daylight/ui';
+import { PageHead, Shell, useShell, useShellMode } from './daylight/Shell';
 import { applyDensity, loadDensity, setDensity, type Density } from './density';
+import { askForNotificationsOnce, drawFavicon, notifyHighScores } from './favicon';
+import { filterCount, filterTitle, type Filter } from './filter';
+import { isEditableTarget } from './keyboard';
 import { applyPhotos, loadPhotos, setPhotos, type Photos } from './photos';
-import { applyPhotoSide, loadPhotoSide, type PhotoSide } from './photoSide';
-import { applyTags, loadTags, setTags, type Tags } from './tags';
-import { Toolbar } from './components/Toolbar';
-import { Drawer } from './components/Drawer';
-import { ManageFeeds } from './screens/ManageFeeds';
-import { Profile } from './screens/Profile';
-import { Settings } from './screens/Settings';
-import { AdminUsers } from './screens/AdminUsers';
+import { applyPhotoSide, loadPhotoSide, setPhotoSide, type PhotoSide } from './photoSide';
+import { watchConnectivity } from './pwa';
 import { CallLog } from './screens/CallLog';
-import { Insights } from './screens/Insights';
-import { SignIn } from './screens/SignIn';
+import { FeedsPage } from './screens/FeedsPage';
 import { ForcedPasswordChange } from './screens/ForcedPasswordChange';
-import './App.css';
+import { Insights } from './screens/Insights';
+import { Settings } from './screens/Settings';
+import { SignIn } from './screens/SignIn';
+import { applyTags, loadTags, setTags, type Tags } from './tags';
+import { applyTheme, loadTheme, setTheme, watchSystemTheme, type ThemePreference } from './theme';
+import { useRefresh } from './useRefresh';
+import { useSwipe } from './useSwipe';
+import { useView } from './useView';
+
+/** The preferences of this device, all in Settings, View. */
+export interface ViewPrefs {
+  photos: Photos;
+  photoSide: PhotoSide;
+  density: Density;
+  tags: Tags;
+  sort: 'date' | 'score';
+  theme: ThemePreference;
+}
+
+/** From here the article opens beside the list. */
+const TWO_PANES = '(min-width: 1200px)';
 
 export default function App() {
-  // The cookie is HttpOnly, so the page cannot tell whether it is signed in by
-  // looking. Ask the server once instead.
+  // The cookie is HttpOnly, so the page cannot tell whether it is signed in by looking: it asks once.
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  // Distinct from `signedIn === false`. A server this browser cannot reach is
-  // not a signed-out reader, and conflating the two is how an untrusted
-  // certificate on a phone presented itself as a rejected password: /me failed
-  // at the transport layer, the shell concluded "signed out", and the sign-in
-  // form it offered could not reach the server either.
+  // Not the same as signed out. A server this browser cannot reach once looked like a rejected
+  // password: /me failed, the app said "signed out", and the form could not reach the server either.
   const [unreachable, setUnreachable] = useState(false);
   const [retries, setRetries] = useState(0);
+  const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
-    // Re-runs when signedIn flips, not just on mount: the first call 401s while
-    // signed out, and without asking again after login the app never learns who
-    // the reader is -- so admin-only controls stay hidden for an admin.
+    // Also after signing in: the first call answered 401, so nobody knows yet who the reader is.
     if (signedIn === false) return;
     api.me()
       .then((u) => { setMe(u); setSignedIn(true); setUnreachable(false); })
@@ -52,542 +62,404 @@ export default function App() {
         else { setUnreachable(false); setSignedIn(false); }
       });
   }, [signedIn, retries]);
+  // A 401 from anywhere goes back to sign-in instead of showing an empty list.
+  useEffect(() => setAuthFailureHandler(() => setSignedIn(false)), []);
+
+  const toast = useToast();
+  const mode = useShellMode();
+  const twoPanes = useMedia(TWO_PANES);
+  const { view, section, go } = useView();
+  const isAdmin = me?.role === 'admin';
+
+  const [prefs, setPrefs] = useState<ViewPrefs>(() => ({
+    photos: loadPhotos(), photoSide: loadPhotoSide(), density: loadDensity(), tags: loadTags(), sort: 'date', theme: loadTheme(),
+  }));
+  const changePrefs = useCallback((patch: Partial<ViewPrefs>) => {
+    if (patch.photos) setPhotos(patch.photos);
+    if (patch.photoSide) setPhotoSide(patch.photoSide);
+    if (patch.density) setDensity(patch.density);
+    if (patch.tags) setTags(patch.tags);
+    if (patch.theme) setTheme(patch.theme);
+    setPrefs((p) => ({ ...p, ...patch }));
+  }, []);
+  useEffect(() => {
+    applyPhotos(prefs.photos);
+    applyPhotoSide(prefs.photoSide);
+    applyDensity(prefs.density);
+    applyTags(prefs.tags);
+  }, [prefs]);
+  useEffect(() => {
+    applyTheme(prefs.theme);
+    return watchSystemTheme(() => prefs.theme);
+  }, [prefs.theme]);
+
   const [feeds, setFeeds] = useState<FeedList | null>(null);
-  const [feed, setFeed] = useState<number | undefined>();
-  // A folder (by id), read as one list. Never set together with `feed`.
-  const [folder, setFolder] = useState<number | undefined>();
-  const [saved, setSaved] = useState(false);
-  const [sort, setSort] = useState<'date' | 'score'>('date');
-  const [hidden, setHidden] = useState(false);
-  const [topic, setTopic] = useState<string | undefined>();
+  const [filter, setFilter] = useState<Filter>({});
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [text, setText] = useState('');
   const [search, setSearch] = useState('');
-  const [me, setMe] = useState<Me | null>(null);
-  // Bumped to force the list to refetch after a poll or a dismiss-all.
+  // Debounced: a request for every key would load the server for results nobody reads.
+  useEffect(() => {
+    const id = window.setTimeout(() => setSearch(text.trim()), 250);
+    return () => window.clearTimeout(id);
+  }, [text]);
+  /** Bumped to load the list again. */
   const [reloads, setReloads] = useState(0);
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
   const [focused, setFocused] = useState(-1);
+  const [reading, setReading] = useState<number | null>(null);
+  const [singleIndex, setSingleIndex] = useState(0);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
-  const [showFeeds, setShowFeeds] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
-  const [showUsers, setShowUsers] = useState(false);
-  const [showInsights, setShowInsights] = useState(false);
-  const [showLog, setShowLog] = useState(false);
-  const [theme, setThemeState] = useState<ThemePreference>(() => loadTheme());
-  const [density, setDensityState] = useState<Density>(() => loadDensity());
-  useEffect(() => applyDensity(density), [density]);
-  const [photos, setPhotosState] = useState<Photos>(() => loadPhotos());
-  useEffect(() => applyPhotos(photos), [photos]);
-  const [photoSide, setPhotoSideState] = useState<PhotoSide>(() => loadPhotoSide());
-  useEffect(() => applyPhotoSide(photoSide), [photoSide]);
-
-  const [tags, setTagsState] = useState<Tags>(() => loadTags());
-  useEffect(() => applyTags(tags), [tags]);
-  const [reading, setReading] = useState<number | null>(null);
-  // Single-story mode: App.tsx owns both the switch and the index, per the
-  // task 11 brief -- SingleStory itself holds no state about which story it
-  // is showing.
-  const [singleStoryMode, setSingleStoryMode] = useState(false);
-  const [singleIndex, setSingleIndex] = useState(0);
-  // At <=720px the carried-over stylesheet parks the sidebar off-screen and
-  // waits for `.open`. Carrying CSS across does not carry the JavaScript its
-  // rules assume, so without this the sidebar was not merely hidden on a phone
-  // -- it was unreachable, and no desktop viewport would ever show that.
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  // `.offline-bar` was carried over from the server stylesheet and styled all
-  // this time with nothing to show it.
   const [online, setOnline] = useState(true);
   useEffect(() => watchConnectivity(setOnline), []);
 
-  // A 401 from anywhere drops straight back to sign-in rather than leaving the
-  // reader staring at an empty list.
-  useEffect(() => setAuthFailureHandler(() => setSignedIn(false)), []);
-
-  const themeRef = useRef(theme);
-  themeRef.current = theme;
-  useEffect(() => {
-    applyTheme(theme);
-    return watchSystemTheme(() => themeRef.current);
-  }, [theme]);
-
-  const { articles, diagnosis, loading, error, loadMore, hasMore, patch } = useArticles(
-    { feed, folder, saved: saved || undefined, hidden: hidden || undefined, topic,
-      sort, limit: 50, reloads } as ListQuery & { reloads: number },
-    signedIn === true,
-    search,
-  );
+  const { feed, folder, saved, hidden, topic } = filter;
+  const query = { feed, folder, saved, hidden, topic, sort: prefs.sort, limit: 50, reloads } as ListQuery & { reloads: number };
+  const { articles, diagnosis, loading, error, loadMore, hasMore, patch } = useArticles(query, signedIn === true, search);
 
   /**
-   * The dismissed pile: the same list, asked for separately.
-   *
-   * A second `useArticles` rather than a flag threaded through the first. They
-   * page independently -- you can be four pages into the unread list and one
-   * page into the dismissed one -- and one hook holding two offsets and two
-   * end-of-list flags would be the same two lists with the seam hidden.
-   *
-   * `enabled` is what makes the button a button: nothing is fetched until the
-   * reader asks, so the common case costs no request at all.
+   * The dismissed articles are the same list, asked for separately: the two page on their own, and
+   * nothing is fetched until someone asks.
    */
   const [showDismissed, setShowDismissed] = useState(false);
-  const pile = useArticles(
-    { feed, folder, saved: saved || undefined, hidden: hidden || undefined, topic,
-      sort, limit: 50, dismissed: true, reloads } as ListQuery & { reloads: number },
-    signedIn === true && showDismissed,
-    '',
-  );
-
-  // Searching, the Hidden view and Saved are each their own answer to "what
-  // should I look at"; a dismissed pile underneath them is noise. Saved is the
-  // newest of the three and the strictest: it no longer applies the dismissed
-  // split at all, so a pile under it would be the same rows a second time. It
-  // also resets on any filter change, so the button does not stay open over a
-  // list it was never opened for.
+  const pile = useArticles({ ...query, dismissed: true }, signedIn === true && showDismissed, '');
+  // Search, Hidden and Saved are each their own answer to what to look at; Saved already holds dismissed ones.
   const offersDismissed = !search && !hidden && !saved;
-  useEffect(() => {
-    setShowDismissed(false);
-  }, [feed, folder, saved, hidden, topic, search]);
+  const patchPile = pile.patch;
+  // An article can be in either list, so both get the update: `patch` ignores ids it does not hold.
+  const patchBoth = useCallback((a: Article) => { patch(a); patchPile(a); }, [patch, patchPile]);
 
-  /**
-   * An updated article can belong to either list, so offer it to both.
-   *
-   * `patch` maps over its own rows and replaces by id, so the list that does
-   * not hold the article is unchanged -- cheaper and far less brittle than
-   * working out which list a card came from and threading that down.
-   */
-  const patchBoth = useCallback((updated: Article) => {
-    patch(updated);
-    pile.patch(updated);
-  }, [patch, pile.patch]);  // eslint-disable-line react-hooks/exhaustive-deps
-
-  // One scroll, two lists. The sentinel feeds the unread list until it runs
-  // out, then the pile -- which is what "keeps loading as the user scrolls"
-  // has to mean when the reader has already opened it.
+  // One scroll, two lists: the pile continues where the unread ones end.
+  const morePile = pile.loadMore;
   const moreToLoad = hasMore || (showDismissed && pile.hasMore);
   const loadNext = useCallback(() => {
     if (hasMore) loadMore();
-    else if (showDismissed) pile.loadMore();
-  }, [hasMore, loadMore, showDismissed, pile.loadMore]);  // eslint-disable-line react-hooks/exhaustive-deps
+    else if (showDismissed) morePile();
+  }, [hasMore, loadMore, showDismissed, morePile]);
+  const sentinel = useCallback((node: HTMLDivElement | null) => {
+    if (!node || !moreToLoad) return;
+    const io = new IntersectionObserver((entries) => { if (entries[0]?.isIntersecting) loadNext(); });
+    io.observe(node);
+    return () => io.disconnect();
+  }, [moreToLoad, loadNext]);
 
   useEffect(() => {
     if (signedIn) void api.feeds().then(setFeeds).catch(() => {});
   }, [signedIn, articles.length, reloads]);
-
-  useEffect(() => {
-    if (feeds) drawFavicon(feeds.unread);
-  }, [feeds, theme]);
-
+  useEffect(() => { if (feeds) drawFavicon(feeds.unread); }, [feeds]);
   useEffect(() => {
     if (signedIn !== true) return;
     askForNotificationsOnce();
-    // The server returns each high scorer once per reader, so polling it is
-    // enough -- there is nothing to remember here.
-    const tick = () =>
-      api.status().then((st) => notifyHighScores(st.high_score)).catch(() => {});
+    // The server names each high scorer once per reader, so there is nothing to remember here.
+    const tick = () => api.status().then((st) => notifyHighScores(st.high_score)).catch(() => {});
     void tick();
     const id = window.setInterval(tick, 120_000);
     return () => window.clearInterval(id);
   }, [signedIn]);
 
-  // Infinite scroll: load the next page when the sentinel scrolls into view.
-  const sentinel = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (!node || !moreToLoad) return;
-      const io = new IntersectionObserver((entries) => {
-        if (entries[0].isIntersecting) loadNext();
-      });
-      io.observe(node);
-      return () => io.disconnect();
-    },
-    [moreToLoad, loadNext],
-  );
+  const closeSearch = useCallback(() => { setSearchOpen(false); setText(''); setSearch(''); }, []);
+  /** Any other list: the row in focus, the open pile and the search belong to the old one. */
+  const choose = useCallback((next: Filter) => {
+    setFilter(next);
+    setFocused(-1);
+    setShowDismissed(false);
+    closeSearch();
+    setReading(null);
+    go('list');
+  }, [go, closeSearch]);
+  const openSearch = useCallback(() => {
+    go('list');
+    setSearchOpen(true);
+    document.getElementById('search')?.focus();
+  }, [go]);
+  const startSingle = useCallback(() => { setSingleIndex(0); setReading(null); go('one'); }, [go]);
+  const signOut = useCallback(() => { void api.logout().finally(() => setSignedIn(false)); }, []);
+  const go2 = useCallback((v: Parameters<typeof go>[0], s?: string) => { setReading(null); go(v, s); }, [go]);
 
-  const rows = articles;
+  const vote = useCallback((a: Article, value: 1 | -1) => {
+    void api.vote(a.id, value).then(patchBoth).catch(() => toast('Could not save your vote. Try again.', { tone: 'error' }));
+  }, [patchBoth, toast]);
+  const save = useCallback((a: Article) => {
+    void api.save(a.id).then(patchBoth).catch(() => toast('Could not save the article. Try again.', { tone: 'error' }));
+  }, [patchBoth, toast]);
+  const markAllRead = useCallback(async () => {
+    try {
+      const { dismissed } = await api.dismissAll({ feed, folder, saved, hidden, topic });
+      toast(dismissed === undefined ? 'Marked all read.' : `Marked ${dismissed} ${dismissed === 1 ? 'article' : 'articles'} read.`);
+      setReading(null);
+      reload();
+    } catch {
+      toast('Could not mark them read. Try again.', { tone: 'error' });
+    }
+  }, [feed, folder, saved, hidden, topic, toast, reload]);
+  const { refreshing, refresh } = useRefresh(
+    useCallback(() => { reload(); toast('Refreshed your feeds.'); }, [reload, toast]),
+    useCallback(() => toast('Could not refresh your feeds. Try again.', { tone: 'error' }), [toast]),
+  );
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      // Ctrl/Cmd-K works while typing; everything else must not.
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setShowPalette(true);
         return;
       }
-      if (e.key === 'Escape') {
-        setShowPalette(false);
-        setShowShortcuts(false);
-        setReading(null);
-        return;
-      }
-      if (isEditableTarget(e.target)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-      const current = rows[focused];
+      if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('.dl-overlay')) return;
+      if (e.key === '?') return setShowShortcuts(true);
+      if (e.key === '/') { e.preventDefault(); return openSearch(); }
+      if (view !== 'list') return;
+      const current = articles[focused];
       switch (e.key) {
-        case 'j':
-          e.preventDefault();
-          setFocused((i) => Math.min(i + 1, rows.length - 1));
-          break;
-        case 'k':
-          e.preventDefault();
-          setFocused((i) => Math.max(i - 1, 0));
-          break;
-        case 'l':
-          if (current) void api.vote(current.id, 1).then(patch).catch(() => {});
-          break;
-        case 'd':
-          if (current) void api.vote(current.id, -1).then(patch).catch(() => {});
-          break;
-        case 's':
-          if (current) void api.save(current.id).then(patch).catch(() => {});
-          break;
-        case 'o':
-          if (current) window.open(current.url, '_blank', 'noopener,noreferrer');
-          break;
-        case 'r':
-          if (current) setReading(current.id);
-          break;
-        case 'D':
-          e.preventDefault();
-          void api.dismissAll({ feed, folder, saved: saved || undefined,
-                                hidden: hidden || undefined, topic })
-            .then(() => setReloads((n) => n + 1))
-            .catch(() => {});
-          break;
-        case '/': {
-          e.preventDefault();
-          // The field is behind a button at phone width, and focusing a hidden
-          // input silently does nothing -- so open it the way a reader would.
-          // Asked of the element rather than of the viewport: whether it is on
-          // screen is a CSS decision, and this should not hold a second copy
-          // of it.
-          const box = document.getElementById('search') as HTMLInputElement | null;
-          if (box && box.offsetParent !== null) box.focus();
-          else document.querySelector<HTMLButtonElement>('.search-toggle')?.click();
-          break;
-        }
-        case '?':
-          setShowShortcuts(true);
-          break;
+        case 'Escape': setReading(null); break;
+        case 'j': e.preventDefault(); setFocused((i) => Math.min(i + 1, articles.length - 1)); break;
+        case 'k': e.preventDefault(); setFocused((i) => Math.max(i - 1, 0)); break;
+        case 'l': if (current) vote(current, 1); break;
+        case 'd': if (current) vote(current, -1); break;
+        case 's': if (current) save(current); break;
+        case 'o': if (current) window.open(current.url, '_blank', 'noopener,noreferrer'); break;
+        case 'r': if (current) setReading(current.id); break;
+        case 'D': e.preventDefault(); void markAllRead(); break;
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [rows, focused, patch, feed, folder, saved, hidden, topic]);
+  }, [articles, focused, view, vote, save, markAllRead, openSearch]);
 
   useSwipe(
-    useCallback((id: number) => { void api.vote(id, 1).then(patch).catch(() => {}); }, [patch]),
-    useCallback((id: number) => { void api.dismiss(id).then(patch).catch(() => {}); }, [patch]),
+    useCallback((id: number) => { void api.vote(id, 1).then(patchBoth).catch(() => {}); }, [patchBoth]),
+    useCallback((id: number) => { void api.dismiss(id).then(patchBoth).catch(() => {}); }, [patchBoth]),
     signedIn === true,
   );
 
-  // A filter change makes the old index meaningless.
-  useEffect(() => setFocused(-1), [feed, folder, saved, hidden, topic, search]);
+  // Going through the stories one at a time loads the next page before it runs out.
+  useEffect(() => {
+    if (view === 'one' && hasMore && singleIndex >= articles.length - 3) loadMore();
+  }, [view, hasMore, singleIndex, articles.length, loadMore]);
 
   const commands = useMemo<Command[]>(() => [
-    { id: 'all', label: 'Go to all feeds',
-      run: () => { setFolder(undefined); setFeed(undefined); setSaved(false); setHidden(false); } },
-    { id: 'saved', label: 'Go to saved articles',
-      run: () => { setFolder(undefined); setSaved(true); setFeed(undefined); setHidden(false); } },
-    { id: 'hidden', label: 'Go to hidden articles',
-      run: () => { setFolder(undefined); setHidden(true); setSaved(false); setFeed(undefined); } },
-    { id: 'search', label: 'Search articles',
-      run: () => document.getElementById('search')?.focus() },
-    { id: 'sort-date', label: 'Sort by date', run: () => setSort('date') },
-    { id: 'sort-score', label: 'Sort by score', run: () => setSort('score') },
-    { id: 'density', label: 'Toggle compact list (hides summaries)',
-      run: () => {
-        const next = density === 'compact' ? 'comfortable' : 'compact';
-        setDensity(next);
-        setDensityState(next);
-      } },
-    { id: 'photos', label: 'Toggle article photos',
-      run: () => setPhotosState((p) => { const n = p === 'on' ? 'off' : 'on'; setPhotos(n); return n; }) },
-    { id: 'tags', label: 'Toggle article tags',
-      run: () => setTagsState((t) => { const n = t === 'on' ? 'off' : 'on'; setTags(n); return n; }) },
-    { id: 'theme-light', label: 'Theme: light', run: () => { setTheme('light'); setThemeState('light'); } },
-    { id: 'theme-dark', label: 'Theme: dark', run: () => { setTheme('dark'); setThemeState('dark'); } },
-    { id: 'theme-system', label: 'Theme: follow the system', run: () => { setTheme('system'); setThemeState('system'); } },
-    { id: 'profile', label: 'Open your profile', run: () => setShowProfile(true) },
-    { id: 'feeds', label: 'Manage feeds', run: () => setShowFeeds(true) },
-    // Offered only to an admin. Every endpoint behind it checks again -- this
-    // is about not showing a reader a door that answers 403.
-    ...(me?.role === 'admin'
-      ? [
-          { id: 'settings', label: 'Open server settings', run: () => setShowSettings(true) },
-          { id: 'users', label: 'Manage users', run: () => setShowUsers(true) },
-          { id: 'insights', label: 'Open your stats', run: () => setShowInsights(true) },
-          { id: 'ollama-log', label: 'Open the Ollama log', run: () => setShowLog(true) },
-        ]
-      : []),
-    { id: 'signout', label: 'Sign out', run: () => { void api.logout().finally(() => setSignedIn(false)); } },
+    { id: 'all', label: 'Go to all feeds', run: () => choose({}) },
+    { id: 'saved', label: 'Go to saved articles', run: () => choose({ saved: true }) },
+    { id: 'hidden', label: 'Go to hidden articles', run: () => choose({ hidden: true }) },
+    { id: 'one', label: 'Read one at a time', run: startSingle },
+    { id: 'search', label: 'Search articles', run: openSearch },
+    { id: 'sort-date', label: 'Sort by date', run: () => changePrefs({ sort: 'date' }) },
+    { id: 'sort-score', label: 'Sort by score', run: () => changePrefs({ sort: 'score' }) },
+    { id: 'density', label: prefs.density === 'compact' ? 'Show summaries in the list' : 'Make the list compact',
+      run: () => changePrefs({ density: prefs.density === 'compact' ? 'comfortable' : 'compact' }) },
+    { id: 'photos', label: prefs.photos === 'on' ? 'Hide photos' : 'Show photos',
+      run: () => changePrefs({ photos: prefs.photos === 'on' ? 'off' : 'on' }) },
+    { id: 'tags', label: prefs.tags === 'on' ? 'Hide tags' : 'Show tags',
+      run: () => changePrefs({ tags: prefs.tags === 'on' ? 'off' : 'on' }) },
+    { id: 'theme-light', label: 'Use the light theme', run: () => changePrefs({ theme: 'light' }) },
+    { id: 'theme-dark', label: 'Use the dark theme', run: () => changePrefs({ theme: 'dark' }) },
+    { id: 'theme-system', label: 'Use the theme of this device', run: () => changePrefs({ theme: 'system' }) },
+    { id: 'profile', label: 'Open your profile', run: () => go2('settings', 'profile') },
+    { id: 'feeds', label: 'Manage feeds', run: () => go2('settings', 'feeds') },
+    // Only for an admin. The server checks again: this is about not showing a door that answers 403.
+    ...(isAdmin ? [
+      { id: 'settings', label: 'Open server settings', run: () => go2('settings', 'server') },
+      { id: 'users', label: 'Manage users', run: () => go2('settings', 'users') },
+      { id: 'insights', label: 'Open your stats', run: () => go2('stats') },
+      { id: 'log', label: 'Open the model log', run: () => go2('log') },
+    ] : []),
+    { id: 'signout', label: 'Sign out', run: signOut },
     { id: 'shortcuts', label: 'Show keyboard shortcuts', run: () => setShowShortcuts(true) },
-    ...(feeds?.feeds ?? []).map((f) => ({
-      id: `feed-${f.id}`, label: `Go to ${f.title}`,
-      run: () => { setFolder(undefined); setFeed(f.id); setSaved(false); setHidden(false); },
-    })),
-    ...(feeds?.folders ?? []).map((d) => ({
-      id: `folder-${d.id}`, label: `Go to folder ${d.name}`,
-      run: () => { setFolder(d.id); setFeed(undefined); setSaved(false); setHidden(false); },
-    })),
-  ], [feeds, me, density]);
+    ...(feeds?.feeds ?? []).map((f) => ({ id: `feed-${f.id}`, label: `Go to ${f.title}`, run: () => choose({ feed: f.id }) })),
+    ...(feeds?.folders ?? []).map((d) => ({ id: `folder-${d.id}`, label: `Go to folder ${d.name}`, run: () => choose({ folder: d.id }) })),
+  ], [feeds, isAdmin, prefs, choose, startSingle, openSearch, changePrefs, go2, signOut]);
 
-  // Checked before "signed out", because a page served from the service
-  // worker's cache looks identical to a live one: `navigator.onLine` is true on
-  // a phone that has wifi but cannot reach *this* server, so nothing else here
-  // would say the app is talking to no one.
+  const feedName = useCallback((a: Article) => feeds?.feeds.find((f) => f.id === a.feed_id)?.title, [feeds]);
+
+  // Before "signed out": a page from the service worker's cache looks like a live one.
   if (unreachable) {
     return (
-      <div className="unreachable" role="alert">
-        <h1>Can't reach Better News</h1>
-        <p>
-          This page loaded from an offline copy. Signing in, and everything
-          else, needs a working connection to the server.
-        </p>
-        <button type="button" onClick={() => setRetries((n) => n + 1)}>
-          Try again
-        </button>
+      <div className="dl-signin">
+        <main role="alert">
+          <Empty icon="network" title="Can't reach Better News"
+                 action={<button type="button" className="dl-btn is-primary" onClick={() => setRetries((n) => n + 1)}>Try again</button>}>
+            This page is an offline copy. Signing in, and everything else, needs a connection to the server.
+          </Empty>
+        </main>
       </div>
     );
   }
-  if (signedIn === null) return <p className="loading">Loading…</p>;
+  if (signedIn === null) return <div className="dl-signin"><Loading rows={0} label="Loading…" /></div>;
   if (!signedIn) return <SignIn onDone={() => setSignedIn(true)} />;
-  // Before anything else a reset account can reach. The server used to enforce
-  // this with an app-wide redirect to the profile page; with that UI gone, this
-  // is the only thing between a reset password and the reading list.
+  // Before anything else an account with a reset password can reach.
   if (me?.must_change_password) {
-    return (
-      <ForcedPasswordChange
-        username={me.username}
-        // null, not true: it re-runs the /me effect, which is what clears the
-        // flag here. It also covers the sign-out button, whose /me then 401s.
-        onDone={() => setSignedIn(null)}
-      />
+    // null, not true: it asks /me again, which clears the flag, or signs out.
+    return <ForcedPasswordChange username={me.username} onDone={() => setSignedIn(null)} />;
+  }
+
+  /** The server names a kind of problem; this app decides which page fixes it. */
+  function fixDiagnosis(kind: string) {
+    if (kind === 'no_feeds') return go2('settings', 'feeds');
+    if (kind === 'all_hidden') return choose({ hidden: true });
+    if (kind === 'not_polled') {
+      void api.poll().then(reload).catch(() => toast('Could not refresh your feeds. Try again.', { tone: 'error' }));
+      return;
+    }
+    return go2('settings', 'server');
+  }
+
+  const onList = view === 'list';
+  const shown = onList && !search ? filter : null;
+  const listed = reading === null ? undefined : (articles.find((a) => a.id === reading) ?? pile.articles.find((a) => a.id === reading));
+  const readerKind = mode === 'phone' ? 'page' : twoPanes && onList ? 'pane' : 'panel';
+  const reader = reading !== null && (
+    <Reader key={reading} id={reading} listed={listed} kind={readerKind} feedName={feedName}
+            onLoaded={patchBoth} onVote={vote} onSave={save} onClose={() => setReading(null)} />
+  );
+  const card = (a: Article, i?: number) => (
+    <ArticleCard key={a.id} article={a} focused={i !== undefined && i === focused} current={a.id === reading}
+                 onOpen={(x) => setReading(x.id)} onVote={vote} onSave={save} feedName={feedName(a)}
+                 onTopic={(t) => choose({ ...filter, topic: t })} />
+  );
+
+  const title = search ? 'Search' : filterTitle(filter, feeds);
+  const count = search ? undefined : filterCount(filter, feeds);
+  const heading = <>{title} {count !== undefined && <small className="count">{count}</small>}</>;
+  const tools = {
+    refresh: isAdmin && (
+      <button type="button" className="dl-iconbtn" aria-label={refreshing ? 'Refreshing' : 'Refresh'} title="Refresh" disabled={refreshing} onClick={() => void refresh()}>
+        <Icon name="refresh" className={refreshing ? 'is-turning' : undefined} />
+      </button>
+    ),
+    settings: (
+      <button type="button" className="dl-iconbtn" aria-label="View settings" title="View settings" onClick={() => go2('settings', 'view')}><Icon name="settings" /></button>
+    ),
+    // It marks the open list, not the results of a search, so it rests while searching.
+    allRead: (
+      <button type="button" className={mode === 'phone' ? undefined : 'dl-iconbtn'} aria-label="Mark all read" title="Mark all read" disabled={!!search} onClick={() => void markAllRead()}>
+        <Icon name="allread" />
+      </button>
+    ),
+  };
+
+  const list = (
+    <>
+      {searchOpen && (
+        <div className="dl-search clearable">
+          <Icon name="search" />
+          <input id="search" className="dl-input" type="search" aria-label="Search articles" placeholder="Search articles" autoComplete="off" autoFocus
+                 value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') closeSearch(); }} />
+          <button type="button" className="dl-iconbtn" aria-label="Close search" onClick={closeSearch}><Icon name="close" size={20} /></button>
+        </div>
+      )}
+      {topic && !search && (
+        <div className="chips">
+          <button type="button" className="dl-btn chip" aria-label={`Remove filter ${topic}`} onClick={() => choose({ ...filter, topic: undefined })}>
+            {topic}<Icon name="close" size={18} />
+          </button>
+        </div>
+      )}
+      {error && <Note tone="err" role="alert" action={<button type="button" className="dl-btn" onClick={reload}>Try again</button>}>{error}</Note>}
+      <div id="article-list">
+        {articles.map((a, i) => card(a, i))}
+        {loading && <Loading rows={articles.length ? 1 : 5} height={96} label="Loading articles…" />}
+        {!loading && articles.length === 0 && !error && (
+          search ? <Empty icon="search" title="Nothing found">No article matches “{search}”.</Empty>
+          // The server says why. A bare "nothing to read" is how a wrong model went unnoticed three times.
+          : diagnosis ? (
+            <Empty icon="paper" title={diagnosis.title}
+                   // Not for a plain reader when only an admin can fix it: a button that answers 403 looks broken.
+                   action={diagnosis.action && (!diagnosis.admin_only || isAdmin) && (
+                     <button type="button" className="dl-btn is-primary" onClick={() => fixDiagnosis(diagnosis.kind)}>{diagnosis.action}</button>
+                   )}>
+              {diagnosis.detail}
+            </Empty>
+          ) : <Empty icon="paper" title="Nothing to read">New articles show up here.</Empty>
+        )}
+        {/* Only once the unread ones have run out: more of what you dealt with must not be in the way. */}
+        {offersDismissed && !hasMore && !loading && !error && (showDismissed ? (
+          <>
+            <h2 className="pile">Dismissed</h2>
+            {pile.articles.map((a) => card(a))}
+            {pile.loading && <Loading rows={1} height={96} />}
+            {!pile.loading && pile.articles.length === 0 && <p className="dl-muted pilenote">No dismissed articles.</p>}
+          </>
+        ) : <button type="button" className="dl-btn pilebtn" onClick={() => setShowDismissed(true)}>Show dismissed articles</button>)}
+        <div ref={sentinel} />
+      </div>
+    </>
+  );
+  const floating = mode !== 'phone' && (
+    <div className="listtools">
+      <div role="toolbar" aria-label="List">
+        <button type="button" className="dl-iconbtn" aria-label="Search" title="Search" aria-expanded={searchOpen} onClick={() => (searchOpen ? closeSearch() : openSearch())}><Icon name="search" /></button>
+        {tools.refresh}{tools.settings}<i />{tools.allRead}
+      </div>
+    </div>
+  );
+
+  let page;
+  if (view === 'one') {
+    page = (
+      <SingleStory articles={articles} index={singleIndex} feedName={feedName} onAdvance={setSingleIndex}
+                   onVote={vote} onSave={save} onOpen={(a) => setReading(a.id)} onExit={() => go2('list')} />
+    );
+  } else if (view === 'feeds') {
+    page = <FeedsPage feeds={feeds} filter={filter} isAdmin={isAdmin} onChoose={choose} go={go2} />;
+  } else if (view === 'stats' && isAdmin) page = <Insights />;
+  else if (view === 'log' && isAdmin) page = <CallLog onBack={() => go2('settings', 'server')} />;
+  else if (view === 'settings' && me) {
+    page = <Settings section={section} me={me} prefs={prefs} onPrefs={changePrefs} go={go2} onSignOut={signOut}
+                     onShortcuts={() => setShowShortcuts(true)} onChanged={reload} />;
+  } else if (twoPanes) {
+    page = (
+      <div className="panes">
+        <section className="listpane" aria-label="Articles">
+          <div className="scroll"><h1>{heading}</h1>{list}</div>
+          {floating}
+        </section>
+        {reader || <section className="readerpane is-empty" aria-label="Article">{articles.length > 0 && <Empty icon="paper" title="Pick an article">It opens here.</Empty>}</section>}
+      </div>
+    );
+  } else {
+    page = (
+      <>
+        <PageHead title={heading} aside={mode === 'phone' && <>{tools.refresh}{tools.settings}</>} />
+        {list}
+        {floating}
+      </>
     );
   }
 
-  // Maps the server's diagnosis to a screen. The server names a label, not a
-  // URL: it has no idea this client is modal-based rather than page-based.
-  function runDiagnosisAction(kind: string) {
-    if (kind === 'no_feeds') return setShowFeeds(true);
-    if (kind === 'all_hidden') return setHidden(true);
-    // Same call the toolbar's Refresh makes; the list refetches when it lands.
-    if (kind === 'not_polled') {
-      void api.poll().then(() => setReloads((n) => n + 1)).catch(() => {});
-      return;
-    }
-    return setShowSettings(true);   // every Ollama and model problem
-  }
-
-  const vote = (a: Article, value: 1 | -1) =>
-    api.vote(a.id, value).then(patchBoth).catch(() => {});
-  const save = (a: Article) => api.save(a.id).then(patchBoth).catch(() => {});
-
-  // Choosing anything closes the drawer: on a phone the list is behind it.
-  const choose = (fn: () => void) => {
-    // Any choice leaves the folder; choosing a folder sets it again inside `fn`.
-    setFolder(undefined);
-    fn();
-    setTopic(undefined);
-    setSearch('');
-    setDrawerOpen(false);
-  };
-
-  // What the compact header calls the current list -- the same choice the
-  // sidebar highlights, spelled out for a reader who has not opened it.
-  const headerTitle = saved
-    ? 'Saved articles'
-    : hidden
-      ? 'Hidden'
-      : feed
-        ? (feeds?.feeds.find((f) => f.id === feed)?.title ?? 'Feed')
-        : folder !== undefined
-          ? (feeds?.folders.find((d) => d.id === folder)?.name ?? 'Folder')
-          : 'All feeds';
-
   return (
-    <div className="site-layout">
-      <div
-        className={`drawer-scrim ${drawerOpen ? 'visible' : ''}`}
-        onClick={() => setDrawerOpen(false)}
-      />
-
-      <Drawer
-        drawerOpen={drawerOpen}
-        me={me}
-        feeds={feeds}
-        feed={feed}
-        folder={folder}
-        saved={saved}
-        hidden={hidden}
-        photos={photos}
-        photoSide={photoSide}
-        tags={tags}
-        density={density}
-        sort={sort}
-        theme={theme}
-        choose={choose}
-        setFeed={setFeed}
-        setFolder={setFolder}
-        setSaved={setSaved}
-        setHidden={setHidden}
-        setSingleStoryMode={setSingleStoryMode}
-        setSingleIndex={setSingleIndex}
-        setShowFeeds={setShowFeeds}
-        setShowInsights={setShowInsights}
-        setPhotosState={setPhotosState}
-        setPhotoSideState={setPhotoSideState}
-        setTagsState={setTagsState}
-        setDensityState={setDensityState}
-        setSort={setSort}
-        setThemeState={setThemeState}
-        setShowProfile={setShowProfile}
-        setShowUsers={setShowUsers}
-        setShowSettings={setShowSettings}
-        setShowLog={setShowLog}
-        setShowShortcuts={setShowShortcuts}
-        setSignedIn={setSignedIn}
-      />
-
-      <main className="site-content">
-        {!online && (
-          <div className="offline-bar" role="status">
-            Offline — showing what is already loaded. Votes and saves will fail
-            until you reconnect.
-          </div>
-        )}
-        {/* Single-story mode replaces the header and the
-            list with one full-height dark shell -- an alternative to the
-            list, not layered on top of it. The drawer and its "One at a
-            time" entry point are untouched, so `Feeds` here (or running out
-            of stories) is the only way back. */}
-        {singleStoryMode ? (
-          <SingleStory
-            articles={rows}
-            index={singleIndex}
-            feedName={(a) => feeds?.feeds.find((f) => f.id === a.feed_id)?.title}
-            onAdvance={setSingleIndex}
-            onVote={vote}
-            onOpen={(a) => setReading(a.id)}
-            onExit={() => setSingleStoryMode(false)}
-          />
-        ) : (
-          <>
-            <Toolbar
-              drawerOpen={drawerOpen}
-              search={search}
-              onSearch={setSearch}
-              canPoll={me?.role === 'admin'}
-              onRefreshed={() => setReloads((n) => n + 1)}
-              onDismissAll={async () => {
-                await api.dismissAll({ feed, folder, saved: saved || undefined,
-                                       hidden: hidden || undefined, topic });
-                setReloads((n) => n + 1);
-              }}
-              title={headerTitle}
-              unread={feeds?.unread ?? 0}
-              onOpenDrawer={() => setDrawerOpen((v) => !v)}
-            />
-
-            <div id="article-list">
-              {error && <p className="error">{error}</p>}
-              {articles.map((a, i) => (
-                <ArticleCard
-                  key={a.id}
-                  article={a}
-                  focused={i === focused}
-                  onOpen={(x) => setReading(x.id)}
-                  onVote={vote}
-                  onSave={save}
-                  onTopic={(t) => { setTopic(t); setSearch(''); }}
-                  // The shell already holds the feed list for the sidebar; the article
-                  // itself only carries feed_id.
-                  feedName={feeds?.feeds.find((f) => f.id === a.feed_id)?.title}
-                />
-              ))}
-              {loading && <p className="loading">Loading…</p>}
-              {!loading && articles.length === 0 && !error && (
-                // The server says why. "Nothing to read" on its own is how a
-                // misconfigured model went unnoticed three times.
-                diagnosis ? (
-                  <div className={`empty diagnosis diagnosis-${diagnosis.kind}`}>
-                    <h2>{diagnosis.title}</h2>
-                    <p>{diagnosis.detail}</p>
-                    {/* Withheld from a plain reader: there is nothing they can do
-                        about an unreachable Ollama, and a button that 403s reads
-                        as breakage rather than as a permission. */}
-                    {diagnosis.action && (!diagnosis.admin_only || me?.role === 'admin') && (
-                      <button onClick={() => runDiagnosisAction(diagnosis.kind)}>
-                        {diagnosis.action}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <p className="empty">Nothing to read.</p>
-                )
-              )}
-              {/* The dismissed pile, under everything else and behind a press.
-                  Only offered once the unread list has actually run out -- a
-                  button to load more of what you have dealt with, above things you
-                  have not, would be in the way. */}
-              {offersDismissed && !hasMore && !loading && (
-                showDismissed ? (
-                  <>
-                    <h2 className="pile-heading">Dismissed</h2>
-                    {pile.articles.map((a) => (
-                      <ArticleCard
-                        key={a.id}
-                        article={a}
-                        onOpen={(x) => setReading(x.id)}
-                        onVote={vote}
-                        onSave={save}
-                        onTopic={(t) => { setTopic(t); setSearch(''); }}
-                        // The shell already holds the feed list for the sidebar; the article
-                        // itself only carries feed_id.
-                        feedName={feeds?.feeds.find((f) => f.id === a.feed_id)?.title}
-                      />
-                    ))}
-                    {pile.loading && <p className="loading">Loading…</p>}
-                    {!pile.loading && pile.articles.length === 0 && (
-                      <p className="empty">Nothing dismissed.</p>
-                    )}
-                  </>
-                ) : (
-                  <button className="pile-toggle" onClick={() => setShowDismissed(true)}>
-                    Show dismissed articles
-                  </button>
-                )
-              )}
-              <div ref={sentinel} />
-            </div>
-          </>
-        )}
-      </main>
-
-      {reading !== null && <Reader id={reading} onClose={() => setReading(null)} />}
-      {showProfile && me && <Profile me={me} onClose={() => setShowProfile(false)} />}
-      {showFeeds && (
-        <ManageFeeds isAdmin={me?.role === 'admin'} onClose={() => {
-          setShowFeeds(false);
-          setReloads((n) => n + 1);   // feeds may have changed the list
-        }} />
-      )}
-      {showSettings && me?.role === 'admin' && (
-        <Settings onClose={() => {
-          setShowSettings(false);
-          setReloads((n) => n + 1);   // de-clickbait and padding change the list
-        }} />
-      )}
-      {showUsers && me?.role === 'admin' && (
-        <AdminUsers onClose={() => setShowUsers(false)} />
-      )}
-      {showInsights && me?.role === 'admin' && (
-        <Insights onClose={() => setShowInsights(false)} />
-      )}
-      {showLog && me?.role === 'admin' && <CallLog onClose={() => setShowLog(false)} />}
+    <>
+      <Shell
+        app="news"
+        mainClassName={cx(onList && twoPanes && 'has-panes', onList && !twoPanes && 'is-list')}
+        navigate={(href) => { window.location.hash = href.slice(1); }}
+        nav={[
+          { key: 'feeds', node: <InSidebar>{(close) => <FeedTree feeds={feeds} filter={shown} onChoose={(f) => { close(); choose(f); }} />}</InSidebar> },
+          { key: 'kept', node: <InSidebar>{(close) => <KeptRows feeds={feeds} filter={shown} onChoose={(f) => { close(); choose(f); }} />}</InSidebar> },
+          { label: 'One at a time', icon: 'cards', href: '#one', current: view === 'one', onClick: startSingle },
+          ...(isAdmin ? [{ label: 'Your stats', icon: 'bars' as const, href: '#stats', current: view === 'stats', onClick: () => go2('stats') }] : []),
+        ]}
+        settings={{ label: 'Settings', icon: 'settings', href: '#settings', current: view === 'settings' || view === 'log', onClick: () => go2('settings') }}
+        bar={view === 'one' ? null : [
+          { label: 'Articles', icon: 'paper', href: '#', current: onList && !searchOpen, onClick: () => { closeSearch(); go2('list'); } },
+          { label: 'Feeds', icon: 'feeds', href: '#feeds', current: !onList, onClick: () => go2('feeds') },
+          { label: 'Search', icon: 'search', href: '#search', current: onList && searchOpen, onClick: openSearch },
+          { label: 'One at a time', icon: 'cards', href: '#one', onClick: startSingle },
+        ]}
+        iconsOnly
+        barEnd={tools.allRead}
+      >
+        {!online && <Note tone="warn" role="status">You are offline. You see what was already loaded; votes and saves need a connection.</Note>}
+        {page}
+      </Shell>
+      {!(onList && twoPanes) && reader}
       {showShortcuts && <ShortcutsOverlay onClose={() => setShowShortcuts(false)} />}
-      {showPalette && (
-        <CommandPalette commands={commands} onClose={() => setShowPalette(false)} />
-      )}
-    </div>
+      {showPalette && <CommandPalette commands={commands} onClose={() => setShowPalette(false)} />}
+    </>
   );
 }
 
+/** Content of our own in the sidebar has to close it itself on tablets. */
+function InSidebar({ children }: { children: (close: () => void) => React.ReactNode }) {
+  return children(useShell().closeSidebar);
+}

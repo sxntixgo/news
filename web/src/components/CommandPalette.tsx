@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal } from './Modal';
+import { useEffect, useRef, useState } from 'react';
+import { cx, Icon, Overlay } from '../daylight/ui';
 
 export interface Command {
   id: string;
@@ -7,81 +7,84 @@ export interface Command {
   run: () => void;
 }
 
-/**
- * Ctrl/⌘ K.
- *
- * The point is not speed for the author — it is that every action has a name a
- * reader can find by typing part of it, instead of hunting the sidebar. It is
- * also the cheapest way to make a feature discoverable without adding a button
- * to a toolbar that is already full.
- */
-export function CommandPalette({
-  commands,
-  onClose,
-}: {
-  commands: Command[];
-  onClose: () => void;
-}) {
-  const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
+interface CommandPaletteProps {
+  commands: Command[]
+  onClose: () => void
+}
 
-  useEffect(() => input.current?.focus(), []);
+export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
+  const [query, setQuery] = useState('')
+  const [highlightIndex, setHighlightIndex] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return commands;
-    return commands.filter((c) => c.label.toLowerCase().includes(q));
-  }, [commands, query]);
+  const filtered = commands.filter((cmd) =>
+    cmd.label.toLowerCase().includes(query.toLowerCase()),
+  )
 
-  // Reset the highlight when the list changes under it, or Enter runs whatever
-  // happens to sit at a stale index.
-  useEffect(() => setActive(0), [query]);
+  // Autofocus the search input when palette opens
+  useEffect(() => {
+    inputRef.current?.focus()
+  }, [])
 
-  function onKeyDown(e: React.KeyboardEvent) {
+  function runHighlighted() {
+    const target = filtered[highlightIndex] ?? filtered[0]
+    if (target) {
+      target.run()
+      onClose()
+    }
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActive((i) => Math.min(i + 1, matches.length - 1));
+      e.preventDefault()
+      setHighlightIndex((i) => Math.min(i + 1, filtered.length - 1))
     } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActive((i) => Math.max(i - 1, 0));
+      e.preventDefault()
+      setHighlightIndex((i) => Math.max(i - 1, 0))
     } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const cmd = matches[active];
-      if (cmd) {
-        cmd.run();
-        onClose();
-      }
+      e.preventDefault()
+      runHighlighted()
     }
   }
 
   return (
-    <Modal onClose={onClose} ariaLabel="Command palette" className="command-palette">
-      <input
-        ref={input}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={onKeyDown}
-        placeholder="Type a command…"
-        aria-label="Command"
-      />
-      <ul>
-        {matches.map((c, i) => (
-          <li key={c.id}>
+    <Overlay kind="dialog" label="Command palette" onClose={onClose} className="palette">
+      <div onKeyDown={handleKeyDown}>
+        <div className="dl-search">
+          <Icon name="search" />
+          <input
+            ref={inputRef}
+            className="dl-input"
+            aria-label="Command palette search"
+            placeholder="Type a command"
+            value={query}
+            onChange={(e) => {
+              // Reset highlight when the filter changes
+              setQuery(e.target.value)
+              setHighlightIndex(0)
+            }}
+          />
+        </div>
+        <div className="dl-menu keymenu" role="listbox" aria-label="Commands">
+          {filtered.length === 0 && <p className="dl-muted">No commands match</p>}
+          {filtered.map((cmd, idx) => (
             <button
-              className={`command-item ${i === active ? 'active' : ''}`}
-              onMouseEnter={() => setActive(i)}
+              key={cmd.id}
+              type="button"
+              role="option"
+              aria-selected={idx === highlightIndex}
+              className={cx(idx === highlightIndex && 'is-hover')}
               onClick={() => {
-                c.run();
-                onClose();
+                cmd.run()
+                onClose()
               }}
+              onMouseEnter={() => setHighlightIndex(idx)}
             >
-              {c.label}
+              {cmd.label}
             </button>
-          </li>
-        ))}
-        {matches.length === 0 && <li className="muted">Nothing matches.</li>}
-      </ul>
-    </Modal>
-  );
+          ))}
+        </div>
+      </div>
+    </Overlay>
+  )
 }
