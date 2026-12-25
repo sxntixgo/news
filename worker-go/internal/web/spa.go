@@ -80,11 +80,11 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "index.html", info.ModTime(), f)
 }
 
-// openDistFile opens a cleaned slash name under dist. path.Clean ran already, so no ".." can
-// escape; anything that is not a plain regular file — missing, a directory (no listings),
-// unreadable — reports false and the caller falls back to index.html.
+// openDistFile opens a cleaned slash name under dist. os.OpenInRoot refuses a name, or a symlink,
+// that leads out of it; anything that is not a plain regular file — missing, a directory (no
+// listings), unreadable — reports false and the caller falls back to index.html.
 func openDistFile(dist, name string) (*os.File, os.FileInfo, bool) {
-	f, err := os.Open(filepath.Join(dist, filepath.FromSlash(name)))
+	f, err := os.OpenInRoot(dist, filepath.FromSlash(name))
 	if err != nil {
 		return nil, nil, false
 	}
