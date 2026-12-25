@@ -169,7 +169,8 @@ def test_a_bad_authorization_header_is_401_not_the_cookie(admin):
 def test_admin_endpoints_are_403_for_readers(reader):
     for method, path in (("GET", "/api/v1/admin/users"), ("POST", "/api/v1/poll"),
                          ("GET", "/api/v1/settings/reader"), ("GET", "/api/v1/insights"),
-                         ("GET", "/api/v1/ollama-log")):
+                         ("GET", "/api/v1/ollama-log"), ("GET", "/api/v1/settings/sso"),
+                         ("POST", "/api/v1/settings/sso"), ("POST", "/api/v1/settings/sso/test")):
         assert_error(reader.request(method, path, json={}), 403)
 
 

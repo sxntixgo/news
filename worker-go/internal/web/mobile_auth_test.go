@@ -223,7 +223,7 @@ func newMobileIdP(t *testing.T) *mobileIdP {
 		json.NewEncoder(w).Encode(map[string]any{"access_token": "tok", "token_type": "Bearer"})
 	})
 	mux.HandleFunc("/idp/userinfo", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"preferred_username": "alice"})
+		json.NewEncoder(w).Encode(map[string]any{"preferred_username": "alice", "groups": []string{"news-users"}})
 	})
 	m.srv = httptest.NewServer(mux)
 	t.Cleanup(m.srv.Close)

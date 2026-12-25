@@ -20,8 +20,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgxstd "github.com/jackc/pgx/v5/stdlib"
 	"github.com/sxntixgo/gokit/audit"
+	"github.com/sxntixgo/gokit/rolemap"
 	"github.com/sxntixgo/gokit/session"
 	"github.com/sxntixgo/gokit/session/sqlstore"
+	"github.com/sxntixgo/gokit/ssoconfig"
 	"github.com/sxntixgo/news/worker-go/internal/config"
 )
 
@@ -42,6 +44,14 @@ type Server struct {
 	handler   http.Handler     // router, wrapped in session + audit middleware when there is a pool
 	router    *router
 	oidc      *oidcState
+	// ssoMgr holds the SSO settings an admin saves in the app (gokit ssoconfig);
+	// nil without a pool or without a usable FLASK_SECRET_KEY (ssoUnavailable
+	// says why). OIDC_ISSUER in the environment wins over it, per request.
+	ssoMgr         *ssoconfig.Manager
+	ssoUnavailable string
+	// roles maps the IdP's groups claim to "admin" / "user" (news-admins,
+	// news-users; NEWS_SSO_GROUPS overrides). Checked at every SSO sign-in.
+	roles rolemap.Map
 }
 
 // New builds a server. secret is FLASK_SECRET_KEY: it no longer signs sessions
@@ -55,7 +65,9 @@ func New(pool *pgxpool.Pool, secret string, log *slog.Logger) *Server {
 		db := pgxstd.OpenDBFromPool(pool)
 		s.auditSink = newAuditSink(db, log)
 		s.sessions, s.sessStore = newSessions(db, s.auditSink)
+		s.ssoMgr, s.ssoUnavailable = newSSOManager(db, secret, s.auditSink, log)
 	}
+	s.roles = ssoRoles(log)
 	s.routes()
 	var h http.Handler = http.HandlerFunc(s.dispatch)
 	if s.sessions != nil {

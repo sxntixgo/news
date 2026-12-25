@@ -1,8 +1,12 @@
 package web
 
 // Single sign-on: authorization code flow with PKCE (views/oidc.py), over the gokit OIDC package
-// for discovery, the authorize URL, the token exchange and userinfo. SSO signs in an existing
-// account, matched case-insensitively on preferred_username, and never creates one. The identity
+// for discovery, the authorize URL, the token exchange and userinfo. The provider comes from
+// OIDC_* in the environment when OIDC_ISSUER is set, else from the settings an admin saved in the
+// app (ssosettings.go). Who may sign in is the groups claim (gokit rolemap: news-admins → admin,
+// news-users → user): membership is the invitation, so the first SSO sign-in creates the account
+// (matched case-insensitively on preferred_username), and accounts SSO created take their role
+// from the groups at every sign-in; accounts with a password keep theirs. The identity
 // comes from the userinfo endpoint, called with an access token this server just received from
 // the provider; only `state` is trusted from the browser, and only for which attempt this is.
 // The pending flow lives in a sealed gokit cookie (news_oidc) scoped to the SSO routes, not in
@@ -10,6 +14,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -32,9 +37,17 @@ type oidcState struct {
 	providers map[string]*gokitoidc.Provider
 }
 
-func (s *Server) oidcConfigured() bool { return s.Getenv("OIDC_ISSUER") != "" }
+// envSSO reports whether the environment configures SSO; then it wins over saved settings.
+func (s *Server) envSSO() bool { return s.Getenv("OIDC_ISSUER") != "" }
+
+func (s *Server) oidcConfigured() bool {
+	return s.envSSO() || (s.ssoMgr != nil && s.ssoMgr.Provider() != nil)
+}
 
 func (s *Server) oidcName() string {
+	if !s.envSSO() && s.ssoMgr != nil {
+		return s.ssoMgr.ButtonLabel()
+	}
 	if n := s.Getenv("OIDC_NAME"); n != "" {
 		return n
 	}
@@ -45,6 +58,12 @@ func (s *Server) oidcName() string {
 // network I/O; discovery happens on first use, so callers that must fail at the redirect (ssoStart)
 // force it with Metadata.
 func (s *Server) provider() *gokitoidc.Provider {
+	if !s.envSSO() {
+		if s.ssoMgr == nil {
+			return nil
+		}
+		return s.ssoMgr.Provider() // nil when an admin just turned SSO off
+	}
 	issuer := strings.TrimRight(s.Getenv("OIDC_ISSUER"), "/") + "/"
 	s.oidc.mu.Lock()
 	defer s.oidc.mu.Unlock()
@@ -91,6 +110,10 @@ func (s *Server) ssoStart(c *ctx) {
 		return
 	}
 	p := s.provider()
+	if p == nil {
+		http.NotFound(c.w, c.r)
+		return
+	}
 	meta, err := p.Metadata(c.Context())
 	if err != nil {
 		s.Log.Warn("SSO provider discovery failed", "err", err)
@@ -165,7 +188,7 @@ func (s *Server) ssoCallback(c *ctx) {
 		s.ssoRefused(c, mobile, "sso_state", "That sign-in attempt expired. Try again.", 400)
 		return
 	}
-	username, err := s.exchange(c.Context(), code, flow.Verifier)
+	claims, err := s.exchange(c.Context(), code, flow.Verifier)
 	if err != nil {
 		// Discovery, exchange and userinfo failures all answered this page before gokit too:
 		// from here the browser can only retry or use its password. The phone gets the same
@@ -175,16 +198,21 @@ func (s *Server) ssoCallback(c *ctx) {
 		s.ssoRefused(c, mobile, "sso_exchange", "Single sign-on failed. Try again, or sign in with your password.", 502)
 		return
 	}
-	var u *user
-	if username != "" {
-		u = s.userByName(c.Context(), s.DB, username)
-	}
-	if u == nil {
-		s.Log.Info("SSO sign-in refused: no account", "username", username)
-		s.auditSignInFailed(c, username, "", "sso_no_account")
-		s.ssoRefused(c, mobile, "sso_no_account", "There is no news account for that sign-in.", 403)
+	username, _ := claims["preferred_username"].(string)
+	username = strings.TrimSpace(username)
+	role, err := s.roles.Resolve(claims)
+	if err != nil { // rolemap.ErrNoGroup: membership in news-users / news-admins is the invitation
+		s.Log.Info("SSO sign-in refused: in no news group", "username", username)
+		s.auditSignInFailed(c, username, "", "sso_no_group")
+		s.ssoRefused(c, mobile, "sso_no_group", "Your sign-in account is not in a group that may use news.", 403)
 		return
 	}
+	if username == "" {
+		s.auditSignInFailed(c, "", "", "sso_no_account")
+		s.ssoRefused(c, mobile, "sso_no_account", "The sign-in provider sent no username.", 403)
+		return
+	}
+	u := s.ssoAccount(c.Context(), username, role)
 	if mobile { // the app redeems a one-time code for its session token; this leg never sets a cookie
 		s.issueSSOCode(c, u, challenge)
 		return
@@ -197,16 +225,43 @@ func (s *Server) ssoCallback(c *ctx) {
 // exchange trades the code for a token and asks the provider who this is. Every failure —
 // discovery (ErrDiscovery), the token endpoint (ErrExchange), userinfo (ErrUserinfo) — returns an
 // error; ssoCallback answers all of them with the same retry page it always did.
-func (s *Server) exchange(ctx context.Context, code, verifier string) (string, error) {
+func (s *Server) exchange(ctx context.Context, code, verifier string) (map[string]any, error) {
 	p := s.provider()
+	if p == nil {
+		return nil, errors.New("SSO was turned off during the sign-in")
+	}
 	tok, err := p.Exchange(ctx, code, verifier)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	claims, err := p.Userinfo(ctx, tok.AccessToken)
-	if err != nil {
-		return "", err
+	return p.Userinfo(ctx, tok.AccessToken)
+}
+
+// ssoAccount returns the account an SSO sign-in lands on: the existing one with that username,
+// or a new one (no usable password, sso_managed). For sso_managed accounts the role follows the
+// groups, except that the last admin is never demoted — someone must be able to fix settings.
+func (s *Server) ssoAccount(ctx context.Context, username, role string) *user {
+	tx, err := s.DB.Begin(ctx)
+	must(err)
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
+	must(err)
+	u := s.userByName(ctx, tx, username)
+	if u == nil {
+		var id int64
+		must(tx.QueryRow(ctx, `INSERT INTO users (username, password_hash, role, sso_managed) VALUES ($1, '', $2, true)
+			RETURNING id`, username, role).Scan(&id))
+		u = &user{ID: id, Username: username, Role: role}
+		s.Log.Info("SSO sign-in created an account", "username", username, "role", role)
+	} else if u.Role != role {
+		var managed bool
+		must(tx.QueryRow(ctx, "SELECT sso_managed FROM users WHERE id = $1", u.ID).Scan(&managed))
+		if managed && !(u.Role == "admin" && s.countAdmins(ctx, tx) <= 1) {
+			_, err = tx.Exec(ctx, "UPDATE users SET role = $1 WHERE id = $2", role, u.ID)
+			must(err)
+			u.Role = role
+		}
 	}
-	name, _ := claims["preferred_username"].(string)
-	return strings.TrimSpace(name), nil
+	must(tx.Commit(ctx))
+	return u
 }

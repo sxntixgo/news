@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type {
   ModelSettingsWithReason, OllamaSettings, PromptSettings, ReaderSettings,
-  RetentionSettings, TopicRule,
+  RetentionSettings, SSOSettings, TopicRule,
 } from '@shared/api';
 import { api } from '../api/client';
 import { Modal } from '../components/Modal';
@@ -33,6 +33,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
         <TopicsPanel />
         <h3>Prompts</h3>
         <PromptsPanel />
+        <h3>Single sign-on</h3>
+        <SSOPanel />
       </div>
     </Modal>
   );
@@ -411,6 +413,90 @@ function PromptsPanel() {
           {shown === r.id && <pre>{r.text}</pre>}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * SSO an admin configures here. Who may sign in comes from the provider's groups (news-admins,
+ * news-users), not from this form. The client secret is write-only: blank keeps the stored one.
+ */
+function SSOPanel() {
+  const [state, setState] = useState<SSOSettings | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [issuer, setIssuer] = useState('');
+  const [clientId, setClientId] = useState('');
+  const [secret, setSecret] = useState('');
+  const [label, setLabel] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = (s: SSOSettings) => {
+    setState(s); setEnabled(s.enabled); setIssuer(s.issuer); setClientId(s.client_id);
+    setLabel(s.button_label); setSecret('');
+  };
+  useEffect(() => { api.ssoSettings().then(load).catch(() => {}); }, []);
+  if (!state) return <p className="loading">Loading…</p>;
+  const readOnly = !state.available;
+
+  return (
+    <div className="settings-panel">
+      {readOnly && <p className="muted">{state.unavailable_reason}</p>}
+      <p className="muted">
+        Who may sign in comes from the provider&apos;s groups: news-admins (admin) and news-users.
+        The first sign-in creates the account. Password sign-in always stays available.
+      </p>
+      <label className="settings-row">
+        <input type="checkbox" checked={enabled} disabled={readOnly} onChange={(e) => setEnabled(e.target.checked)} />
+        Enabled
+      </label>
+      <div className="settings-row">
+        <input value={issuer} disabled={readOnly} onChange={(e) => setIssuer(e.target.value)}
+          placeholder="Issuer URL (https://sso.example/application/o/news/)" aria-label="Issuer URL" />
+      </div>
+      <div className="settings-row">
+        <input value={clientId} disabled={readOnly} onChange={(e) => setClientId(e.target.value)}
+          placeholder="Client ID" aria-label="Client ID" />
+        <input type="password" value={secret} disabled={readOnly} onChange={(e) => setSecret(e.target.value)}
+          placeholder={state.has_secret ? 'Client secret (set — blank keeps it)' : 'Client secret'}
+          aria-label="Client secret" autoComplete="new-password" />
+      </div>
+      {state.secret_unreadable && (
+        <p className="error">The stored client secret can no longer be read (the app secret changed). Enter it again.</p>
+      )}
+      <div className="settings-row">
+        <input value={label} disabled={readOnly} onChange={(e) => setLabel(e.target.value)}
+          placeholder="Button label" aria-label="Button label" />
+      </div>
+      <p className="muted">
+        Redirect URI for the provider: <code>{state.redirect_url || 'set PUBLIC_URL or OIDC_REDIRECT_URI'}</code>{' '}
+        {state.redirect_url && (
+          <button className="btn-secondary" onClick={() => navigator.clipboard?.writeText(state.redirect_url)}>Copy</button>
+        )}
+      </p>
+      {error && <p className="error">{error}</p>}
+      {note && <p className="prefs-saved">{note}</p>}
+      {!readOnly && (
+        <div className="settings-actions">
+          <button onClick={async () => {
+            setError(null); setNote(null);
+            try {
+              load(await api.saveSSOSettings({
+                enabled, issuer, client_id: clientId, button_label: label,
+                ...(secret ? { client_secret: secret } : {}),
+              }));
+              setNote('Saved.');
+            } catch (e) { setError((e as Error).message); }
+          }}>Save</button>
+          <button className="btn-secondary" onClick={async () => {
+            setError(null); setNote('Testing…');
+            try {
+              const r = await api.testSSOIssuer(issuer);
+              setNote(`The issuer answered: ${r.authorization_endpoint}`);
+            } catch (e) { setNote(null); setError((e as Error).message); }
+          }}>Test</button>
+        </div>
+      )}
     </div>
   );
 }

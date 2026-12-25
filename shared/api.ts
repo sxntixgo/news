@@ -229,6 +229,34 @@ export interface ManagedFeed {
  * empty strings: blank means "fall back to the environment", and showing empty
  * boxes with no explanation is how a working setup looks broken.
  */
+/** GET/POST /settings/sso — never carries the client secret. */
+export interface SSOSettings {
+  source: 'env' | 'app' | 'off';
+  enabled: boolean;
+  issuer: string;
+  client_id: string;
+  button_label: string;
+  scopes: string[];
+  has_secret: boolean;
+  /** The stored secret no longer opens (FLASK_SECRET_KEY changed): enter it again. */
+  secret_unreadable: boolean;
+  redirect_url: string;
+  updated_at: string;
+  updated_by: string;
+  /** False when env-managed or no usable FLASK_SECRET_KEY: the panel is read-only. */
+  available: boolean;
+  unavailable_reason: string;
+}
+
+export interface SSOSettingsPatch {
+  enabled?: boolean;
+  issuer?: string;
+  client_id?: string;
+  /** Omit to keep the stored one. */
+  client_secret?: string;
+  button_label?: string;
+}
+
 export interface OllamaSettings {
   host: string;
   port: string;
@@ -910,6 +938,20 @@ export class BetterNewsClient {
   }
 
   // ── settings, all admin only ───────────────────────────────────────────────
+
+  ssoSettings() {
+    return this.request<SSOSettings>('/settings/sso');
+  }
+
+  saveSSOSettings(patch: SSOSettingsPatch) {
+    return this.request<SSOSettings>('/settings/sso', { method: 'POST', body: JSON.stringify(patch) });
+  }
+
+  testSSOIssuer(issuer: string) {
+    return this.request<{ ok: boolean; authorization_endpoint: string }>('/settings/sso/test', {
+      method: 'POST', body: JSON.stringify({ issuer }),
+    });
+  }
 
   ollamaSettings() {
     return this.request<OllamaSettings>('/settings/ollama');

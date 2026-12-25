@@ -21,6 +21,9 @@ func (s *Server) adminRoutes(a func(string, string, int, func(*ctx))) {
 	a(get, "/ollama-log", admin, s.ollamaLog)
 	a(post, "/ollama-log/toggle", admin, s.ollamaLogToggle)
 	a(post, "/ollama-log/clear", admin, s.ollamaLogClear)
+	a(get, "/settings/sso", admin, s.ssoSettingsGet)
+	a(post, "/settings/sso", admin, s.ssoSettingsSave)
+	a(post, "/settings/sso/test", admin, s.ssoSettingsTest)
 }
 
 // ── users ──────────────────────────────────────────────────────────────────────

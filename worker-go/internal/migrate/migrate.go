@@ -49,6 +49,7 @@ var revisions = []revision{
 	{"a7c3d5e9f1b2", "sql/14_a7c3d5e9f1b2.sql", nil},
 	{"9d4e6a8c2f71", "sql/15_9d4e6a8c2f71.sql", nil},
 	{"c8e5a2d94f17", "sql/16_c8e5a2d94f17.sql", nil},
+	{"d2f6b8a4c391", "sql/17_d2f6b8a4c391.sql", nil},
 }
 
 // advisoryLockKey is this runner's pg_advisory_lock key. Deliberately distinct

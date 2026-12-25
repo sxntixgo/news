@@ -1,7 +1,8 @@
 """Single sign-on: authorization code + PKCE against a fake OpenID provider on the fake web.
 
-SSO signs in an existing account (matched case-insensitively on preferred_username) and never
-creates one."""
+The groups claim is the invitation (news-admins → admin, news-users → user): SSO signs in the
+account matched case-insensitively on preferred_username, creating it on the first sign-in, and
+accounts SSO created take their role from the groups at every sign-in."""
 
 import base64
 import hashlib
@@ -22,6 +23,7 @@ class Provider:
     def __init__(self, web):
         self.web = web
         self.username = "Admin"
+        self.groups = ["news-users"]
         self.codes: dict[str, dict] = {}
         self.token_requests: list = []
         self.issuer = web.base + "/idp/"
@@ -55,7 +57,8 @@ class Provider:
     def _userinfo(self, r):
         if not r.headers.get("Authorization", "").startswith("Bearer at-code-"):
             return 401, {}, ""
-        return 200, {"Content-Type": "application/json"}, json.dumps({"preferred_username": self.username})
+        return 200, {"Content-Type": "application/json"}, json.dumps(
+            {"preferred_username": self.username, "groups": self.groups})
 
 
 @pytest.fixture
@@ -93,17 +96,51 @@ def test_a_full_sign_in_matches_the_username_case_insensitively(admin, new_clien
     c = new_client()
     back = c.get(provider.authorize(start(c)))
     assert back.status_code in (302, 303) and back.headers["Location"].endswith("/"), back.text[:300]
-    assert c.get("/api/v1/me").json()["username"] == "admin"
+    me = c.get("/api/v1/me").json()
+    # a password account keeps the role set in the app, whatever its groups say
+    assert me["username"] == "admin" and me["role"] == "admin"
     assert len(provider.token_requests) == 1
 
 
-def test_sso_never_creates_an_account(admin, new_client, provider, db):
+def sso_sign_in(new_client, provider):
+    c = new_client()
+    back = c.get(provider.authorize(start(c)))
+    assert back.status_code in (302, 303), back.text[:300]
+    return c
+
+
+def test_group_membership_creates_the_account_and_sets_its_role(admin, new_client, provider, db):
+    provider.username = "Stranger"
+    me = sso_sign_in(new_client, provider).get("/api/v1/me").json()
+    assert me["username"] == "Stranger" and me["role"] == "user"
+    row = sql(db, "SELECT role, sso_managed, password_hash FROM users WHERE username = 'Stranger'")[0]
+    assert row["sso_managed"] is True and row["password_hash"] == ""
+    # a password sign-in can never match the empty hash
+    assert new_client().post("/api/v1/auth/login", {"username": "Stranger", "password": ""}).status_code in (400, 401)
+
+    provider.groups = ["news-admins", "news-users"]
+    assert sso_sign_in(new_client, provider).get("/api/v1/me").json()["role"] == "admin"
+    provider.groups = ["news-users"]
+    assert sso_sign_in(new_client, provider).get("/api/v1/me").json()["role"] == "user"
+    assert sql(db, "SELECT count(*) AS n FROM users")[0]["n"] == 2
+
+
+def test_no_news_group_is_refused(admin, new_client, provider, db):
     provider.username = "stranger"
+    provider.groups = ["todo-users", "News-Users"]
     c = new_client()
     r = c.get(provider.authorize(start(c)))
-    assert r.status_code == 403 and "There is no news account for that sign-in." in r.text
+    assert r.status_code == 403 and "not in a group that may use news" in r.text
     assert sql(db, "SELECT count(*) AS n FROM users")[0]["n"] == 1
     assert c.get("/api/v1/me").status_code == 401
+
+
+def test_settings_are_read_only_while_the_environment_configures_sso(admin, reader):
+    body = admin.get("/api/v1/settings/sso").json()
+    assert body["source"] == "env" and body["available"] is False and body["enabled"] is True
+    assert body["button_label"] == "Authentik" and "client_secret" not in body
+    assert admin.post("/api/v1/settings/sso", {"enabled": False}).status_code == 409
+    assert reader.get("/api/v1/settings/sso").status_code == 403
 
 
 def test_a_wrong_or_replayed_state_is_refused(admin, new_client, provider):
