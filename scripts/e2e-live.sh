@@ -103,8 +103,11 @@ if ! curl -so /dev/null --max-time 2 http://127.0.0.1:5001/health; then
 fi
 
 # Seed over the real API where there is one (the first registration claims the
-# bootstrap owner and becomes admin; the token and feed go through the JSON API)
-# and over psql for the corpus, exactly like a backfill.
+# bootstrap owner and becomes admin, with the setup code the server printed to
+# its log; the token and feed go through the JSON API) and over psql for the
+# corpus, exactly like a backfill.
+SETUP_CODE="$(sed -n 's/.*enter code \([0-9A-Z-]*\).*/\1/p' "$LOG" | tail -1)"
+[ -n "$SETUP_CODE" ] || { echo "news-api printed no setup code. Its log:" >&2; tail -40 "$LOG" >&2; exit 1; }
 USER_NAME="e2e"
 PASS="e2e-$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 JAR="$(mktemp)"
@@ -113,6 +116,7 @@ curl -sf -b "$JAR" -c "$JAR" -o /dev/null \
   --data-urlencode "username=$USER_NAME" \
   --data-urlencode "password=$PASS" \
   --data-urlencode "confirm=$PASS" \
+  --data-urlencode "setup_code=$SETUP_CODE" \
   http://127.0.0.1:5001/register
 BN_E2E_TOKEN="$(curl -sf -b "$JAR" -H 'Content-Type: application/json' \
   -d '{"name":"live e2e"}' http://127.0.0.1:5001/api/v1/me/tokens \
