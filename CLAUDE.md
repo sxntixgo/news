@@ -209,7 +209,7 @@ calls record method `bearer`.
 **HTML — five, all public** (`router.go`): `GET|POST /login`, `GET|POST /register`,
 `GET|POST /logout`, `GET /health` (the container healthcheck curls it; 503 while ingestion is
 stale), and the OIDC callback when SSO is configured. Sign-in pages render from templates
-embedded in the binary and share `static/auth.css`; a browser with no session needs somewhere to
+embedded in the binary and share `static/daylight/`; a browser with no session needs somewhere to
 land that does not depend on the SPA bundle having loaded.
 
 **JSON — `/api/v1`**, in `internal/web/`: `articles` (list, detail, vote, save, dismiss,

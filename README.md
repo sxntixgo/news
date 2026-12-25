@@ -2,7 +2,7 @@
 
 A single-user, self-hosted RSS reader with **LLM-powered relevance ranking**. It polls your feeds, uses a local [Ollama](https://ollama.com/) model to score each article against a profile it learns from your likes/dislikes, and surfaces what's actually worth reading — with generated summaries so you can decide fast.
 
-Go API + worker, React SPA front end, Postgres storage, runs in Docker. (The original Flask app was removed on 2026-12-22; everything below is the Go stack.)
+Go API + worker, React SPA front end, Postgres storage, runs in Docker.
 
 ## Features
 
@@ -16,7 +16,8 @@ Go API + worker, React SPA front end, Postgres storage, runs in Docker. (The ori
 - **Background polling** — `news-worker` polls feeds and runs the scoring/summary pipeline on an interval, as its own static binary.
 - **Retention** — old articles are pruned on a schedule; favorites and your voting history are never touched.
 - **Personal topic preferences** — boost or hide topics from your profile; it changes only your list, never anyone else's.
-- **Offline reading** — articles you've opened stay readable with no network; votes queue and sync on reconnect.
+- **iPhone and iPad app** (`mobile/`) — the same list; it opens with the last articles when the server does not answer.
+- **Without a connection** the web app opens and says so; articles and votes need the server.
 - **Markdown export** — your saves, likes or everything, as files with YAML front matter.
 - **Padding removal** — related-story rails, newsletter pitches and older-news recaps are folded away in the reader. Collapsed, never deleted.
 - **Clickbait-free headlines** — optional: the summarizer rewrites headlines that withhold their point, and shows the original underneath. Costs no extra LLM calls.
@@ -75,6 +76,9 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | `SCORE_THRESHOLD` | `0.35` | Articles below this score are hidden |
 | `POLL_INTERVAL_MINUTES` | `30` | How often feeds are polled |
 | `FLASK_SECRET_KEY` | — | **Set this to a random string** (name kept for compatibility; it seals the short-lived SSO flow cookie — sessions themselves are server-side rows) |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | — | Single sign-on. Leave them out to set it up in the app (Settings → Single sign-on) |
+| `OIDC_NAME` | `SSO` | What the sign-in button calls it |
+| `PUBLIC_URL` | — | The app's address; with it, `OIDC_REDIRECT_URI` can be left out (`PUBLIC_URL/login/sso/callback`) |
 
 Additional tuning vars (`SCORING_SNIPPET_CHARS`, `SCORING_BATCH_SIZE`, `LOG_FORMAT`) are documented in `CLAUDE.md`.
 
@@ -201,4 +205,4 @@ remains for pointing the suite at a running install by hand.
 
 ## License
 
-No license specified yet.
+[MIT](LICENSE). Security problems: [SECURITY.md](SECURITY.md). Changes: [CONTRIBUTING.md](CONTRIBUTING.md).
