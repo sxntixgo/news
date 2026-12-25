@@ -1,4 +1,5 @@
-import { useColorScheme, type ViewStyle } from 'react-native';
+import { useColorScheme, useWindowDimensions, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { theme, type Theme } from '../daylight/theme.native';
 import { usePreferences } from '../preferences';
@@ -20,23 +21,32 @@ export function useDs(): Theme {
 export const cardShadow = ({ mode }: Theme): ViewStyle =>
   mode === 'dark' ? {} : { shadowColor: '#233250', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 5 } };
 
-/** For what lies over the content, such as the phone bar. */
+/** For what lies over the content, such as a message. */
 export const floatShadow = ({ mode, colors }: Theme): ViewStyle =>
   mode === 'dark'
     ? { borderWidth: 1, borderColor: colors.line }
     : { shadowColor: '#233250', shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } };
 
-/** Below this width the app is one column with the phone bar, on an iPad in Split View too. */
+/** The tint of the system's own controls, such as the tab bar. */
+export const tintOf = ({ mode, colors }: Theme) => (mode === 'dark' ? colors.accentText : colors.accentFill);
+
+/** Below this width the app is one column with the tab bar, on an iPad in Split View too. */
 const TWO_COLUMNS = 700;
 const SIDEBAR = 1000;
+/** The system tab bar's height above the home indicator. */
+const TAB_BAR = 56;
 
-export interface Layout {
-  phone: boolean;
-  /** The sidebar stays open: an iPad in landscape. */
-  sidebar: boolean;
+/** Which of the three layouts this window has, and what the system covers of it. */
+export function useLayout() {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const phone = width < TWO_COLUMNS;
+  return {
+    phone,
+    /** The sidebar stays open: an iPad in landscape. */
+    sidebar: width >= SIDEBAR && width > height,
+    width,
+    top: insets.top,
+    bottom: insets.bottom + (phone ? TAB_BAR : 0),
+  };
 }
-
-export const layoutOf = (width: number, height: number): Layout => ({
-  phone: width < TWO_COLUMNS,
-  sidebar: width >= SIDEBAR && width > height,
-});

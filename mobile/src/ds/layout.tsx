@@ -1,10 +1,11 @@
+import { useRouter, type Href } from 'expo-router';
 import { createContext, useContext, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Icon } from '../daylight/Icon';
 import { Button, IconButton } from './controls';
 import { Loading, Note } from './feedback';
-import { cardShadow, useDs } from './theme';
+import { cardShadow, useDs, useLayout } from './theme';
 
 /** The white floating card everything sits on. */
 export function Card({ children, style, label }: { children?: ReactNode; style?: StyleProp<ViewStyle>; label?: string }) {
@@ -20,13 +21,14 @@ export function Card({ children, style, label }: { children?: ReactNode; style?:
 export const MenuContext = createContext<(() => void) | null>(null);
 
 /** A page's title, with the way back to the page before it. */
-export function PageHead({ title, note, count, back, lead, children }: { title: string; note?: string; count?: number | null; lead?: ReactNode; back?: { label: string; onPress: () => void }; children?: ReactNode }) {
+export function PageHead({ title, note, count, back, lead, children }: { title: string; note?: string; count?: number | null; lead?: ReactNode; back?: { label: string; href: Href }; children?: ReactNode }) {
   const { colors, type } = useDs();
+  const router = useRouter();
   const openMenu = useContext(MenuContext);
   return (
     <View>
       {back && (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Back to ${back.label}`} onPress={back.onPress} style={styles.back}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Back to ${back.label}`} onPress={() => router.dismissTo(back.href)} style={styles.back}>
           <Icon name="back" color={colors.accentText} size={20} />
           <Text style={[type.phoneLabel, { color: colors.accentText }]}>{back.label}</Text>
         </Pressable>
@@ -47,10 +49,11 @@ export function PageHead({ title, note, count, back, lead, children }: { title: 
   );
 }
 
-/** A page's scrolling column. `bottom` is what the phone bar covers. */
-export function Page({ children, top, bottom, ...rest }: { children: ReactNode; top: number; bottom: number } & ScrollViewProps) {
+/** A page's scrolling column. */
+export function Page({ children }: { children: ReactNode }) {
+  const { top, bottom } = useLayout();
   return (
-    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" {...rest}
+    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
                 contentContainerStyle={[styles.page, { paddingTop: top + 8, paddingBottom: bottom + 24 }]}>
       {children}
     </ScrollView>

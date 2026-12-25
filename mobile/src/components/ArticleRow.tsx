@@ -9,7 +9,7 @@ import { cardLayout, usePreferences } from '../preferences';
 import { VoteButtons } from './VoteButtons';
 
 /** One story in the list. Everything shown was decided by the server; the reader's choices only take parts away. */
-export function ArticleRow({ article, actions, onOpen, onDismiss, feedName, onTopic, current, first, last }: {
+export function ArticleRow({ article, actions, onOpen, onDismiss, feedName, onTopic, current, last }: {
   article: Article;
   actions: ArticleActions;
   onOpen: (article: Article) => void;
@@ -19,7 +19,6 @@ export function ArticleRow({ article, actions, onOpen, onDismiss, feedName, onTo
   onTopic: (topic: string) => void;
   /** Open beside the list. */
   current?: boolean;
-  first?: boolean;
   last?: boolean;
 }) {
   const { colors, radius, type } = useDs();
@@ -38,8 +37,6 @@ export function ArticleRow({ article, actions, onOpen, onDismiss, feedName, onTo
       style={[
         styles.row,
         { backgroundColor: current ? colors.raised : colors.surface, borderBottomColor: colors.line, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth },
-        first && { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
-        last && { borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
       ]}
     >
       <Pressable

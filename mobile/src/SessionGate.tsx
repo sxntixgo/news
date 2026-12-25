@@ -1,25 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
 import type { BetterNewsClient, Me } from '@shared/api';
 
-import { createClient } from './src/api';
-import type { Credentials } from './src/credentials';
-import { clearCredentials, loadCredentials } from './src/credentials';
-import { Button, Empty, ToastProvider, useDs } from './src/ds';
-import { isAuthFailure } from './src/errors';
-import { hydratePreferences } from './src/preferences';
-import { MainScreen } from './src/screens/MainScreen';
-import { SignInScreen } from './src/screens/SignInScreen';
-import type { Session } from './src/session';
-import { SessionProvider } from './src/session';
+import { createClient } from './api';
+import type { Credentials } from './credentials';
+import { clearCredentials, loadCredentials } from './credentials';
+import { Button, Empty, useDs } from './ds';
+import { isAuthFailure } from './errors';
+import { hydratePreferences } from './preferences';
+import { SignInScreen } from './screens/SignInScreen';
+import type { Session } from './session';
+import { SessionProvider } from './session';
 
 /** `offline`: there is a stored session, but the server does not answer. */
 type Phase = 'loading' | 'offline' | 'signed-out' | 'signed-in';
 
-export default function App() {
+/** Restores the session, signs in, and only then shows the app. */
+export function SessionGate({ children }: { children: ReactNode }) {
   const { colors, mode } = useDs();
   const [phase, setPhase] = useState<Phase>('loading');
   const [session, setSession] = useState<Session | null>(null);
@@ -103,7 +102,7 @@ export default function App() {
   }, [beginSession, tries]);
 
   return (
-    <SafeAreaProvider>
+    <>
       {/* The *chosen* theme decides, so "auto" would be wrong on a light phone running dark. */}
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       <View style={[styles.root, { backgroundColor: colors.ground }]}>
@@ -120,13 +119,13 @@ export default function App() {
           </View>
         ) : phase === 'signed-in' && session ? (
           <SessionProvider value={session}>
-            <ToastProvider><MainScreen /></ToastProvider>
+            {children}
           </SessionProvider>
         ) : (
           <SignInScreen initialBaseUrl={lastBaseUrl} onSignedIn={beginSession} />
         )}
       </View>
-    </SafeAreaProvider>
+    </>
   );
 }
 

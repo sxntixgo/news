@@ -3,22 +3,20 @@ import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } f
 
 import type { Article } from '@shared/api';
 
-import { Button, Card, cardShadow, Empty, Loading, Note, useDs } from '../ds';
+import { Button, Card, cardShadow, Empty, Loading, Note, useDs, useLayout } from '../ds';
 import type { ArticleActions } from '../hooks/useArticleActions';
 import type { ArticleListState } from '../hooks/useArticles';
 import { ArticleRow } from './ArticleRow';
-import { SwipeableRow } from './SwipeableRow';
+import { SwipeRow } from './SwipeRow';
 
 /** The reading list, all in one card. */
-export function ArticleList({ list, actions, feedName, openId, query, bottom, onOpen, onDismiss, onTopic, onRefresh }: {
+export function ArticleList({ list, actions, feedName, openId, query, onOpen, onDismiss, onTopic, onRefresh }: {
   list: ArticleListState;
   actions: ArticleActions;
   feedName: (article: Article) => string | undefined;
   openId: number | null;
   /** What was searched for, when the list is the answer to a search. */
   query: string;
-  /** What the bar covers. */
-  bottom: number;
   onOpen: (article: Article) => void;
   onDismiss: (article: Article) => void;
   onTopic: (topic: string) => void;
@@ -26,14 +24,15 @@ export function ArticleList({ list, actions, feedName, openId, query, bottom, on
 }) {
   const ds = useDs();
   const { colors, radius, type } = ds;
+  const { bottom } = useLayout();
   const { articles } = list;
   const last = articles.length - 1;
 
   const renderItem = useCallback(({ item, index }: { item: Article; index: number }) => (
-    <SwipeableRow onLike={() => actions.run(item, 'like')} onDismiss={() => onDismiss(item)}>
-      <ArticleRow article={item} actions={actions} feedName={feedName(item)} current={item.id === openId} first={index === 0} last={index === last}
+    <SwipeRow onLike={() => actions.run(item, 'like')} onDismiss={() => onDismiss(item)} first={index === 0} last={index === last}>
+      <ArticleRow article={item} actions={actions} feedName={feedName(item)} current={item.id === openId} last={index === last}
                   onOpen={onOpen} onDismiss={onDismiss} onTopic={onTopic} />
-    </SwipeableRow>
+    </SwipeRow>
   ), [actions, feedName, openId, last, onOpen, onDismiss, onTopic]);
 
   let instead: ReactElement | null = null;

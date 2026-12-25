@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { HistogramBucket } from '@shared/api';
 
 import { plural } from '../article';
-import { Button, Card, Field, Loading, Note, Page, PageHead, Panel, Segments, useDs, useToast } from '../ds';
+import { Button, Card, Field, Loading, Note, Page, PageHead, Panel, Segments, useDs, useLayout, useToast } from '../ds';
 import { describeError } from '../errors';
 import { useLoad } from '../hooks/useLoad';
 import { allBelowThreshold, barFraction, formatPercent, formatScore, runSecondsLabel } from '../insights';
@@ -13,7 +13,8 @@ import { useSession } from '../session';
 const widthOf = (fraction: number) => `${(fraction * 100).toFixed(2)}%` as `${number}%`;
 
 /** Is the ranking any good? Measured against your votes. */
-export function InsightsScreen({ top, bottom, back }: { top: number; bottom: number; back?: { label: string; onPress: () => void } }) {
+export function InsightsScreen() {
+  const { phone } = useLayout();
   const { colors, type } = useDs();
   const { client } = useSession();
   const toast = useToast();
@@ -32,11 +33,11 @@ export function InsightsScreen({ top, bottom, back }: { top: number; bottom: num
   };
   const body = [type.phoneBody, { color: colors.text }];
   const muted = [type.phoneSmall, { color: colors.textMuted }];
-  const head = <PageHead title="Your stats" note="How well the scores match what you like" back={back} />;
+  const head = <PageHead title="Your stats" note="How well the scores match what you like" back={phone ? { label: 'Feeds', href: '/feeds' } : undefined} />;
 
   if (!data) {
     return (
-      <Page top={top} bottom={bottom}>
+      <Page>
         {head}
         {error ? <Note tone="error" title="Could not load your stats." action={<Button onPress={() => void reload()}>Try again</Button>}>{error}</Note> : <Card><Loading rows={5} height={40} /></Card>}
       </Page>
@@ -48,7 +49,7 @@ export function InsightsScreen({ top, bottom, back }: { top: number; bottom: num
   const canUndo = data.threshold_previous !== null && data.threshold_previous !== data.threshold;
 
   return (
-    <Page top={top} bottom={bottom}>
+    <Page>
       {head}
       {/* A run that scored 0 articles in no time failed. Only here is the reason shown. */}
       {data.llm_error && <Note tone="error" title="The last run failed.">{data.llm_error}</Note>}

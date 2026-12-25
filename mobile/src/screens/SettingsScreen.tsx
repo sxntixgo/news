@@ -1,7 +1,9 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Card, confirm, LinkRow, Page, PageHead, Row, Segments, SwitchRow, useDs, type IconName } from '../ds';
-import { setPreference, usePreferences, type Sort } from '../preferences';
+import { Card, confirm, LinkRow, Page, PageHead, Row, Segments, SwitchRow, useDs, useLayout, type IconName } from '../ds';
+import { useNews } from '../news';
+import { setPreference, usePreferences } from '../preferences';
 import { useSession } from '../session';
 import { Feeds } from './settings/Feeds';
 import { ModelLog } from './settings/ModelLog';
@@ -20,22 +22,14 @@ const SECTIONS = [
 ] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean }[];
 
 /** The model log is a page of its own, behind Server. */
-export type SettingsPage = (typeof SECTIONS)[number]['value'] | 'log';
+type SettingsPage = (typeof SECTIONS)[number]['value'] | 'log';
 
 /** Boxed tabs on an iPad; on phones a list, and each section is a page. */
-export function SettingsScreen({ phone, page, sort, onSort, onOpen, onBack, onChanged, top, bottom }: {
-  phone: boolean;
-  page: SettingsPage | null;
-  sort: Sort;
-  onSort: (sort: Sort) => void;
-  onOpen: (page: SettingsPage | null) => void;
-  /** Out of Settings, on phones. */
-  onBack: () => void;
-  /** Feeds or reading options changed, so the list has to load again. */
-  onChanged: () => void;
-  top: number;
-  bottom: number;
-}) {
+export function SettingsScreen() {
+  const { page } = useLocalSearchParams<{ page?: SettingsPage }>();
+  const router = useRouter();
+  const { phone } = useLayout();
+  const { reload } = useNews();
   const { colors, radius, type } = useDs();
   const { me, signOut } = useSession();
   // Hiding a section is not a permission: every endpoint behind these checks again.
@@ -43,15 +37,15 @@ export function SettingsScreen({ phone, page, sort, onSort, onOpen, onBack, onCh
   const askSignOut = () => confirm('Sign out of Better News?', 'You need your password or SSO to come back.', 'Sign out', signOut);
 
   if (page === 'log' && me.role === 'admin') {
-    return <Page key="log" top={top} bottom={bottom}><ModelLog onBack={() => onOpen('server')} /></Page>;
+    return <Page><ModelLog /></Page>;
   }
   const open = sections.find((s) => s.value === page);
   if (phone && !open) {
     return (
-      <Page key="list" top={top} bottom={bottom}>
-        <PageHead title="Settings" back={{ label: 'Feeds', onPress: onBack }} />
+      <Page>
+        <PageHead title="Settings" back={{ label: 'Feeds', href: '/feeds' }} />
         <Card style={styles.list}>
-          {sections.map((s, i) => <LinkRow key={s.value} icon={s.icon} label={s.label} hint={s.sub} first={i === 0} onPress={() => onOpen(s.value)} />)}
+          {sections.map((s, i) => <LinkRow key={s.value} icon={s.icon} label={s.label} hint={s.sub} first={i === 0} onPress={() => router.push(`/feeds/settings/${s.value}`)} />)}
         </Card>
         <Card style={styles.list}><LinkRow icon="exit" label="Sign out" hint={`You are ${me.username}`} first onPress={askSignOut} /></Card>
       </Page>
@@ -59,15 +53,15 @@ export function SettingsScreen({ phone, page, sort, onSort, onOpen, onBack, onCh
   }
   const current = open?.value ?? 'view';
   return (
-    <Page key={current} top={top} bottom={bottom}>
-      <PageHead title={phone ? open!.label : 'Settings'} back={phone ? { label: 'Settings', onPress: () => onOpen(null) } : undefined} />
+    <Page key={current}>
+      <PageHead title={phone ? open!.label : 'Settings'} back={phone ? { label: 'Settings', href: '/feeds/settings' } : undefined} />
       {!phone && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
           <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: colors.track, borderRadius: radius.tabs }]}>
             {sections.map((s) => {
               const on = s.value === current;
               return (
-                <Pressable key={s.value} accessibilityRole="tab" accessibilityLabel={s.label} accessibilityState={{ selected: on }} onPress={() => onOpen(s.value)}
+                <Pressable key={s.value} accessibilityRole="tab" accessibilityLabel={s.label} accessibilityState={{ selected: on }} onPress={() => router.replace(`/feeds/settings/${s.value}`)}
                            style={[styles.tab, { borderRadius: radius.tab }, on && { backgroundColor: colors.selected }]}>
                   <Text style={[type.phoneLabel, { color: on ? colors.accentText : colors.text, fontWeight: on ? '600' : '500' }]}>{s.label}</Text>
                 </Pressable>
@@ -76,18 +70,19 @@ export function SettingsScreen({ phone, page, sort, onSort, onOpen, onBack, onCh
           </View>
         </ScrollView>
       )}
-      {current === 'view' && <ViewSettings sort={sort} onSort={onSort} />}
+      {current === 'view' && <ViewSettings />}
       {current === 'profile' && <Profile onSignOut={askSignOut} />}
-      {current === 'feeds' && <Feeds onChanged={onChanged} />}
-      {current === 'server' && <Server onLog={() => onOpen('log')} onChanged={onChanged} />}
-      {current === 'retention' && <Retention onChanged={onChanged} />}
+      {current === 'feeds' && <Feeds onChanged={reload} />}
+      {current === 'server' && <Server onLog={() => router.push('/feeds/settings/log')} onChanged={reload} />}
+      {current === 'retention' && <Retention onChanged={reload} />}
       {current === 'users' && <Users />}
     </Page>
   );
 }
 
 /** Kept on this device, on purpose: what suits a phone does not suit a desktop. */
-function ViewSettings({ sort, onSort }: { sort: Sort; onSort: (sort: Sort) => void }) {
+function ViewSettings() {
+  const { sort, setSort } = useNews();
   const prefs = usePreferences();
   return (
     <Card style={styles.list}>
@@ -98,7 +93,7 @@ function ViewSettings({ sort, onSort }: { sort: Sort; onSort: (sort: Sort) => vo
       <SwitchRow label="Compact" hint="Headlines without summaries" value={prefs.density === 'compact'} onChange={(on) => setPreference('density', on ? 'compact' : 'comfortable')} />
       <SwitchRow label="Tags" value={prefs.tags === 'on'} onChange={(on) => setPreference('tags', on ? 'on' : 'off')} />
       <Row label="Sort by">
-        <Segments label="Sort by" value={sort} options={[{ value: 'score', label: 'Score' }, { value: 'date', label: 'Date' }]} onChange={onSort} />
+        <Segments label="Sort by" value={sort} options={[{ value: 'score', label: 'Score' }, { value: 'date', label: 'Date' }]} onChange={setSort} />
       </Row>
       <Row label="Theme">
         <Segments label="Theme" value={prefs.theme} options={[{ value: 'system', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} onChange={(v) => setPreference('theme', v)} />

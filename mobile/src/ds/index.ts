@@ -4,4 +4,4 @@ export { Empty, ErrorText, Loading, Note, ToastProvider, Toasts, useToast } from
 export { Fold, Mono } from './fold';
 export { Card, MenuContext, Page, PageHead, Panel } from './layout';
 export { confirm, showMenu, type MenuItem } from './menu';
-export { cardShadow, floatShadow, layoutOf, useDs, useScheme, type Layout } from './theme';
+export { cardShadow, floatShadow, tintOf, useDs, useLayout, useScheme } from './theme';

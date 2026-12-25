@@ -77,7 +77,7 @@ const config: ExpoConfig = {
   web: {
     favicon: './assets/favicon.png',
   },
-  plugins: ['expo-secure-store', 'expo-status-bar'],
+  plugins: ['expo-router', 'expo-secure-store', 'expo-status-bar'],
 };
 
 export default config;

@@ -1,16 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Text } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
-import App from '../../App';
+import { SessionGate } from '../SessionGate';
 
-jest.mock('react-native-safe-area-context', () => ({
-  SafeAreaProvider: ({ children }: { children: unknown }) => children,
-  useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
-}));
-jest.mock('../screens/MainScreen', () => {
-  const { Text } = jest.requireActual('react-native');
-  return { MainScreen: () => <Text>The list</Text> };
-});
+jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+const App = () => <SessionGate><Text>The list</Text></SessionGate>;
 
 const store = (SecureStore as unknown as { __store: Map<string, string> }).__store;
 const ME = { id: 1, username: 'alex', role: 'user', must_change_password: false, declickbait: true, content_filter_mode: 'remove' };

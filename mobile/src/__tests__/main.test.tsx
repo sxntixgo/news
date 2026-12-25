@@ -1,15 +1,34 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { Stack } from 'expo-router';
+import { renderRouter, screen } from 'expo-router/testing-library';
 import { ActionSheetIOS, Alert, StyleSheet } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 
 import type { Article, ArticleDetail, BetterNewsClient, FeedList, Me } from '@shared/api';
 
 import { theme } from '../daylight/theme.native';
-import { ToastProvider } from '../ds';
 import { setPreference } from '../preferences';
-import { MainScreen } from '../screens/MainScreen';
 import { SessionProvider } from '../session';
+import { Shell } from '../shell/Shell';
 
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }) }));
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context/jest/mock').default,
+  useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
+}));
+
+/** The system's tab bar, as buttons. Only the open tab is drawn, as on a phone. */
+jest.mock('expo-router/native-tabs', () => {
+  const { Children, createElement } = jest.requireActual('react');
+  const { Pressable, View } = jest.requireActual('react-native');
+  const { Slot, router: to } = jest.requireActual('expo-router');
+  const Label = () => null;
+  const Trigger = ({ name, children }: { name: string; children: React.ReactNode }) => {
+    const label = Children.toArray(children).find((c: { type: unknown }) => c.type === Label).props.children;
+    return createElement(Pressable, { accessibilityRole: 'button', accessibilityLabel: label, onPress: () => to.navigate(name === 'index' ? '/' : `/${name}`) });
+  };
+  const NativeTabs = ({ children }: { children: React.ReactNode }) => createElement(View, { style: { flex: 1 } }, createElement(Slot), createElement(View, { testID: 'tab-bar' }, children));
+  return { NativeTabs: Object.assign(NativeTabs, { Trigger: Object.assign(Trigger, { Icon: () => null, Label }) }) };
+});
 
 let mockSize = { width: 402, height: 874, scale: 3, fontScale: 1 };
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockSize }));
@@ -51,10 +70,16 @@ function fakeClient(over: Record<string, unknown> = {}) {
   return base as typeof base & BetterNewsClient;
 }
 
-async function open({ client = fakeClient(), me = ADMIN, size = [402, 874] as [number, number] } = {}) {
+async function open({ client = fakeClient(), me = ADMIN, size = [402, 874] as [number, number], at = '/' } = {}) {
   mockSize = { ...mockSize, width: size[0], height: size[1] };
   const signOut = jest.fn();
-  await render(<SessionProvider value={{ client, me, baseUrl: 'https://news.example', signOut }}><ToastProvider><MainScreen /></ToastProvider></SessionProvider>);
+  /** The app's own pages, inside a session that is already there. */
+  const Layout = () => (
+    <SessionProvider value={{ client, me, baseUrl: 'https://news.example', signOut }}>
+      <Shell><Stack screenOptions={{ headerShown: false }} /></Shell>
+    </SessionProvider>
+  );
+  await renderRouter({ appDir: 'app', overrides: { _layout: Layout } }, { initialUrl: at });
   return { client, signOut };
 }
 const tap = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
@@ -120,15 +145,16 @@ describe('the list on a phone', () => {
     await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.not.objectContaining({ topic: 'cities' })));
   });
 
-  it('searches after a pause, rests Mark all read, and closes', async () => {
+  it('searches in its own tab, after a pause, and clears', async () => {
     const { client } = await open();
     await screen.findByText('A new park');
     await tap('Search');
     await fireEvent.changeText(screen.getByLabelText('Search articles'), 'zebra');
     expect(await screen.findByText('Nothing found')).toBeOnTheScreen();
     expect(client.search).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Mark all read' })).toBeDisabled();
-    await tap('Close search');
+    await tap('Clear search');
+    expect(await screen.findByText('Search all your articles')).toBeOnTheScreen();
+    await tap('Articles');
     expect(await screen.findByText('A new park')).toBeOnTheScreen();
   });
 
@@ -205,18 +231,89 @@ describe('getting around on a phone', () => {
     await screen.findByText('A new park');
     await tap('One at a time');
     expect(screen.getByText('1 of 2')).toBeOnTheScreen();
-    expect(screen.queryByTestId('phone-bar')).toBeNull();
     await tap('Like');
     expect(client.vote).toHaveBeenCalledWith(1, 1);
     expect(await screen.findByText('2 of 2')).toBeOnTheScreen();
     await tap('Dislike');
     expect(await screen.findByText('No more stories')).toBeOnTheScreen();
-    await fireEvent.press(screen.getAllByRole('button', { name: 'Back to the list' })[0]!);
-    expect(screen.getByTestId('phone-bar')).toBeOnTheScreen();
+    await tap('Back to the list');
+    expect(screen).toHavePathname('/');
+  });
+});
+
+it('drops a sign-in link it did not ask for', async () => {
+  await open({ at: '/auth?code=stolen' });
+  expect(screen).toHavePathname('/');
+  expect(await screen.findByText('A new park')).toBeOnTheScreen();
+});
+
+it('goes from View settings back to Settings and Feeds', async () => {
+  await open();
+  await tap('View settings');
+  expect(screen).toHavePathname('/feeds/settings/view');
+  await tap('Back to Settings');
+  expect(screen).toHavePathname('/feeds/settings');
+  await tap('Back to Feeds');
+  expect(screen).toHavePathname('/feeds');
+});
+
+describe('swipes', () => {
+  it('right likes a story and left takes it off the list', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await fireEvent(screen.getAllByTestId('swipe-row')[1]!, 'swipe', 'right');
+    expect(client.vote).toHaveBeenCalledWith(2, 1);
+    await fireEvent(screen.getAllByTestId('swipe-row')[0]!, 'swipe', 'left');
+    expect(client.dismiss).toHaveBeenCalledWith(1);
+  });
+
+  it('counts one at a time only past the middle of the card', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await tap('One at a time');
+    await fireEvent(screen.getByTestId('gesture'), 'release', 100);
+    expect(client.vote).not.toHaveBeenCalled();
+    await fireEvent(screen.getByTestId('gesture'), 'release', -200);
+    expect(client.vote).toHaveBeenCalledWith(1, -1);
+    expect(await screen.findByText('2 of 2')).toBeOnTheScreen();
+  });
+
+  it('votes once when Like is tapped again while the story leaves', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await tap('One at a time');
+    jest.spyOn(Reanimated, 'withTiming').mockReturnValue(0); // never arrives
+    await tap('Like');
+    await tap('Like');
+    expect(client.vote).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('on an iPad', () => {
+  it('searches above the list, which stays until something is typed', async () => {
+    const { client } = await open({ size: [1180, 820] });
+    await screen.findByText('A new park');
+    await tap('Search');
+    expect(screen.getByText('A new park')).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByLabelText('Search articles'), 'zebra');
+    expect(await screen.findByText('Nothing found')).toBeOnTheScreen();
+    expect(client.search).toHaveBeenCalledWith('zebra');
+    expect(screen.getByRole('button', { name: 'Mark all read' })).toBeDisabled();
+    await tap('Close search');
+    expect(await screen.findByText('A new park')).toBeOnTheScreen();
+  });
+
+  it('goes from the sidebar to a page and back to a feed', async () => {
+    const { client } = await open({ size: [1180, 820] });
+    await tap('Your stats');
+    expect(screen).toHavePathname('/feeds/stats');
+    await tap('One at a time');
+    expect(screen).toHavePathname('/one');
+    await tap('Morning Post, 3 unread');
+    expect(screen).toHavePathname('/');
+    await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.objectContaining({ feed: 2 })));
+  });
+
   it('has the sidebar, the list and the article side by side in landscape', async () => {
     await open({ size: [1180, 820] });
     expect(screen.getByTestId('sidebar')).toBeOnTheScreen();
@@ -238,7 +335,9 @@ describe('on an iPad', () => {
 
   it('is the phone app in a narrow window', async () => {
     await open({ size: [507, 1180] });
-    expect(screen.getByRole('button', { name: 'Feeds' })).toBeOnTheScreen();
+    await tap('Feeds');
+    expect(screen.getByRole('header', { name: 'Feeds' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Show sidebar' })).toBeNull();
   });
 });
 

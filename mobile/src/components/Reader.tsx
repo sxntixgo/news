@@ -8,6 +8,7 @@ import { factsOf, matchOf } from '../article';
 import { Button, cardShadow, floatShadow, IconButton, Loading, Note, useDs } from '../ds';
 import { describeError, isAuthFailure } from '../errors';
 import { useArticleActions, type MergeArticle } from '../hooks/useArticleActions';
+import { useNews } from '../news';
 import { useSession } from '../session';
 import { Blocks } from './Blocks';
 import { VoteButtons } from './VoteButtons';
@@ -31,19 +32,18 @@ export function StoryFacts({ article, feedName }: { article: Article; feedName?:
 }
 
 /** The article: a sheet on phones, beside the list on an iPad. */
-export function Reader({ articleId, listed, sheet, feedName, onClose, onArticleChanged }: {
+export function Reader({ articleId, sheet, onClose }: {
   articleId: number;
-  /** The same article in the list, when it is there: it has the newest votes and can be shown at once. */
-  listed?: Article;
   sheet?: boolean;
-  feedName: (article: Article) => string | undefined;
   onClose: () => void;
-  onArticleChanged: MergeArticle;
 }) {
   const ds = useDs();
   const { colors, radius, type } = ds;
   const insets = useSafeAreaInsets();
   const { client } = useSession();
+  const { list, found, feedName, merge: onArticleChanged } = useNews();
+  // The same article in a list, when it is there: it has the newest votes and can be shown at once.
+  const listed = [...list.articles, ...found.articles].find((a) => a.id === articleId);
   const [detail, setDetail] = useState<ArticleDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);

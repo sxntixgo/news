@@ -9,7 +9,7 @@ import { describeError } from '../../errors';
 import { useSession } from '../../session';
 
 /** What was sent to the model and what came back. Off by default and kept short, or a busy server would fill the disk with prompts. */
-export function ModelLog({ onBack }: { onBack: () => void }) {
+export function ModelLog() {
   const { colors, type } = useDs();
   const { client } = useSession();
   const toast = useToast();
@@ -27,7 +27,7 @@ export function ModelLog({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <PageHead title="Model log" note={data ? `${data.summary.total} calls, ${data.summary.failed} failed` : undefined} back={{ label: 'Server', onPress: onBack }}>
+      <PageHead title="Model log" note={data ? `${data.summary.total} calls, ${data.summary.failed} failed` : undefined} back={{ label: 'Server', href: '/feeds/settings/server' }}>
         {!!data?.calls.length && (
           <Button icon="trash" style={{ backgroundColor: colors.surface }} onPress={() => confirm('Clear the whole log?', "This can't be undone.", 'Clear log', () => void run(() => client.clearOllamaLog(), 'Cleared the log.'))}>Clear log</Button>
         )}

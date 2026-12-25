@@ -72,18 +72,23 @@ separate app.
 ## Layout
 
 ```
-App.tsx                     bootstrap, session, sign-out on 401
+app/                        the pages (expo-router): tabs, the article sheet, settings
 app.config.ts               Expo config; bundle id and team from env (tested)
 scripts/ios-device.sh       one command: Release build onto your iPhone
+src/SessionGate.tsx         restores the session, signs in, signs out on 401
+src/news.tsx                what every page shares: the open list, search, feeds, actions
+src/shell/                  tab bar (phones), sidebar (iPad), the page for crashes
+src/screens/                one file per page
+src/components/             rows, swipes, the reader
+src/ds/                     the Daylight controls, and `useLayout` (phone, iPad)
+src/hooks/                  useArticles (paging), useArticleActions (optimistic), useRefresh
+src/auth/                   SSO: PKCE pair, browser flow, redirect parser
 src/api.ts                  the only place a BetterNewsClient is built
-src/auth/pkce.ts            RFC 7636 pair for SSO (expo-crypto)
-src/auth/sso.ts             browser flow, redirect parser, device label
 src/credentials.ts          expo-secure-store; a token is a password
-src/session.ts              client / me / baseUrl context
-src/hooks/                  useArticles (paging), useArticleActions (optimistic)
-src/components/             ArticleRow, ActionBar, Blocks, ScoreBadge, TopicChips
-src/screens/                SignIn, ArticleList, Reader
 ```
+
+The tab bar, the page stack and the swipes are the system's own, through `expo-router` and
+`react-native-gesture-handler`: there is no gesture or navigation code to maintain here.
 
 ## Rules this client follows
 
