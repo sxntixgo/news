@@ -7,15 +7,18 @@ package web
 // Everything here skips without NEWS_GO_TEST_DATABASE_URL, like the migrate tests.
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -243,10 +246,46 @@ func TestDeleteFeedRecordsEvent(t *testing.T) {
 
 // helpers ----------------------------------------------------------------------
 
-func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+// testLog keeps what test servers log, so registration can read the first-run setup code the way
+// an operator would; discardLogger is that logger (the name predates the capture).
+var testLog struct {
+	sync.Mutex
+	bytes.Buffer
+}
+
+type testLogWriter struct{}
+
+func (testLogWriter) Write(p []byte) (int, error) {
+	testLog.Lock()
+	defer testLog.Unlock()
+	return testLog.Buffer.Write(p)
+}
+
+func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(testLogWriter{}, nil)) }
+
+var setupCodeRE = regexp.MustCompile(`enter code ([0-9A-Z-]+)`)
+
+// lastSetupCode is the code the most recently started test server printed.
+func lastSetupCode() string {
+	testLog.Lock()
+	defer testLog.Unlock()
+	m := setupCodeRE.FindAllStringSubmatch(testLog.String(), -1)
+	if len(m) == 0 {
+		return ""
+	}
+	return m[len(m)-1][1]
+}
 
 func apiPost(t *testing.T, s *Server, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	if path == "/api/v1/auth/register" { // the first admin needs the setup code; later ones ignore it
+		var m map[string]any
+		if json.Unmarshal([]byte(body), &m) == nil {
+			m["setup_code"] = lastSetupCode()
+			b, _ := json.Marshal(m)
+			body = string(b)
+		}
+	}
 	return apiCall(t, s, http.MethodPost, path, "", body)
 }
 

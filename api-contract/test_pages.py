@@ -45,16 +45,20 @@ def test_html_login_shares_the_lockout(admin, new_client):
     assert c.post("/api/v1/auth/login", {"username": "admin", "password": PASSWORD}).status_code == 429
 
 
-def test_register_page_first_run_and_rules(client, new_client, db):
+def test_register_page_first_run_and_rules(server, client, new_client, db):
     page = client.get("/register")
-    assert page.status_code == 200 and 'name="confirm"' in page.text
+    assert page.status_code == 200 and 'name="confirm"' in page.text and 'name="setup_code"' in page.text
     r = client.post("/register", data={"username": "", "password": PASSWORD, "confirm": PASSWORD})
     assert r.status_code == 400 and "Username is required." in r.text
     r = client.post("/register", data={"username": "a", "password": "short", "confirm": "short"})
     assert r.status_code == 400
     r = client.post("/register", data={"username": "first", "password": PASSWORD, "confirm": PASSWORD})
+    assert r.status_code == 403 and "setup code" in r.text  # the first admin needs the code from the log
+    r = client.post("/register", data={"username": "first", "password": PASSWORD, "confirm": PASSWORD,
+                                       "setup_code": server.setup_code()})
     assert r.status_code in (302, 303)
     assert client.get("/api/v1/me").json()["role"] == "admin"
+    assert 'name="setup_code"' not in new_client().get("/register").text
     r = new_client().post("/register", data={"username": "first", "password": PASSWORD, "confirm": PASSWORD})
     assert r.status_code == 409 and "That username is taken." in r.text
     assert sql(db, "SELECT count(*) AS n FROM users")[0]["n"] == 1

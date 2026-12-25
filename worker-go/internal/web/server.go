@@ -23,6 +23,7 @@ import (
 	"github.com/sxntixgo/gokit/rolemap"
 	"github.com/sxntixgo/gokit/session"
 	"github.com/sxntixgo/gokit/session/sqlstore"
+	"github.com/sxntixgo/gokit/setup"
 	"github.com/sxntixgo/gokit/ssoconfig"
 	"github.com/sxntixgo/news/worker-go/internal/config"
 )
@@ -52,6 +53,8 @@ type Server struct {
 	// roles maps the IdP's groups claim to "admin" / "user" (news-admins,
 	// news-users; NEWS_SSO_GROUPS overrides). Checked at every SSO sign-in.
 	roles rolemap.Map
+	// gate is the first-run setup gate (setup.go); nil without a pool or when it failed to start.
+	gate *setup.Gate
 }
 
 // New builds a server. secret is FLASK_SECRET_KEY: it no longer signs sessions
@@ -66,6 +69,7 @@ func New(pool *pgxpool.Pool, secret string, log *slog.Logger) *Server {
 		s.auditSink = newAuditSink(db, log)
 		s.sessions, s.sessStore = newSessions(db, s.auditSink)
 		s.ssoMgr, s.ssoUnavailable = newSSOManager(db, secret, s.auditSink, log)
+		s.gate = newSetupGate(pool, s.auditSink, log)
 	}
 	s.roles = ssoRoles(log)
 	s.routes()

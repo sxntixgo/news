@@ -24,6 +24,20 @@ def test_first_account_is_admin_and_later_ones_are_readers(new_client):
     assert a["username"] == "Alice"
 
 
+def test_the_first_admin_needs_the_setup_code_from_the_log(server, new_client, db):
+    code = server.setup_code()
+    assert code, "the server printed no setup code on an empty database"
+    body = {"username": "eve", "password": PASSWORD}
+    assert_error(new_client().post("/api/v1/auth/register", body), 403)
+    assert_error(new_client().post("/api/v1/auth/register", {**body, "setup_code": "WRONG-CODE-0000"}), 403)
+    assert sql(db, "SELECT count(*) AS n FROM users")[0]["n"] == 0
+    ok = new_client().post("/api/v1/auth/register", {**body, "setup_code": code})
+    assert ok.status_code == 200 and ok.json()["role"] == "admin", ok.text
+    # once an admin exists the code is neither needed nor checked
+    later = new_client().post("/api/v1/auth/register", {"username": "mallory", "password": PASSWORD})
+    assert later.status_code == 200 and later.json()["role"] == "user"
+
+
 def test_registering_signs_the_new_account_in(client):
     client.register("alice")
     me = client.get("/api/v1/me")

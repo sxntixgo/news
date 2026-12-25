@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/sxntixgo/gokit/audit"
 	"github.com/sxntixgo/gokit/session"
+	"github.com/sxntixgo/gokit/setup"
 )
 
 const (
@@ -246,28 +247,12 @@ func (s *Server) clearFailures(ctx context.Context, q querier, username string) 
 	must(err)
 }
 
-// registerUser is auth.register_user: the first account is the admin, and the implicit owner row
-// (empty hash) is claimed rather than duplicated. Runs inside tx, with users locked.
+// registerUser is auth.register_user for every account after the first admin (setup.go makes that
+// one, behind the setup code): a plain user. Runs inside tx, with users locked.
 func registerUser(ctx context.Context, tx pgx.Tx, username, password string) int64 {
 	_, err := tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
 	must(err)
-	var existing int64
-	must(tx.QueryRow(ctx, "SELECT count(*) FROM users").Scan(&existing))
-	var orphan int64
-	err = tx.QueryRow(ctx, "SELECT id FROM users WHERE password_hash = '' ORDER BY id LIMIT 1").Scan(&orphan)
-	if err == nil {
-		_, err = tx.Exec(ctx, `UPDATE users SET username = $1, password_hash = $2, role = 'admin',
-			must_change_password = false WHERE id = $3`, strings.TrimSpace(username), hashPassword(password), orphan)
-		must(err)
-		return orphan
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		panic(err)
-	}
 	role := "user"
-	if existing == 0 {
-		role = "admin"
-	}
 	var id int64
 	must(tx.QueryRow(ctx, "INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) RETURNING id",
 		strings.TrimSpace(username), hashPassword(password), role).Scan(&id))
@@ -414,7 +399,7 @@ func (s *Server) signOut(c *ctx) {
 }
 
 // register validates like both front ends; returns the new user, or an error message + status.
-func (s *Server) register(c *ctx, username, password string, confirm *string) (*user, string, int) {
+func (s *Server) register(c *ctx, username, password string, confirm *string, code string) (*user, string, int) {
 	if username == "" {
 		return nil, "Username is required.", 400
 	}
@@ -428,11 +413,34 @@ func (s *Server) register(c *ctx, username, password string, confirm *string) (*
 	if s.userByName(ctx, s.DB, username) != nil {
 		return nil, "That username is taken.", 409
 	}
-	tx, err := s.DB.Begin(ctx)
+	pending, err := s.setupPending(ctx)
 	must(err)
-	defer tx.Rollback(ctx)
-	uid := registerUser(ctx, tx, username, password)
-	must(tx.Commit(ctx))
+	var uid int64
+	if pending { // the first admin: only with the code from the server log
+		if s.gate == nil {
+			return nil, "Setup is unavailable: the server could not start its setup check. See the server log and restart it.", 503
+		}
+		id, err := s.gate.Complete(ctx, strings.TrimSpace(code), setup.Input{Login: username, Password: password}, clientKey(c.r))
+		switch {
+		case errors.Is(err, setup.ErrBadCode):
+			return nil, "Enter the setup code from the server log to create the administrator.", 403
+		case errors.Is(err, setup.ErrTooManyAttempts):
+			return nil, "Too many wrong setup codes; a new one is in the server log. Try again in a minute.", 429
+		case errors.Is(err, setup.ErrDone): // someone else just finished setup: register normally
+			pending = false
+		case err != nil:
+			panic(err)
+		default:
+			uid, _ = strconv.ParseInt(id, 10, 64)
+		}
+	}
+	if !pending {
+		tx, err := s.DB.Begin(ctx)
+		must(err)
+		defer tx.Rollback(ctx)
+		uid = registerUser(ctx, tx, username, password)
+		must(tx.Commit(ctx))
+	}
 	s.Log.Info("Registered user", "username", username, "id", uid)
 	u := s.userByID(ctx, s.DB, uid)
 	// The session row is written outside the transaction now (it lives in its
@@ -450,7 +458,7 @@ func (s *Server) apiRegister(c *ctx) {
 	if v, ok := b["confirm"]; ok {
 		confirm, _ = v.(string)
 	}
-	u, msg, status := s.register(c, username, password, &confirm)
+	u, msg, status := s.register(c, username, password, &confirm, str(b, "setup_code"))
 	if u == nil {
 		c.error(msg, status)
 		return

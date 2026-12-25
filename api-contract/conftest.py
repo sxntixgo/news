@@ -284,6 +284,11 @@ class Server:
         self.log.seek(0)
         return self.log.read()
 
+    def setup_code(self) -> str:
+        """The first-run setup code the server printed last (gokit setup), "" when none."""
+        codes = re.findall(r"enter code ([0-9A-Z-]+)", self.output())
+        return codes[-1] if codes else ""
+
     def stop(self):
         self.proc.terminate()
         try:
@@ -309,8 +314,9 @@ def server(db_url, web, server_env):
 class Client:
     """requests.Session against the server, with helpers that keep tests short."""
 
-    def __init__(self, base):
+    def __init__(self, base, server=None):
         self.base = base
+        self.server = server
         self.s = requests.Session()
         self.headers: dict = {}
 
@@ -330,7 +336,11 @@ class Client:
 
     # helpers
     def register(self, username, password=PASSWORD):
-        r = self.post("/api/v1/auth/register", {"username": username, "password": password})
+        """Registers; the first admin also needs the setup code from the server log."""
+        body = {"username": username, "password": password}
+        if self.server is not None and self.server.setup_code():
+            body["setup_code"] = self.server.setup_code()
+        r = self.post("/api/v1/auth/register", body)
         assert r.status_code == 200, r.text
         return r.json()
 
@@ -347,13 +357,13 @@ class Client:
 @pytest.fixture
 def client(server):
     """A fresh client (no cookies)."""
-    return Client(server.base)
+    return Client(server.base, server)
 
 
 @pytest.fixture
 def new_client(server):
     """Factory for more clients on the same server."""
-    return lambda: Client(server.base)
+    return lambda: Client(server.base, server)
 
 
 @pytest.fixture

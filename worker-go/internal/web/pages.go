@@ -93,7 +93,8 @@ const registerTmpl = `{{define "title"}}Create account — Better News{{end}}{{d
 <div class="auth-card">
   <h2>Create an account</h2>
   {{if .FirstRun}}
-    <p class="hint">This is the first account, so it will be the administrator.</p>
+    <p class="hint">This is the first account, so it will be the administrator. Enter the setup
+    code the server printed to its log when it started.</p>
   {{end}}
   <form method="post" action="/register" class="models-form">
     <div class="models-row">
@@ -112,6 +113,12 @@ const registerTmpl = `{{define "title"}}Create account — Better News{{end}}{{d
              autocomplete="new-password" required>
     </div>
     <p class="hint">At least 10 characters.</p>
+    {{if .FirstRun}}
+    <div class="models-row">
+      <label for="setup_code">Setup code</label>
+      <input type="text" name="setup_code" id="setup_code" autocomplete="off" required>
+    </div>
+    {{end}}
     {{if .Error}}<p class="ollama-result ollama-result-bad">{{.Error}}</p>{{end}}
     <div class="models-actions">
       <button type="submit">Create account</button>
@@ -142,10 +149,11 @@ func (c *ctx) render(t *template.Template, status int, d pageData) {
 	must(t.ExecuteTemplate(c.w, "base", d))
 }
 
+// noUsers is "the next account becomes the admin" — setup is pending (setup.go).
 func (s *Server) noUsers(c *ctx) bool {
-	var n int64
-	must(s.DB.QueryRow(c.Context(), "SELECT count(*) FROM users").Scan(&n))
-	return n == 0
+	pending, err := s.setupPending(c.Context())
+	must(err)
+	return pending
 }
 
 // form reads an urlencoded or multipart form field, as request.form.get(key, "").
@@ -193,7 +201,7 @@ func (s *Server) registerPost(c *ctx) {
 	username := strings.TrimSpace(c.form("username"))
 	password, confirm := c.form("password"), c.form("confirm")
 	firstRun := s.noUsers(c)
-	u, msg, status := s.register(c, username, password, &confirm)
+	u, msg, status := s.register(c, username, password, &confirm, c.form("setup_code"))
 	if u == nil {
 		c.render(registerPage, status, pageData{Error: msg, Username: username, FirstRun: firstRun})
 		return
