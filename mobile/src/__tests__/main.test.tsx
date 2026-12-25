@@ -136,6 +136,21 @@ describe('the list on a phone', () => {
     expect(await screen.findByText('A new park')).toBeOnTheScreen();
   });
 
+  it('shows the last articles while the server does not answer', async () => {
+    const down = Object.assign(new Error('no route'), { name: 'NetworkError' });
+    const articles = jest.fn().mockResolvedValueOnce({ articles: ARTICLES, next_offset: null, diagnosis: null }).mockRejectedValueOnce(down)
+      .mockResolvedValue({ articles: [article(9, 'Fresh story')], next_offset: null, diagnosis: null });
+    const { client } = await open({ client: fakeClient({ articles }) });
+    await screen.findByText('A new park');
+    await screen.unmount();
+    await open({ client });
+    expect(await screen.findByText("Can't reach your server")).toBeOnTheScreen();
+    expect(screen.getByText('A new park')).toBeOnTheScreen();
+    await tap('Try again');
+    expect(await screen.findByText('Fresh story')).toBeOnTheScreen();
+    expect(screen.queryByText("Can't reach your server")).toBeNull();
+  });
+
   it('shows only a topic, and everything again', async () => {
     setPreference('tags', 'on');
     const { client } = await open();

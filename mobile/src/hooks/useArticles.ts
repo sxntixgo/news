@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { Article, BetterNewsClient } from '@shared/api';
+import { isNetworkError, type Article, type BetterNewsClient } from '@shared/api';
 
 import { describeError, isAuthFailure } from '../errors';
+import { keepLast, readLast } from '../lastList';
 import { ALL_FEEDS, selectionQuery, type Selection } from '../listFilter';
 import type { Sort } from '../preferences';
 import type { MergeArticle } from './useArticleActions';
@@ -17,6 +18,8 @@ export interface ArticleListState {
   loadingMore: boolean;
   atEnd: boolean;
   error: string | null;
+  /** The server does not answer: these are the articles it sent at this time (milliseconds). */
+  keptAt: number | null;
   refresh: () => void;
   loadMore: () => void;
   merge: MergeArticle;
@@ -45,6 +48,8 @@ export function useArticles(
   const [atEnd, setAtEnd] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [keptAt, setKeptAt] = useState<number | null>(null);
+
   const nextOffset = useRef<number | null>(0);
   // The newest load wins: picking another list while one still loads must show the picked one.
   const running = useRef<symbol | null>(null);
@@ -61,6 +66,9 @@ export function useArticles(
         return { articles: search ? (await client.search(search)).articles : [], next_offset: null };
       };
 
+      // The list the app opens with is the one worth keeping.
+      const home = search === undefined && mode !== 'more' && selection.base.kind === 'all' && !selection.topic;
+
       const me = Symbol(mode);
       running.current = me;
       setPhase(mode);
@@ -70,9 +78,18 @@ export function useArticles(
         if (running.current !== me) return;
         nextOffset.current = page.next_offset;
         setAtEnd(page.next_offset === null);
+        setKeptAt(null);
+        if (home) void keepLast({ articles: page.articles, at: Date.now() });
         setArticles((prev) => (mode === 'more' ? append(prev, page.articles) : page.articles));
       } catch (e: unknown) {
-        if (running.current === me && !isAuthFailure(e)) setError(describeError(e));
+        if (running.current !== me || isAuthFailure(e)) return;
+        const last = home && isNetworkError(e) ? readLast() : null;
+        if (last?.articles.length) {
+          nextOffset.current = null;
+          setAtEnd(true);
+          setKeptAt(last.at);
+          setArticles(last.articles);
+        } else setError(describeError(e));
       } finally {
         if (running.current === me) {
           running.current = null;
@@ -90,5 +107,5 @@ export function useArticles(
     setArticles((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   }, []);
 
-  return { articles, loading: phase === 'first', refreshing: phase === 'refresh', loadingMore: phase === 'more', atEnd, error, refresh, loadMore, merge };
+  return { articles, loading: phase === 'first', refreshing: phase === 'refresh', loadingMore: phase === 'more', atEnd, error, keptAt, refresh, loadMore, merge };
 }

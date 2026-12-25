@@ -9,12 +9,13 @@ import type { Credentials } from './credentials';
 import { clearCredentials, loadCredentials } from './credentials';
 import { Button, Empty, useDs } from './ds';
 import { isAuthFailure } from './errors';
+import { forgetLast, keepLast, readLast } from './lastList';
 import { hydratePreferences } from './preferences';
 import { SignInScreen } from './screens/SignInScreen';
 import type { Session } from './session';
 import { SessionProvider } from './session';
 
-/** `offline`: there is a stored session, but the server does not answer. */
+/** `offline`: there is a stored session, but the server does not answer and no articles were kept. */
 type Phase = 'loading' | 'offline' | 'signed-out' | 'signed-in';
 
 /** Restores the session, signs in, and only then shows the app. */
@@ -43,6 +44,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     const client = sessionClient.current;
     sessionClient.current = null;
     void clearCredentials();
+    forgetLast();
     if (client) void client.logout().catch(() => undefined);
   }, []);
 
@@ -63,6 +65,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
     setLastBaseUrl(creds.baseUrl);
     setPhase('signed-in');
   }, []);
+
+  const signedIn = useCallback((creds: Credentials, me: Me) => {
+    forgetLast(); // maybe another person's, or another server's
+    void keepLast({ me });
+    beginSession(creds, me);
+  }, [beginSession]);
 
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -86,14 +94,21 @@ export function SessionGate({ children }: { children: ReactNode }) {
         const probe = createClient(creds, () => signOutRef.current());
         const me = await probe.me();
         if (!alive) return;
+        void keepLast({ me });
         beginSession(creds, me);
       } catch (e: unknown) {
         if (!alive) return;
         // A revoked token is cleared; a server that is merely unreachable keeps
         // its credentials, and the reader can try again.
         const revoked = isAuthFailure(e);
-        if (revoked) await clearCredentials();
-        if (alive) setPhase(revoked ? 'signed-out' : 'offline');
+        if (revoked) {
+          await clearCredentials();
+          forgetLast();
+        }
+        const last = readLast();
+        if (!alive) return;
+        if (last?.articles.length) beginSession(creds, last.me);
+        else setPhase(revoked ? 'signed-out' : 'offline');
       }
     })();
     return () => {
@@ -122,7 +137,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
             {children}
           </SessionProvider>
         ) : (
-          <SignInScreen initialBaseUrl={lastBaseUrl} onSignedIn={beginSession} />
+          <SignInScreen initialBaseUrl={lastBaseUrl} onSignedIn={signedIn} />
         )}
       </View>
     </>

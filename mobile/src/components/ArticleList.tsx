@@ -57,6 +57,13 @@ export function ArticleList({ list, actions, feedName, openId, query, onOpen, on
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} />}
       onEndReached={list.loadMore}
       onEndReachedThreshold={0.6}
+      ListHeaderComponent={list.keptAt === null ? undefined : (
+        <View style={styles.kept}>
+          <Note tone="warn" title="Can't reach your server" action={<Button onPress={onRefresh}>Try again</Button>}>
+            {`These articles arrived ${new Date(list.keptAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.`}
+          </Note>
+        </View>
+      )}
       ListEmptyComponent={instead ?? undefined}
       ListFooterComponent={
         instead ? undefined : (
@@ -81,6 +88,7 @@ export function ArticleList({ list, actions, feedName, openId, query, onOpen, on
 const styles = StyleSheet.create({
   list: { flex: 1 },
   content: { marginHorizontal: 12, marginTop: 6 },
+  kept: { padding: 12 },
   under: { minHeight: 52 },
   footer: { alignItems: 'center', justifyContent: 'center', padding: 14 },
 });

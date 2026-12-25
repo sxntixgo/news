@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Text } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
+import { forgetLast, keepLast, readLast } from '../lastList';
 import { SessionGate } from '../SessionGate';
 
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
@@ -15,6 +16,7 @@ const tap = (name: string) => fireEvent.press(screen.getByRole('button', { name 
 
 beforeEach(() => {
   store.clear();
+  forgetLast();
   server.mockReset();
   globalThis.fetch = server as unknown as typeof fetch;
 });
@@ -65,6 +67,23 @@ describe('coming back', () => {
     server.mockResolvedValue(reply(200, ME));
     await tap('Try again');
     expect(await screen.findByText('The list')).toBeOnTheScreen();
+  });
+
+  it('opens with the articles it kept while the server does not answer', async () => {
+    await signedIn();
+    await keepLast({ me: ME as never, articles: [{ id: 1 }] as never, at: 1 });
+    server.mockRejectedValue(new TypeError('Network request failed'));
+    await render(<App />);
+    expect(await screen.findByText('The list')).toBeOnTheScreen();
+  });
+
+  it('forgets the articles with the session', async () => {
+    await signedIn();
+    await keepLast({ me: ME as never, articles: [{ id: 1 }] as never, at: 1 });
+    server.mockResolvedValue(reply(401, { detail: 'no' }));
+    await render(<App />);
+    await screen.findByLabelText('Server address');
+    expect(readLast()).toBeNull();
   });
 
   it('asks to sign in again when the session has ended', async () => {
