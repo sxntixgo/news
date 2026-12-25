@@ -55,7 +55,7 @@ articles — 53% — are stuck in `status='new'`, never scored.
 | | Cause | Evidence | Fix |
 |---|---|---|---|
 | **A** | All 3 feeds **auto-paused** and never recovered | `paused=1`, `consecutive_failures=5` on every feed; `last_error` = `urlopen error [Errno -2] Name or service not known` at `2026-06-12T22:10` | Resume the feeds |
-| **B** | **Ollama is unreachable** | `10.0.10.207:11434` → `ConnectError: [Errno 111] Connection refused` | Start Ollama; bind `OLLAMA_HOST=0.0.0.0:11434` |
+| **B** | **Ollama is unreachable** | `<ollama-host>:11434` → `ConnectError: [Errno 111] Connection refused` | Start Ollama; bind `OLLAMA_HOST=0.0.0.0:11434` |
 
 **A is the more interesting failure.** DNS inside the container resolves fine
 *today* (`www.theverge.com → 151.101.1.91`), so the June DNS errors were transient.
