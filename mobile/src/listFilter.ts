@@ -1,4 +1,4 @@
-import type { ListQuery } from '@shared/api';
+import type { FeedList, ListQuery } from '@shared/api';
 
 /**
  * Which list the reader is reading — the drawer's selection, shaped like the
@@ -73,12 +73,6 @@ export function folderUnread(feeds: { unread: number }[]): number {
   return feeds.reduce((n, f) => n + f.unread, 0);
 }
 
-/** A count badge as the web renders it: `99+` over three digits, nothing at zero. */
-export function unreadBadge(n: number): string | null {
-  if (n <= 0) return null;
-  return n > 99 ? '99+' : String(n);
-}
-
 /** A feed needs an id, a folder pointer and an unread count to be groupable. */
 export interface GroupableFeed {
   id: number;
@@ -124,7 +118,7 @@ export function headerTitle(sel: Selection, source: TitleSource | null): string 
   const base = sel.base;
   switch (base.kind) {
     case 'saved':
-      return 'Saved articles';
+      return 'Saved';
     case 'hidden':
       return 'Hidden';
     case 'feed':
@@ -163,4 +157,23 @@ export function toggleCollapsed(keys: readonly string[], key: string): Set<strin
   const next = new Set(keys);
   if (!next.delete(key)) next.add(key);
   return next;
+}
+
+/** How many articles the open list holds, for its title. A topic is not counted by the server. */
+export function selectionCount(sel: Selection, list: FeedList | null): number | null {
+  if (!list || sel.topic !== undefined) return null;
+  const base = sel.base;
+  const feed = (id: number) => list.feeds.find((f) => f.id === id);
+  switch (base.kind) {
+    case 'saved':
+      return list.saved;
+    case 'hidden':
+      return base.feed === undefined ? list.hidden : (feed(base.feed)?.hidden ?? null);
+    case 'feed':
+      return feed(base.id)?.unread ?? null;
+    case 'folder':
+      return folderUnread(list.feeds.filter((f) => f.folder_id === base.id));
+    case 'all':
+      return list.unread;
+  }
 }

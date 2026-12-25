@@ -1,33 +1,7 @@
-/**
- * The Profile screen's decision logic, tested without a renderer — component
- * tests do not run under jest-expo with React 19 (see logic.test.ts), and the
- * mistakes that happened on the web lived in exactly these two rules.
- */
+/** How devices are named and ordered in Profile. */
 import type { TokenSummary } from '@shared/api';
 
-import { nextStance, sortTokens, tokenUsageLabel } from './profile';
-
-describe('stance buttons', () => {
-  it('sets a stance from neutral', () => {
-    expect(nextStance(null, 'more')).toBe('more');
-    expect(nextStance(null, 'hide')).toBe('hide');
-  });
-
-  it('clears the active one — pressing ▲ again means "stop", as on the web', () => {
-    expect(nextStance('more', 'more')).toBeNull();
-    expect(nextStance('hide', 'hide')).toBeNull();
-  });
-
-  it('switches sides instead of clearing', () => {
-    expect(nextStance('more', 'hide')).toBe('hide');
-    expect(nextStance('hide', 'more')).toBe('more');
-  });
-
-  it('treats a stance it does not recognise as no stance', () => {
-    // The server column is a string; anything else must still let ▲ set.
-    expect(nextStance('neutral', 'more')).toBe('more');
-  });
-});
+import { sortTokens, tokenUsageLabel } from './profile';
 
 function token(id: number, last_used_at: string | null, created_at: string | null): TokenSummary {
   return { id, name: `device ${id}`, created_at, last_used_at };

@@ -1,17 +1,5 @@
 import type { TokenSummary } from '@shared/api';
 
-/** A reader's stance on one topic; null is "neutral". */
-export type Stance = 'more' | 'hide' | null;
-
-/**
- * The stance after a ▲/▼ press: pressing the active one clears it, the other
- * sets. The web screen has three buttons and no memory of why ▲ was lit —
- * this is the rule it renders from.
- */
-export function nextStance(current: string | null, pressed: Exclude<Stance, null>): Stance {
-  return current === pressed ? null : pressed;
-}
-
 /** The usage line under a token's name. Never shows the token — summaries only. */
 export function tokenUsageLabel(token: TokenSummary): string {
   // ISO timestamps: the leading day is a slice, not a parse.

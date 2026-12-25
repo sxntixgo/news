@@ -1,12 +1,4 @@
-/**
- * The decision logic, tested without a renderer.
- *
- * Component-level tests do not run here: @testing-library/react-native 14 fails
- * to render anything under jest-expo with React 19 -- even `render(<Text/>)` --
- * so screens and touch behaviour remain unverified until the app runs on a
- * device. What is covered below is the part that decides *what* happens, which
- * is pure, and is where the mistakes actually live.
- */
+/** The decision logic, without a screen: the part that decides *what* happens. The screens are in main.test.tsx. */
 import { ApiError, BetterNewsClient, NetworkError, isNetworkError } from '@shared/api';
 import type { ArticleState } from '@shared/api';
 

@@ -8,19 +8,19 @@ import type { BetterNewsClient, Me } from '@shared/api';
 import { createClient } from './src/api';
 import type { Credentials } from './src/credentials';
 import { clearCredentials, loadCredentials } from './src/credentials';
+import { Button, Empty, ToastProvider, useDs } from './src/ds';
 import { isAuthFailure } from './src/errors';
 import { hydratePreferences } from './src/preferences';
-import { ArticleListScreen } from './src/screens/ArticleListScreen';
+import { MainScreen } from './src/screens/MainScreen';
 import { SignInScreen } from './src/screens/SignInScreen';
 import type { Session } from './src/session';
 import { SessionProvider } from './src/session';
-import { useColors, useScheme } from './src/theme';
 
-type Phase = 'loading' | 'signed-out' | 'signed-in';
+/** `offline`: there is a stored session, but the server does not answer. */
+type Phase = 'loading' | 'offline' | 'signed-out' | 'signed-in';
 
 export default function App() {
-  const c = useColors();
-  const scheme = useScheme();
+  const { colors, mode } = useDs();
   const [phase, setPhase] = useState<Phase>('loading');
   const [session, setSession] = useState<Session | null>(null);
   // Kept so the sign-in screen comes back pre-filled after a token is revoked;
@@ -65,8 +65,10 @@ export default function App() {
     setPhase('signed-in');
   }, []);
 
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let alive = true;
+    setPhase('loading');
     void (async () => {
       // The stored display preferences before the first paint of anything that
       // reads them — a list that renders comfortable and then jumps to compact
@@ -89,28 +91,36 @@ export default function App() {
       } catch (e: unknown) {
         if (!alive) return;
         // A revoked token is cleared; a server that is merely unreachable keeps
-        // its credentials, so a reconnect does not mean retyping them.
-        if (isAuthFailure(e)) await clearCredentials();
-        if (alive) setPhase('signed-out');
+        // its credentials, and the reader can try again.
+        const revoked = isAuthFailure(e);
+        if (revoked) await clearCredentials();
+        if (alive) setPhase(revoked ? 'signed-out' : 'offline');
       }
     })();
     return () => {
       alive = false;
     };
-  }, [beginSession]);
+  }, [beginSession, tries]);
 
   return (
     <SafeAreaProvider>
-      {/* The palette follows the *chosen* theme, so the status bar must follow it
-          too: "auto" gave a light-system phone running the ink theme a second
-          set of dark glyphs on an ink background. */}
-      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <View style={[styles.root, { backgroundColor: c.bg }]}>
+      {/* The *chosen* theme decides, so "auto" would be wrong on a light phone running dark. */}
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <View style={[styles.root, { backgroundColor: colors.ground }]}>
         {phase === 'loading' ? (
-          <ActivityIndicator style={styles.spinner} color={c.accent} />
+          <ActivityIndicator style={styles.root} color={colors.accentText} accessibilityLabel="Loading" />
+        ) : phase === 'offline' ? (
+          <View style={styles.offline}>
+            <Empty icon="server" title="Can't reach your server" action={
+              <View style={styles.offlineActions}>
+                <Button variant="primary" full onPress={() => setTries((n) => n + 1)}>Try again</Button>
+                <Button variant="quiet" full onPress={() => setPhase('signed-out')}>Use another server</Button>
+              </View>
+            }>{`${lastBaseUrl} does not answer. You are still signed in.`}</Empty>
+          </View>
         ) : phase === 'signed-in' && session ? (
           <SessionProvider value={session}>
-            <ArticleListScreen />
+            <ToastProvider><MainScreen /></ToastProvider>
           </SessionProvider>
         ) : (
           <SignInScreen initialBaseUrl={lastBaseUrl} onSignedIn={beginSession} />
@@ -122,5 +132,6 @@ export default function App() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  spinner: { flex: 1 },
+  offline: { flex: 1, justifyContent: 'center' },
+  offlineActions: { gap: 8, paddingTop: 12, minWidth: 240 },
 });

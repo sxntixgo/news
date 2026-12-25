@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { Animated, PanResponder, View } from 'react-native';
+import { Animated, PanResponder } from 'react-native';
 
 import { decideSwipe, SWIPE_DEADZONE_PX } from '../swipe';
 
@@ -53,6 +53,12 @@ export function SwipeableRow({
       PanResponder.create({
         // Never the responder for a touch alone: taps belong to the card.
         onStartShouldSetPanResponder: () => false,
+        // Every touch decides its own axis. A scroll never gets a release here, so forget it now,
+        // or a row that was once scrolled could not be swiped again.
+        onStartShouldSetPanResponderCapture: () => {
+          axis.current = null;
+          return false;
+        },
         onMoveShouldSetPanResponder: (_e, g) => {
           if (axis.current === 'v') return false;
           // The first movement past the deadzone decides — remembered.
@@ -97,7 +103,7 @@ export function SwipeableRow({
   );
 
   return (
-    <View
+    <Animated.View
       {...pan.panHandlers}
       style={{ transform: [{ translateX: x }] }}
       onLayout={(e) => {
@@ -105,6 +111,6 @@ export function SwipeableRow({
       }}
     >
       {children}
-    </View>
+    </Animated.View>
   );
 }

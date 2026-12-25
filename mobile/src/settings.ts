@@ -1,8 +1,4 @@
-/**
- * The Settings screen's pure logic, kept out of the panels so it can be tested
- * without a renderer (see admin.test.ts for why rendering is out). Every rule
- * here mirrors `web/src/screens/Settings.tsx`; the phone never applies less.
- */
+/** The settings pages' decisions, kept out of the components so they can be tested on their own. */
 
 import type { ModelAction } from '@shared/api';
 
@@ -68,11 +64,3 @@ export function parseRetentionDays(text: string): Parsed<number> {
 export function serverBusy(problem: string): boolean {
   return /\bis busy \(HTTP (503|429)\)/.test(problem);
 }
-
-/** The web's own question before the prune deletes articles. */
-export function pruneMessage(articles: number): string {
-  return `Delete ${articles} articles now?`;
-}
-
-/** The web's own question before wiping every reader's read state. */
-export const CLEAR_READ_MESSAGE = 'Clear read articles for every reader?';

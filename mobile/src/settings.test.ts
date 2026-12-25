@@ -1,15 +1,8 @@
-/**
- * The Settings screen's pure decisions, tested without a renderer — component
- * tests do not run under jest-expo with React 19 (see __tests__/logic.test.ts),
- * so every rule that could hide in a panel lives here instead. Each one mirrors
- * what web/src/screens/Settings.tsx does; the phone must never be weaker.
- */
+/** The settings pages' decisions. The phone must never be weaker than the web. */
 import {
-  CLEAR_READ_MESSAGE,
   notInstalledOption,
   parsePort,
   parseRetentionDays,
-  pruneMessage,
   serverBusy,
   configuredModelMissing,
 } from './settings';
@@ -98,15 +91,5 @@ describe('busy is not dead', () => {
     expect(serverBusy('')).toBe(false);
     // "busy" alone is not the server's phrase; only its exact form counts.
     expect(serverBusy('is busy (HTTP 500)')).toBe(false);
-  });
-});
-
-describe('the deleting confirmations', () => {
-  it('asks with the web\'s own words before pruning', () => {
-    expect(pruneMessage(128)).toBe('Delete 128 articles now?');
-  });
-
-  it('asks with the web\'s own words before clearing read for everyone', () => {
-    expect(CLEAR_READ_MESSAGE).toBe('Clear read articles for every reader?');
   });
 });

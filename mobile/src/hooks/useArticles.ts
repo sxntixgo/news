@@ -58,16 +58,18 @@ export function useArticles(
   // onEndReached re-fires on every render that changes the offset. The options
   // live here for the same reason — they change on a keystroke, not a mount.
   const nextOffset = useRef<number | null>(0);
-  const busy = useRef(false);
+  // The newest load wins: picking another list while one still loads must show the picked one.
+  const running = useRef<symbol | null>(null);
   const options = useRef<ListOptions>(initial);
 
   const load = useCallback(
     async (mode: 'first' | 'refresh' | 'more') => {
-      if (busy.current) return;
+      if (running.current && mode === 'more') return;
       const offset = mode === 'more' ? nextOffset.current : 0;
       if (offset === null) return; // already at the end
 
-      busy.current = true;
+      const me = Symbol(mode);
+      running.current = me;
       setPhase(mode);
       setError(null);
       try {
@@ -76,6 +78,7 @@ export function useArticles(
         const query = options.current.search?.trim() ?? '';
         if (query) {
           const found = await client.search(query);
+          if (running.current !== me) return;
           nextOffset.current = null;
           setAtEnd(true);
           setArticles(found.articles);
@@ -89,16 +92,19 @@ export function useArticles(
             limit: PAGE_SIZE,
           }),
         );
+        if (running.current !== me) return;
         nextOffset.current = page.next_offset;
         setAtEnd(page.next_offset === null);
         setArticles((prev) =>
           mode === 'more' ? append(prev, page.articles) : page.articles,
         );
       } catch (e: unknown) {
-        if (!isAuthFailure(e)) setError(describeError(e));
+        if (running.current === me && !isAuthFailure(e)) setError(describeError(e));
       } finally {
-        busy.current = false;
-        setPhase(null);
+        if (running.current === me) {
+          running.current = null;
+          setPhase(null);
+        }
       }
     },
     [client],

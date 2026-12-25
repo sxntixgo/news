@@ -144,73 +144,24 @@ describe('the store as the source of truth', () => {
   });
 });
 
-describe('card layout at phone width', () => {
-  it('is the web card: headline beside a floated photo, one meta line', () => {
-    const layout = cardLayout(DEFAULT_PREFERENCES);
-    // `.article-title { font-size: 15px; line-height: 1.4 }` → 21.
-    expect(layout).toMatchObject({ titleSize: 15, titleLineHeight: 21 });
-    // `.article-summary { margin-top: 4px; font-size: 13px; line-height: 1.55 }`
-    expect(layout).toMatchObject({ summarySize: 13, summaryLineHeight: 20, summaryGap: 4 });
-    // 76px square, and the 16px that is the float's gutter — which becomes the
-    // gap of the flex row that stands in for the float on a phone.
-    expect(layout).toMatchObject({ thumb: 76, photoGap: 16 });
-    expect(layout.photoOnLeft).toBe(false);
-    expect(layout.showPhoto).toBe(true);
-    expect(layout.showSummary).toBe(true);
-    // `.article-meta { font-size: 11px; letter-spacing: .04em }` → 0.44px.
-    expect(layout).toMatchObject({ metaSize: 11, metaLetterSpacing: 0.44 });
-    // `.article-actions { gap: 18px }`, its buttons `font-size: 12px`.
-    expect(layout).toMatchObject({ actionGap: 18, actionSize: 12 });
-    expect(layout.showTag).toBe(false);
+describe('what the choices leave of a row', () => {
+  it('shows the photo at the right and the summary, and no tag, unless asked', () => {
+    expect(cardLayout(DEFAULT_PREFERENCES)).toEqual({ showPhoto: true, photoOnLeft: false, showSummary: true, showTag: false });
   });
 
-  it('compact drops the summary and takes 1px off the row — nothing else', () => {
-    // `[data-density='compact'] .article-summary { display: none }` and
-    // `[data-density='compact'] .article-row { padding: 4px 0 }`. The web
-    // changes no type at all, so neither does this.
-    const comfortable = cardLayout(DEFAULT_PREFERENCES);
-    const compact = cardLayout({ ...DEFAULT_PREFERENCES, density: 'compact' });
-    expect(compact.showSummary).toBe(false);
-    expect(compact.rowPaddingY).toBe(4);
-    expect(comfortable.rowPaddingY).toBe(5);
-
-    expect(compact.titleSize).toBe(comfortable.titleSize);
-    expect(compact.metaSize).toBe(comfortable.metaSize);
-    expect(compact.photoGap).toBe(comfortable.photoGap);
-    // The rhythm the 3:1 separation ratio is measured against is unchanged.
-    expect(compact.innerGap).toBe(5);
-    expect(compact.listGap).toBe(7);
-  });
-
-  it('photos off removes the image, not just its source', () => {
-    const layout = cardLayout({ ...DEFAULT_PREFERENCES, photos: 'off' });
-    expect(layout.showPhoto).toBe(false);
-    // A story with no photo and one with it hidden have to look identical, so
-    // nothing else may move.
-    expect(layout.titleSize).toBe(15);
-    expect(layout.photoGap).toBe(16);
-  });
-
-  it('photo side left moves the image to the leading edge', () => {
-    expect(cardLayout({ ...DEFAULT_PREFERENCES, photoSide: 'left' }).photoOnLeft).toBe(true);
-  });
-
-  it('tags on shows one plain topic, capped at 13 characters', () => {
-    const layout = cardLayout({ ...DEFAULT_PREFERENCES, tags: 'on' });
-    expect(layout.showTag).toBe(true);
-    // `max-width: 13ch`. RN has no ch unit, so the cap travels as a character
-    // count and the row truncates by it.
-    expect(layout.tagMaxChars).toBe(13);
+  it.each([
+    [{ density: 'compact' }, { showSummary: false }],
+    [{ photos: 'off' }, { showPhoto: false }],
+    [{ photoSide: 'left' }, { photoOnLeft: true }],
+    [{ tags: 'on' }, { showTag: true }],
+  ] as const)('%j changes only its own part', (choice, change) => {
+    expect(cardLayout({ ...DEFAULT_PREFERENCES, ...choice })).toEqual({ ...cardLayout(DEFAULT_PREFERENCES), ...change });
   });
 });
 
-
 describe('no emoji in components', () => {
   it('has no Extended_Pictographic character in any .tsx under src/', () => {
-    // The web card says "Save", "Saved", "Up" and "Down". The phone said
-    // a star and two thumbs, which VoiceOver reads as "thumbs up sign", that
-    // differ in shape per device, and that cannot be styled. Words replaced
-    // them; this keeps them out — add one to any component and this fails.
+    // The kit has its own icons. An emoji differs per device, cannot be coloured, and VoiceOver reads it aloud.
     const pictographic = /\p{Extended_Pictographic}/u;
     const files = fs
       .readdirSync(__dirname, { recursive: true, encoding: 'utf8' })

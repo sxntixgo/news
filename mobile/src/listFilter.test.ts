@@ -10,11 +10,12 @@ import {
   groupByFolder,
   headerTitle,
   parseCollapsed,
+  selectionCount,
   selectionQuery,
   toggleCollapsed,
-  unreadBadge,
   type Selection,
 } from './listFilter';
+import type { FeedList } from '@shared/api';
 
 const FEED = {
   id: 3,
@@ -94,7 +95,7 @@ describe('selectionQuery — the query for what is selected', () => {
 
 describe('headerTitle — what the compact header calls the list', () => {
   it('follows the web precedence: saved, hidden, feed, folder, all', () => {
-    expect(headerTitle({ base: { kind: 'saved' } }, SOURCES)).toBe('Saved articles');
+    expect(headerTitle({ base: { kind: 'saved' } }, SOURCES)).toBe('Saved');
     expect(headerTitle({ base: { kind: 'hidden', feed: 3 } }, SOURCES)).toBe('Hidden');
     expect(headerTitle({ base: { kind: 'feed', id: 3 } }, SOURCES)).toBe('Kicker');
     expect(headerTitle({ base: { kind: 'folder', id: 7 } }, SOURCES)).toBe('Sports');
@@ -108,24 +109,8 @@ describe('headerTitle — what the compact header calls the list', () => {
 
   it('a topic filters the list without renaming it', () => {
     expect(headerTitle({ base: { kind: 'saved' }, topic: 'engines' }, SOURCES)).toBe(
-      'Saved articles',
+      'Saved',
     );
-  });
-});
-
-describe('unreadBadge — counts the web actually shows', () => {
-  it('shows a positive unread count as text', () => {
-    expect(unreadBadge(FEED.unread)).toBe('4');
-  });
-
-  it('never renders a zero badge (the web hides them)', () => {
-    expect(unreadBadge(0)).toBeNull();
-    expect(unreadBadge(-2)).toBeNull();
-  });
-
-  it('caps at 99+ like the sidebar', () => {
-    expect(unreadBadge(128)).toBe('99+');
-    expect(unreadBadge(99)).toBe('99');
   });
 });
 
@@ -205,5 +190,25 @@ describe('collapsed groups — the sidebar-collapsed storage', () => {
     // A collapsed group must not overwrite theme/density/photos/etc.
     const preferenceKeys = ['theme', 'density', 'photos', 'photo-side', 'tags'];
     expect(preferenceKeys).not.toContain(COLLAPSED_KEY);
+  });
+});
+
+describe('the count beside the title', () => {
+  const list: FeedList = {
+    feeds: [
+      { id: 1, title: 'A', unread: 4, hidden: 2, saved: 0, paused: false, tags: [], folder_id: 5 },
+      { id: 2, title: 'B', unread: 3, hidden: 0, saved: 0, paused: false, tags: [], folder_id: 5 },
+    ],
+    folders: [{ id: 5, name: 'Tech' }], unread: 9, saved: 1, hidden: 2,
+  };
+  it.each([
+    [{ kind: 'all' }, 9], [{ kind: 'saved' }, 1], [{ kind: 'hidden' }, 2], [{ kind: 'hidden', feed: 1 }, 2],
+    [{ kind: 'feed', id: 1 }, 4], [{ kind: 'folder', id: 5 }, 7], [{ kind: 'feed', id: 99 }, null],
+  ] as const)('%j holds %s', (base, n) => {
+    expect(selectionCount({ base }, list)).toBe(n);
+  });
+  it('is not known for a topic, or before the feeds load', () => {
+    expect(selectionCount({ base: { kind: 'all' }, topic: 'cities' }, list)).toBeNull();
+    expect(selectionCount({ base: { kind: 'all' } }, null)).toBeNull();
   });
 });

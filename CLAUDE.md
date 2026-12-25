@@ -301,7 +301,7 @@ Four suites, and it matters which is which:
 | Go unit + API/worker contract | `(cd worker-go && go test ./...)` then `pytest api-contract worker-contract -q` | Contract: real Postgres, Ollama stubbed in-process |
 | Web (mocked) | `cd web && npm run e2e` | No — the API is stubbed with `page.route` |
 | Web (live) | `bash scripts/e2e-live.sh` | **Yes** — browser → Vite proxy → news-api (Go binary) → Postgres |
-| Mobile | `cd mobile && npm run typecheck && npm test` | No — pure functions only |
+| Mobile | `cd mobile && npm run typecheck && npm test` | No, the API is faked |
 
 The Go unit suite covers the ported logic; DB-backed migrate tests skip unless
 `NEWS_GO_TEST_DATABASE_URL` points at a server they may create databases on. The

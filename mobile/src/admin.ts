@@ -1,7 +1,4 @@
-/**
- * The admin screens' decisions, kept out of the components so they can be tested
- * without a renderer (see `__tests__/logic.test.ts` for why rendering is out).
- */
+/** The admin pages' decisions, kept out of the components so they can be tested on their own. */
 
 /** How much of a logged request or response shows before "Show all". */
 export const CALL_TEXT_LIMIT = 2000;
@@ -54,5 +51,5 @@ export function callLogText(
 export function queueLabel(queue: Record<string, number>): string {
   return Object.entries(queue)
     .map(([state, count]) => `${count} ${state}`)
-    .join(' · ');
+    .join(', ');
 }

@@ -117,12 +117,20 @@ native modules sign-in depends on (`expo-crypto`, `expo-secure-store`) are faked
 in `jest.setup.js`; the crypto fake hashes with Node's real crypto, so the PKCE
 assertion is arithmetic, not a tautology.
 
-**There are no component tests.** `@testing-library/react-native` 14 renders
-nothing under `jest-expo` with React 19 -- `render(<Text/>)` fails, so it is not
-this app's code at fault. Screens, touch targets, gestures, scrolling and
-keychain storage stay unverified until the app runs on a device. Rather than pin
-versions around a broken renderer, the decision logic was made pure and tested
-directly; `optimisticState` is exported for exactly that reason.
+The screens are tested too, with `@testing-library/react-native` 14, whose
+`render` and `fireEvent` are async: a call without `await` renders nothing.
+`src/__tests__/main.test.tsx` covers the list, the article, search, settings and
+the three layouts (phone, iPad portrait, iPad landscape);
+`src/__tests__/start.test.tsx` covers signing in and an unreachable server.
+Gestures, scrolling, rotation and keychain storage stay unverified until the app
+runs on a device.
+
+## The design
+
+Daylight, shared by all of homestack's apps. `src/daylight/theme.native.js` is a
+copy of the kit's tokens: never edit it here. `src/ds/` holds the controls built
+on it, and the font is the system's. The light, dark and tinted app icons are in
+`assets/`.
 
 ## Known gaps
 
