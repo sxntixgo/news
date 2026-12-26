@@ -79,7 +79,8 @@ export function SingleStoryScreen() {
                 {article.thumbnail_url && (
                   <Image source={{ uri: article.thumbnail_url }} resizeMode="cover" accessibilityIgnoresInvertColors style={[styles.photo, { backgroundColor: colors.raised }]} />
                 )}
-                <ScrollView contentContainerStyle={styles.body}>
+                {/* A new one per story: the next must start at its top, not where the last was scrolled to. */}
+                <ScrollView key={article.id} testID="story-text" contentContainerStyle={styles.body}>
                   <StoryFacts article={article} feedName={feedName(article)} />
                   <Text style={[type.phoneTitle, styles.title, { color: colors.text }]}>{article.title}</Text>
                   {article.summary && <Text style={[type.phoneBody, { color: colors.textMuted }]}>{article.summary}</Text>}

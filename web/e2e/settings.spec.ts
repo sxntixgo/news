@@ -94,10 +94,11 @@ test('topic rules say that they are for everyone', async ({ page }) => {
 });
 
 test('single sign-on never shows the stored secret, and leaves it out unless it changed', async ({ page }) => {
-  const sso = panel(page, 'Single sign-on');
+  await page.goto('/#settings/sso');
+  const sso = page.getByRole('form', { name: 'Single sign-on' });
   await expect(sso.getByLabel('Client secret')).toHaveValue('');
   await expect(sso.getByLabel('Client secret')).toHaveAttribute('type', 'password');
-  await expect(sso).toContainText('https://news.example/login/sso/callback');
+  await expect(sso.getByLabel('Redirect URI')).toHaveValue('https://news.example/login/sso/callback');
   const sent = page.waitForRequest((r) => r.url().endsWith('/settings/sso') && r.method() === 'POST');
   await sso.getByLabel('Client ID').fill('news-2');
   await sso.getByRole('button', { name: 'Save', exact: true }).click();

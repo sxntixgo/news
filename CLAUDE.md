@@ -123,7 +123,7 @@ See `.env.example`. Copy to `.env` before first run. Required vars:
 - `SCORING_MODEL` / `SUMMARY_MODEL` — default `llama3.2:3b`, overridable via Settings (per-job registry wins).
 - `SCORE_THRESHOLD` — float 0-1, default `0.35`
 - `POLL_INTERVAL_MINUTES` — default `30`. Also: `SCORING_SNIPPET_CHARS` (2000), `SCORING_BATCH_SIZE` (8), `LOG_FORMAT=json`, `WEB_DIR`, `STATIC_DIR` (default `static`).
-- `FLASK_SECRET_KEY` — set to a random string. The name is historical: sessions are server-side rows since 2026-12-23 (gokit); the key now only seals the short-lived SSO flow cookie (`news_oidc`, key HMAC-SHA256(secret, "news-oidc-flow")).
+- `FLASK_SECRET_KEY` — set to a random string. The name is historical: sessions are server-side rows since 2026-12-23 (gokit); the key now seals the SSO client secret saved in the app and the short-lived SSO flow cookie (`news_oidc`, key HMAC-SHA256(secret, "news-oidc-flow")).
 
 ## DB schema
 `worker-go/internal/migrate/sql/` is now the source of truth for columns and types (each file
@@ -172,7 +172,8 @@ the user first opens the reader modal.
 Registration is **open**, and the **first account created becomes admin**; the rest are plain
 users. The first registration *claims the bootstrap owner row* rather than creating a parallel
 account, so pre-accounts reading history stays attached. There is also optional OIDC SSO for the
-login screen (`OIDC_ISSUER` et al.).
+login screen (`OIDC_ISSUER` et al. until an admin saves in Settings → Single sign-on, which wins
+from then on).
 
 Feeds, articles and scores are shared. Read state, saves and votes are per-user
 (`user_article_state`, `votes.user_id`). The preference profile is shared — readable by everyone,
@@ -254,7 +255,7 @@ the API sends exactly those fields, so a rename cannot silently break both clien
   (`WEB_DIR`). `shared/api.ts` is the one API contract, imported by both `web/` and `mobile/`.
 - **Daylight is the design system**, shared by all of homestack's apps. `web/src/daylight/` is a copy
   of the kit (`theme.css` tokens, `daylight.css` components, `shell.css`, `Shell.tsx`, `ui.tsx`,
-  `icons.ts`, Figtree): never edit it here. Fix the kit in `homestack/design/daylight-kit/` and run
+  `icons.ts`, `sso.js`, Figtree): never edit it here. Fix the kit in `homestack/design/daylight-kit/` and run
   `design/sync-daylight.sh` for every app. `static/daylight/` is the same copy for the
   server-rendered `/login` and `/register`, which must work without the SPA bundle.
 - **`web/src/news.css` is this app's own CSS**: tokens only, no hex literal, and every `var(--token)`
@@ -277,6 +278,8 @@ the API sends exactly those fields, so a rename cannot silently break both clien
 - **Display preferences are per device, in localStorage**: `theme`, `density`, `photos`, `photo-side`,
   `tags`, `sidebar-collapsed`. Nothing credential-shaped is ever stored: auth is an HttpOnly cookie
   the page cannot read, which is why the shell asks `/api/v1/me` who it is.
+- **The phone app's bar** has *Open menu* first (feeds, stats and settings live behind it), then Articles and
+  One at a time. What acts on the articles, search included, is in the header of the Articles page.
 - **Every action needs a visible control**, not only a command-palette entry (asserted in
   `design-system.spec.ts`, including that a plain reader sees none of the admin ones).
 - **The PWA is real**: `public/manifest.webmanifest`, app-shell `public/sw.js`, registration in

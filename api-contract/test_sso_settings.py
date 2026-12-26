@@ -69,3 +69,22 @@ def test_bad_fields_and_unreachable_issuers_save_nothing(admin, provider, db):
     r = admin.post("/api/v1/settings/sso", settings(provider, issuer="http://127.0.0.1:1/nope/"))
     assert r.status_code == 502
     assert sql(db, "SELECT count(*) AS n FROM sso_settings")[0]["n"] == 0
+
+
+class TestFromTheEnvironment:
+    @pytest.fixture
+    def server_env(self, server_env, provider):
+        return {**server_env, "OIDC_ISSUER": provider.issuer, "OIDC_CLIENT_ID": CLIENT_ID,
+                "OIDC_CLIENT_SECRET": CLIENT_SECRET, "OIDC_NAME": "Authentik"}
+
+    def test_it_is_used_until_an_admin_saves(self, admin, client):
+        body = admin.get("/api/v1/settings/sso").json()
+        assert body["source"] == "env" and body["available"] is True and body["button_label"] == "Authentik"
+        assert client.get("/api/v1/auth/sso").json()["enabled"] is True
+
+        body = admin.post("/api/v1/settings/sso", {"button_label": "Home"}).json()
+        assert body["source"] == "app" and body["client_id"] == CLIENT_ID and body["has_secret"] is True
+        assert client.get("/api/v1/auth/sso").json()["name"] == "Home"
+
+        assert admin.post("/api/v1/settings/sso", {"enabled": False}).status_code == 200
+        assert client.get("/api/v1/auth/sso").json()["enabled"] is False

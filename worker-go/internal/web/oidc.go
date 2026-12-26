@@ -2,8 +2,8 @@ package web
 
 // Single sign-on: authorization code flow with PKCE (views/oidc.py), over the gokit OIDC package
 // for discovery, the authorize URL, the token exchange and userinfo. The provider comes from
-// OIDC_* in the environment when OIDC_ISSUER is set, else from the settings an admin saved in the
-// app (ssosettings.go). Who may sign in is the groups claim (gokit rolemap: news-admins → admin,
+// the settings an admin saved in the app (ssosettings.go), or from OIDC_* in the environment until
+// somebody saves. Who may sign in is the groups claim (gokit rolemap: news-admins → admin,
 // news-users → user): membership is the invitation, so the first SSO sign-in creates the account
 // (matched case-insensitively on preferred_username), and accounts SSO created take their role
 // from the groups at every sign-in; accounts with a password keep theirs. The identity
@@ -21,6 +21,7 @@ import (
 	"time"
 
 	gokitoidc "github.com/sxntixgo/gokit/oidc"
+	"github.com/sxntixgo/gokit/ssoconfig"
 )
 
 const (
@@ -37,21 +38,38 @@ type oidcState struct {
 	providers map[string]*gokitoidc.Provider
 }
 
-// envSSO reports whether the environment configures SSO; then it wins over saved settings.
-func (s *Server) envSSO() bool { return s.Getenv("OIDC_ISSUER") != "" }
+// envSSO reports whether SSO is what the environment says and can't be changed in the app: there is
+// no manager, for want of a FLASK_SECRET_KEY to seal a client secret with.
+func (s *Server) envSSO() bool { return s.ssoMgr == nil && s.Getenv("OIDC_ISSUER") != "" }
+
+// envSSOSettings is OIDC_* as the manager's start.
+func envSSOSettings(getenv func(string) string) ssoconfig.Settings {
+	issuer := strings.TrimRight(getenv("OIDC_ISSUER"), "/")
+	if issuer == "" {
+		return ssoconfig.Settings{}
+	}
+	return ssoconfig.Settings{
+		Enabled: true, Issuer: issuer + "/", ClientID: getenv("OIDC_CLIENT_ID"), ClientSecret: getenv("OIDC_CLIENT_SECRET"),
+		ButtonLabel: envSSOName(getenv), Scopes: []string{"openid", "profile"},
+	}
+}
+
+func envSSOName(getenv func(string) string) string {
+	if n := getenv("OIDC_NAME"); n != "" {
+		return n
+	}
+	return "SSO"
+}
 
 func (s *Server) oidcConfigured() bool {
 	return s.envSSO() || (s.ssoMgr != nil && s.ssoMgr.Provider() != nil)
 }
 
 func (s *Server) oidcName() string {
-	if !s.envSSO() && s.ssoMgr != nil {
+	if s.ssoMgr != nil {
 		return s.ssoMgr.ButtonLabel()
 	}
-	if n := s.Getenv("OIDC_NAME"); n != "" {
-		return n
-	}
-	return "SSO"
+	return envSSOName(s.Getenv)
 }
 
 // provider returns the cached gokit provider for the configured issuer. Building one performs no

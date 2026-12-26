@@ -214,9 +214,6 @@ code { font-size: 15px; overflow-wrap: anywhere; }
 .calls summary .grow small { display: block; font-weight: 400; color: var(--text-muted); font-size: 14px; }
 .calls h3 { margin: 0; }
 .queue { padding: 8px 0; }
-.copyline { display: flex; align-items: center; gap: 12px; }
-.copyline > span { flex: 1; min-width: 0; font-weight: 500; }
-.copyline code { display: block; font-weight: 400; color: var(--text-muted); }
 .token-value { display: block; }
 .editform { display: flex; flex-direction: column; gap: 14px; }
 .setcard .editform > .dl-btn { align-self: flex-start; }

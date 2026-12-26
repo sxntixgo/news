@@ -41,6 +41,7 @@ export function SingleStory({ articles, index, feedName, onAdvance, onVote, onSa
     setLeaving(direction);
     window.setTimeout(() => {
       setLeaving(null);
+      window.scrollTo(0, 0); // the next story starts at its top, not where this one was scrolled to
       onAdvance(index + 1);
     }, EXIT_MS);
   }

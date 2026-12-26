@@ -1,9 +1,9 @@
 package web
 
 // SSO settings an admin edits in the app (gokit ssoconfig): GET/POST /api/v1/settings/sso and
-// POST /api/v1/settings/sso/test. OIDC_ISSUER in the environment wins — then the panel is
-// read-only and saving answers 409. The client secret is sealed at rest with a key derived from
-// FLASK_SECRET_KEY and never leaves the server. Roles from groups live in oidc.go (ssoAccount).
+// POST /api/v1/settings/sso/test. OIDC_* in the environment is used until an admin saves
+// here. Without a usable FLASK_SECRET_KEY the panel is read-only and saving answers 409. The client
+// secret is sealed at rest with a key derived from FLASK_SECRET_KEY and never leaves the server. Roles from groups live in oidc.go (ssoAccount).
 
 import (
 	"context"
@@ -42,6 +42,7 @@ func newSSOManager(db *sql.DB, secret string, sink audit.Sink, log *slog.Logger)
 	}
 	mgr, err := ssoconfig.New(context.Background(), ssoconfig.Config{
 		Store:       sqlsso.New(db, sqlstore.Postgres, ssoSettingsTable, sealer),
+		Env:         envSSOSettings(os.Getenv),
 		RedirectURL: ssoRedirectURL(os.Getenv),
 		Audit:       sink,
 	})
@@ -94,7 +95,7 @@ func (s *Server) ssoSettingsDoc() ssoSettingsDoc {
 			Issuer: s.Getenv("OIDC_ISSUER"), ClientID: s.Getenv("OIDC_CLIENT_ID"),
 			ButtonLabel: s.oidcName(), Scopes: []string{"openid", "profile"},
 			HasSecret: s.Getenv("OIDC_CLIENT_SECRET") != "", RedirectURL: s.Getenv("OIDC_REDIRECT_URI"),
-		}, Available: false, UnavailableReason: "SSO is configured by OIDC_* environment variables; change it there, or clear OIDC_ISSUER to manage it here."}
+		}, Available: false, UnavailableReason: s.ssoUnavailable}
 	}
 	if s.ssoMgr == nil {
 		reason := s.ssoUnavailable
@@ -113,10 +114,6 @@ func (s *Server) ssoSettingsDoc() ssoSettingsDoc {
 func (s *Server) ssoSettingsGet(c *ctx) { c.json(s.ssoSettingsDoc()) }
 
 func (s *Server) ssoSettingsSave(c *ctx) {
-	if s.envSSO() {
-		c.error("SSO is managed by environment variables.", 409)
-		return
-	}
 	if s.ssoMgr == nil {
 		c.error(s.ssoSettingsDoc().UnavailableReason, 409)
 		return
@@ -131,8 +128,6 @@ func (s *Server) ssoSettingsSave(c *ctx) {
 	switch {
 	case errors.As(err, &ve):
 		writeJSON(c.w, 400, map[string]any{"error": ve.Reason, "field": ve.Field, "status": 400})
-	case errors.Is(err, ssoconfig.ErrManagedByEnv):
-		c.error("SSO is managed by environment variables.", 409)
 	case errors.Is(err, gokitoidc.ErrDiscovery):
 		c.error("The issuer did not answer OIDC discovery. Check the URL with Test first.", 502)
 	case err != nil:

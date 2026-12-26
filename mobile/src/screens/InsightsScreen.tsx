@@ -33,7 +33,7 @@ export function InsightsScreen() {
   };
   const body = [type.phoneBody, { color: colors.text }];
   const muted = [type.phoneSmall, { color: colors.textMuted }];
-  const head = <PageHead title="Your stats" note="How well the scores match what you like" back={phone ? { label: 'Feeds', href: '/feeds' } : undefined} />;
+  const head = <PageHead title="Your stats" note="How well the scores match what you like" back={phone ? { label: 'Menu', href: '/feeds' } : undefined} />;
 
   if (!data) {
     return (

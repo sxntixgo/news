@@ -43,7 +43,7 @@ export function SettingsScreen() {
   if (phone && !open) {
     return (
       <Page>
-        <PageHead title="Settings" back={{ label: 'Feeds', href: '/feeds' }} />
+        <PageHead title="Settings" back={{ label: 'Menu', href: '/feeds' }} />
         <Card style={styles.list}>
           {sections.map((s, i) => <LinkRow key={s.value} icon={s.icon} label={s.label} hint={s.sub} first={i === 0} onPress={() => router.push(`/feeds/settings/${s.value}`)} />)}
         </Card>
