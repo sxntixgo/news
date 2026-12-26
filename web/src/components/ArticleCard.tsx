@@ -22,7 +22,7 @@ export function ArticleCard({ article, onOpen, onVote, onSave, onTopic, feedName
   current?: boolean;
 }) {
   const row = useRef<HTMLElement>(null);
-  useEffect(() => { if (focused) row.current?.scrollIntoView({ block: 'nearest' }); }, [focused]);
+  useEffect(() => { if (focused || current) row.current?.scrollIntoView({ block: 'nearest' }); }, [focused, current]);
 
   // The whole card opens the article, except its own buttons and links.
   function openFromBody(e: React.MouseEvent) {

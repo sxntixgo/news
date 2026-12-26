@@ -21,7 +21,7 @@ export function Profile({ onSignOut }: { onSignOut: () => void }) {
       <Likes />
       <Topics />
       <Devices />
-      <Password />
+      {me.can_change_password && <Password />}
     </>
   );
 }

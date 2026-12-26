@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DETAIL, article, mockApi, inView, openFeedTree, openSearch, signedIn } from './fixtures';
+import { DETAIL, article, mockApi, inView, openFeedTree, openSearch, signedIn, visit } from './fixtures';
 
 /**
  * The reading features the server-rendered UI has and the SPA did not:
@@ -405,4 +405,44 @@ test('no article is ever rendered twice', async ({ page }) => {
 
   const ids = await page.locator('.article-row').evaluateAll((els) => els.map((e) => e.id));
   expect(ids).toEqual([...new Set(ids)]);
+});
+
+test.describe('the row the keyboard is on', () => {
+  test('keeps its whole ring when a button in it is pressed', async ({ page }) => {
+    await visit(page, 'settings/view');
+    await page.getByRole('switch', { name: 'Compact' }).click();
+    await visit(page, '');
+    await page.keyboard.press('j');
+    await page.keyboard.press('l');
+    const row = page.locator('.article-row.focused');
+    await expect(row.getByRole('button', { name: 'Like', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    // The ring is its own layer over the row, above the buttons, which are positioned.
+    const layers = await row.evaluate((el) => {
+      const ring = getComputedStyle(el, '::after');
+      return { style: ring.outlineStyle, z: Number(ring.zIndex), clicks: ring.pointerEvents };
+    });
+    expect(layers).toEqual({ style: 'solid', z: 1, clicks: 'none' });
+  });
+
+  test('an article opened from under the bar scrolls clear of it', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'the article covers the list on a phone');
+    const row = page.locator('#card-4');
+    await row.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await row.locator('.article-title').click();
+    await expect(row).toHaveAttribute('aria-current', 'true');
+    const bar = (await page.getByRole('toolbar', { name: 'List' }).boundingBox())!;
+    await expect.poll(async () => { const r = (await row.boundingBox())!; return r.y + r.height; }).toBeLessThanOrEqual(bar.y);
+  });
+
+  test('is never under the bar at the bottom', async ({ page, isMobile }) => {
+    const bar = isMobile ? page.locator('.dl-dock') : page.getByRole('toolbar', { name: 'List' });
+    const row = page.locator('.article-row.focused');
+    for (let i = 0; i < 25; i++) {
+      await page.locator(`#card-${i + 1}`).waitFor(); // the list comes ten at a time
+      await page.keyboard.press('j');
+      await expect(row).toHaveAttribute('id', `card-${i + 1}`);
+      const [r, b] = [(await row.boundingBox())!, (await bar.boundingBox())!];
+      expect(r.y + r.height, `row ${i + 1}`).toBeLessThanOrEqual(b.y);
+    }
+  });
 });

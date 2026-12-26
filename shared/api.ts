@@ -172,6 +172,8 @@ export interface Me {
   role: 'admin' | 'user';
   /** An admin reset this password. Nothing else is reachable until it changes. */
   must_change_password: boolean;
+  /** Signed in with a password of its own, not at the provider: only then is there one to change. */
+  can_change_password: boolean;
   declickbait: boolean;
   content_filter_mode: string;
 }

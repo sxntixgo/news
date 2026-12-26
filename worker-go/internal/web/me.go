@@ -13,8 +13,10 @@ import (
 func (s *Server) me(c *ctx) {
 	ctx := c.Context()
 	u := s.userByID(ctx, s.DB, c.userID)
+	sess, _ := session.FromContext(ctx)
 	c.json(map[string]any{
 		"id": u.ID, "username": u.Username, "role": u.Role, "must_change_password": u.MustChangePassword,
+		"can_change_password": u.PasswordHash != "" && string(sess.Data) != ssoSession,
 		"declickbait":         s.declickbait(ctx),
 		"content_filter_mode": s.contentFilterMode(ctx),
 	})

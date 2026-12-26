@@ -69,9 +69,11 @@ command -v pod >/dev/null 2>&1 \
 [ -n "${IOS_BUNDLE_ID:-}" ] \
   || die 'IOS_BUNDLE_ID is not set. Pick your own reverse-DNS id and keep it forever — reruns with the same id update the app in place and keep its data, e.g.: export IOS_BUNDLE_ID=news.yourname.example (APPLE_TEAM_ID stays optional: Xcode picks your Personal Team when unset.)'
 
-if [ ! -d node_modules ]; then
+# npm writes node_modules/.package-lock.json at the end of every install, so an
+# older one means the lockfile changed since (a git pull, usually).
+if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
   say 'Installing JavaScript dependencies...'
-  npm install --no-audit --no-fund
+  npm ci --no-audit --no-fund
 fi
 
 # expo prebuild rewrites tracked files (package.json scripts, tsconfig.json). Put

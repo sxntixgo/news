@@ -13,8 +13,8 @@ import { Server } from './settings/Server';
 import { Users } from './settings/Users';
 
 const SECTIONS = [
-  { value: 'view', label: 'View', sub: 'Photos, tags, sorting, theme', icon: 'settings', admin: false },
   { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false },
+  { value: 'view', label: 'View', sub: 'Photos, tags, sorting, theme', icon: 'eye', admin: false },
   { value: 'feeds', label: 'Feeds', sub: 'Add them, sort into folders', icon: 'feeds', admin: false },
   { value: 'server', label: 'Server', sub: 'Model server and models', icon: 'server', admin: true },
   { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
@@ -51,7 +51,7 @@ export function SettingsScreen() {
       </Page>
     );
   }
-  const current = open?.value ?? 'view';
+  const current = open?.value ?? 'profile';
   return (
     <Page key={current}>
       <PageHead title={phone ? open!.label : 'Settings'} back={phone ? { label: 'Settings', href: '/feeds/settings' } : undefined} />
@@ -70,8 +70,8 @@ export function SettingsScreen() {
           </View>
         </ScrollView>
       )}
-      {current === 'view' && <ViewSettings />}
       {current === 'profile' && <Profile onSignOut={askSignOut} />}
+      {current === 'view' && <ViewSettings />}
       {current === 'feeds' && <Feeds onChanged={reload} />}
       {current === 'server' && <Server onLog={() => router.push('/feeds/settings/log')} onChanged={reload} />}
       {current === 'retention' && <Retention onChanged={reload} />}

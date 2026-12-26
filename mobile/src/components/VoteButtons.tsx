@@ -6,14 +6,14 @@ import { IconButton } from '../ds';
 import type { ArticleActions } from '../hooks/useArticleActions';
 
 /** Save, like and dislike. A vote is set, not toggled: pressing it again changes nothing. */
-export function VoteButtons({ article, actions, style }: { article: Article; actions: ArticleActions; style?: StyleProp<ViewStyle> }) {
+export function VoteButtons({ article, actions, round, style }: { article: Article; actions: ArticleActions; round?: boolean; style?: StyleProp<ViewStyle> }) {
   const { saved, opinion } = article.state;
   const vote = (kind: 'like' | 'dislike', on: boolean) => { if (!on) actions.run(article, kind); };
   return (
     <View style={[styles.row, style]}>
-      <IconButton icon={saved ? 'save-full' : 'save'} label={saved ? 'Saved' : 'Save'} selected={saved} onPress={() => actions.run(article, 'save')} />
-      <IconButton icon={opinion === 'liked' ? 'up-full' : 'up'} label="Like" selected={opinion === 'liked'} onPress={() => vote('like', opinion === 'liked')} />
-      <IconButton icon={opinion === 'disliked' ? 'up-full' : 'up'} turned label="Dislike" selected={opinion === 'disliked'} onPress={() => vote('dislike', opinion === 'disliked')} />
+      <IconButton round={round} icon={saved ? 'save-full' : 'save'} label={saved ? 'Saved' : 'Save'} selected={saved} onPress={() => actions.run(article, 'save')} />
+      <IconButton round={round} icon={opinion === 'liked' ? 'up-full' : 'up'} label="Like" selected={opinion === 'liked'} onPress={() => vote('like', opinion === 'liked')} />
+      <IconButton round={round} icon={opinion === 'disliked' ? 'up-full' : 'up'} turned label="Dislike" selected={opinion === 'disliked'} onPress={() => vote('dislike', opinion === 'disliked')} />
     </View>
   );
 }

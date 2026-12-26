@@ -27,7 +27,7 @@ export function faviconSvg(unread: number): string {
   }
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g transform="scale(${scale})">` +
-    `<rect width="24" height="24" rx="6" fill="#E0282E"/>` +
+    `<rect width="24" height="24" rx="6" fill="#B38200"/>` +
     `<g fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${MARK}</g></g>${badge}</svg>`
   );
 }

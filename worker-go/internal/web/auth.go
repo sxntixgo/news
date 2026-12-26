@@ -291,6 +291,16 @@ func (s *Server) apiLogin(c *ctx) {
 	c.json(loginBody(u))
 }
 
+// ssoSession is the session data that marks a sign-in at the provider. /me reads it back: whoever
+// came in that way is not shown the password form.
+const ssoSession = "sso"
+
+func (s *Server) markSession(ctx context.Context, sessionID, method string) {
+	if method == "oidc" {
+		must(s.sessStore.SetData(ctx, sessionID, []byte(ssoSession)))
+	}
+}
+
 // startMobileSession is finishLogin for the phone app: same lockout clearing,
 // same last_login_at stamp, same signin.ok audit — but the session token goes
 // into the JSON body instead of a cookie, because a mobile client has no browser
@@ -304,6 +314,7 @@ func (s *Server) startMobileSession(c *ctx, u *user, method, device string) {
 	token, sess, err := s.sessions.Start(ctx, &discardResponse{header: http.Header{}},
 		userIDString(u.ID), mobileDevice(device))
 	must(err)
+	s.markSession(ctx, sess.ID, method)
 	ip, userAgent := audit.RequestInfo(c.r, clientKey(c.r))
 	audit.Activity(ctx, s.auditSink, audit.Event{
 		Type: audit.SignInOK, UserID: userIDString(u.ID), Login: u.Username, Method: method,
@@ -366,6 +377,7 @@ func (s *Server) startSession(c *ctx, u *user, method string) {
 	uid := userIDString(u.ID)
 	_, sess, err := s.sessions.Start(c.Context(), c.w, uid, deviceLabel(c.r))
 	must(err)
+	s.markSession(c.Context(), sess.ID, method)
 	ip, userAgent := audit.RequestInfo(c.r, clientKey(c.r))
 	audit.Activity(c.Context(), s.auditSink, audit.Event{
 		Type: audit.SignInOK, UserID: uid, Login: u.Username, Method: method,
