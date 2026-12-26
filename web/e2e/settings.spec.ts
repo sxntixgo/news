@@ -168,3 +168,13 @@ test.describe('retention', () => {
     await expect(page.getByText('Cleared 96 articles.')).toBeVisible();
   });
 });
+
+test('activity lists sign-ins and changes in plain words, filtered by kind', async ({ page }) => {
+  await page.goto('/#settings/activity');
+  const card = page.getByRole('region', { name: 'Activity' });
+  await expect(card.getByText('Created or ran feeds')).toBeVisible();
+  await expect(card.getByText('Sign-in failed')).toBeVisible();
+  await card.getByRole('combobox', { name: 'What to show' }).selectOption('Failed sign-ins');
+  await expect(card.getByText('Created or ran feeds')).toHaveCount(0);
+  await expect(card.getByText('Sign-in failed')).toBeVisible();
+});

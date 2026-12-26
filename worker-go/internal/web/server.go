@@ -21,6 +21,7 @@ import (
 	pgxstd "github.com/jackc/pgx/v5/stdlib"
 	"github.com/sxntixgo/gokit/accounts"
 	"github.com/sxntixgo/gokit/audit"
+	"github.com/sxntixgo/gokit/audit/sqlaudit"
 	"github.com/sxntixgo/gokit/rolemap"
 	"github.com/sxntixgo/gokit/session"
 	"github.com/sxntixgo/gokit/session/sqlstore"
@@ -39,13 +40,14 @@ type Server struct {
 	Cfg        *config.Config // model defaults, threshold, snippet size; nil in tests
 	WebDir     string         // WEB_DIR: built SPA (web/dist); empty disables serving it
 
-	sessions  *session.Manager // server-side sign-in; nil when there is no pool (unit-test servers)
-	sessStore *sqlstore.Store  // DeleteUserExcept lives here, not on the Manager
-	auditSink audit.Sink       // rows + log copy for every recorded event
-	flowKey   []byte           // sealing key for the pending-SSO cookie (deriveFlowKey)
-	handler   http.Handler     // router, wrapped in session + audit middleware when there is a pool
-	router    *router
-	oidc      *oidcState
+	sessions   *session.Manager // server-side sign-in; nil when there is no pool (unit-test servers)
+	sessStore  *sqlstore.Store  // DeleteUserExcept lives here, not on the Manager
+	auditSink  audit.Sink       // rows + log copy for every recorded event
+	auditStore *sqlaudit.Store  // the rows again, for Settings, Activity
+	flowKey    []byte           // sealing key for the pending-SSO cookie (deriveFlowKey)
+	handler    http.Handler     // router, wrapped in session + audit middleware when there is a pool
+	router     *router
+	oidc       *oidcState
 	// ssoMgr holds the SSO settings an admin saves in the app (gokit ssoconfig);
 	// nil without a pool or without a usable FLASK_SECRET_KEY (ssoUnavailable
 	// says why). OIDC_ISSUER in the environment wins over it, per request.
@@ -69,7 +71,10 @@ func New(pool *pgxpool.Pool, secret string, log *slog.Logger) *Server {
 	s.oidc = &oidcState{}
 	if pool != nil {
 		db := pgxstd.OpenDBFromPool(pool)
-		s.auditSink = newAuditSink(db, log)
+		// The trail: rows in audit_events plus a slog copy, so a broken table
+		// still leaves operator-visible events.
+		s.auditStore = sqlaudit.New(db, sqlstore.Postgres, auditTable)
+		s.auditSink = audit.Multi(s.auditStore, audit.NewSlog(log))
 		s.sessions, s.sessStore = newSessions(db, s.auditSink)
 		s.ssoMgr, s.ssoUnavailable = newSSOManager(db, secret, s.auditSink, log)
 		s.gate = newSetupGate(pool, s.auditSink, log)

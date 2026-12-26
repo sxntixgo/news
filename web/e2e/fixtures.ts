@@ -209,6 +209,18 @@ export async function mockAdmin(page: Page) {
   ];
 
   await page.route('**/api/v1/admin/accounts', (r) => r.fulfill({ json: overview() }));
+  // Settings, Activity: gokit audit.ListHandler's answer, as the Go server sends it.
+  await page.route('**/api/v1/admin/activity**', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const today = new Date().toISOString();
+    const all = [
+      { time: today, type: 'activity', user_id: '1', user_name: 'admin', method: 'cookie', ip: '192.0.2.10', action: 'http.post', route: 'POST /api/v1/feeds', status: 201 },
+      { time: today, type: 'signin.failed', login: 'guest', method: 'password', ip: '198.51.100.3', reason: 'bad_password' },
+      { time: today, type: 'signin.ok', user_id: '1', user_name: 'admin', method: 'password', ip: '192.0.2.10' },
+    ];
+    const types = q.get('type')?.split(',') ?? [];
+    return r.fulfill({ json: { events: all.filter((e) => types.length === 0 || types.includes(e.type)), more: false, until: today } });
+  });
   await page.route('**/api/v1/admin/accounts/registration', (r) => {
     ({ open } = r.request().postDataJSON() as { open: boolean });
     return r.fulfill({ json: overview() });

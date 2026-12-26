@@ -5,6 +5,7 @@ import { PageHead, useShell } from '../daylight/Shell';
 import { Icon, Seg, Tabs, type IconName } from '../daylight/ui';
 import type { View } from '../useView';
 import { Insights } from './Insights';
+import { Activity } from './Activity';
 import { Users } from './Users';
 import { ManageFeeds } from './ManageFeeds';
 import { Profile } from './Profile';
@@ -21,6 +22,7 @@ const SECTIONS = [
   { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
   { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true },
   { value: 'sso', label: 'Single sign-on', sub: 'Sign in with your own provider', icon: 'link', admin: true },
+  { value: 'activity', label: 'Activity', sub: 'Who signed in, and what changed', icon: 'clock', admin: true },
 ] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean }[];
 
 interface SettingsProps {
@@ -74,6 +76,7 @@ export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcu
       {current === 'retention' && <RetentionSettings onChanged={onChanged} />}
       {current === 'users' && <Users />}
       {current === 'sso' && <SingleSignOn />}
+      {current === 'activity' && <Activity />}
     </>
   );
 }

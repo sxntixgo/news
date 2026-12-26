@@ -16,6 +16,7 @@ func (s *Server) adminRoutes(a func(string, string, int, func(*ctx))) {
 	a(patch, "/admin/accounts/{id}", admin, s.manageAccounts)
 	a(del, "/admin/accounts/{id}", admin, s.manageAccounts)
 	a(post, "/admin/accounts/{id}/password", admin, s.newPassword)
+	a(get, "/admin/activity", admin, s.activity)
 	a(get, "/insights", admin, s.insights)
 	a(post, "/insights/threshold", admin, s.applyThreshold)
 	a(get, "/ollama-log", admin, s.ollamaLog)

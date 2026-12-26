@@ -82,12 +82,6 @@ func shortID(id string) string {
 	return id
 }
 
-// newAuditSink builds the trail: rows in audit_events plus a slog copy, so a
-// broken table still leaves operator-visible events. Never nil.
-func newAuditSink(db *sql.DB, log *slog.Logger) audit.Sink {
-	return audit.Multi(sqlaudit.New(db, sqlstore.Postgres, auditTable), audit.NewSlog(log))
-}
-
 // newSessions builds the session manager on news' own database: cookie
 // "session" under path /, HttpOnly, SameSite Strict (news has no CSRF tokens —
 // Strict is its protection, as before; the old cookie never set Secure and
