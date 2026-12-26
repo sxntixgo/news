@@ -4,6 +4,7 @@ import { Panel, Row, Switch } from '../components/Panel';
 import { PageHead, useShell } from '../daylight/Shell';
 import { Icon, Seg, Tabs, type IconName } from '../daylight/ui';
 import type { View } from '../useView';
+import { Insights } from './Insights';
 import { Users } from './Users';
 import { ManageFeeds } from './ManageFeeds';
 import { Profile } from './Profile';
@@ -15,7 +16,8 @@ const SECTIONS = [
   { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false },
   { value: 'view', label: 'View', sub: 'Photos, tags, sorting, theme', icon: 'eye', admin: false },
   { value: 'feeds', label: 'Feeds', sub: 'Add, sort into folders, import', icon: 'feeds', admin: false },
-  { value: 'server', label: 'Server', sub: 'Model server and models', icon: 'server', admin: true },
+  { value: 'stats', label: 'Your stats', sub: 'How well the scores match what you like', icon: 'bars', admin: true },
+  { value: 'server', label: 'LLM server', sub: 'Model server and models', icon: 'server', admin: true },
   { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
   { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true },
   { value: 'sso', label: 'Single sign-on', sub: 'Sign in with your own provider', icon: 'link', admin: true },
@@ -43,7 +45,7 @@ export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcu
   if (phone && !open) {
     return (
       <>
-        <PageHead title="Settings" back={{ label: 'Back to Feeds', onClick: () => go('feeds') }} />
+        <PageHead title="Settings" />
         <div className="dl-card settingslist">
           {sections.map((s) => (
             <button type="button" className="dl-row" key={s.value} onClick={() => go('settings', s.value)}>
@@ -67,6 +69,7 @@ export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcu
       {current === 'profile' && <Profile me={me} onSignOut={onSignOut} />}
       {current === 'view' && <ViewSettings prefs={prefs} onPrefs={onPrefs} onShortcuts={onShortcuts} />}
       {current === 'feeds' && <ManageFeeds isAdmin={me.role === 'admin'} onChanged={onChanged} />}
+      {current === 'stats' && <Insights />}
       {current === 'server' && <ServerSettings onLog={() => go('log')} onChanged={onChanged} />}
       {current === 'retention' && <RetentionSettings onChanged={onChanged} />}
       {current === 'users' && <Users />}

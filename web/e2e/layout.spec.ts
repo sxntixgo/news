@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { DETAIL, article, articlesAre, inView, mockAdmin, openApp, openFeedTree, visit } from './fixtures';
 
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIABAP8AAP///yH5BAEAAAEALAAAAAABAAEAAAICTAEAOw==';
@@ -8,7 +8,7 @@ test.beforeEach(({ page }) => openApp(page));
 test('no page scrolls sideways', async ({ page }) => {
   // The most common phone regression, and the one nobody notices on a desktop.
   await mockAdmin(page);
-  for (const hash of ['', 'one', 'feeds', 'stats', 'log', 'settings', 'settings/view', 'settings/profile',
+  for (const hash of ['', 'feeds', 'log', 'settings', 'settings/stats', 'settings/view', 'settings/profile',
                       'settings/feeds', 'settings/server', 'settings/retention', 'settings/users']) {
     await visit(page, hash);
     await page.waitForTimeout(150);
@@ -173,12 +173,11 @@ test.describe('on a phone', () => {
 
   test('the bar has icons with names, and stays on screen', async ({ page }) => {
     const bar = page.locator('.dl-phonebar');
-    for (const name of ['Articles', 'Feeds', 'Search', 'One at a time']) {
+    for (const name of ['Feeds', 'Articles', 'Settings']) {
       await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
     }
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(bar).toBeInViewport();
-    await expect(bar.getByRole('button', { name: 'Mark all read' })).toBeInViewport();
   });
 
   test('the article covers the screen, and its ratings stay in reach', async ({ page }) => {
@@ -191,8 +190,7 @@ test.describe('on a phone', () => {
   });
 
   test('settings are a list, and each section is a page', async ({ page }) => {
-    await openFeedTree(page);
-    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.locator('.dl-phonebar').getByRole('link', { name: 'Settings' }).click();
     await expect(page.getByRole('tab')).toHaveCount(0);
     await page.getByRole('button', { name: /^Users/ }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Users');
@@ -209,7 +207,7 @@ test.describe('on a phone', () => {
     await page.waitForSelector('.article-row');
     await openFeedTree(page);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    const last = (await page.getByRole('button', { name: 'Settings' }).boundingBox())!;
+    const last = (await page.getByRole('button', { name: /^Feed number 30/ }).boundingBox())!;
     const bar = (await page.locator('.dl-phonebar').boundingBox())!;
     expect(last.y + last.height, 'the bar covers the last row').toBeLessThanOrEqual(bar.y);
   });
@@ -246,44 +244,58 @@ test.describe('on a desktop', () => {
   });
 });
 
-test.describe('one at a time', () => {
-  test('voting moves on, opening does not', async ({ page }) => {
-    await visit(page, 'one');
-    const count = page.getByRole('heading', { level: 1 }).first();
-    await expect(count).toHaveText(/^1 of \d+$/);
-    const voted = page.waitForRequest((r) => r.url().includes('/articles/1/vote'));
-    await page.getByRole('button', { name: 'Like', exact: true }).click();
-    expect((await voted).postDataJSON()).toEqual({ value: 1 });
-    await expect(count).toHaveText(/^2 of \d+$/);
+test.describe('reading on', () => {
+  const open = (page: Page) => page.getByRole('region', { name: 'Article', exact: true }).or(page.getByRole('dialog', { name: 'Article' }));
 
-    await page.getByRole('button', { name: 'Open', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Article' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(count).toHaveText(/^2 of \d+$/);
-    await page.getByRole('button', { name: 'Back to the list' }).click();
-    await expect(page.locator('.article-row').first()).toBeVisible();
-  });
-
-  test('the next story starts at the top', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 420 });
-    await visit(page, 'one');
-    await page.evaluate(() => window.scrollTo(0, 200));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-    await page.getByRole('button', { name: 'Like', exact: true }).dispatchEvent('click'); // a real click may scroll
-    await expect(page.getByRole('heading', { level: 1 }).first()).toHaveText(/^2 of \d+$/);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  });
-
-  test('the end says so, and a story without a photo shows none', async ({ page }) => {
-    await articlesAre(page, [article(1)]);
+  test('the arrow keys go to the next article and back, and stop at the ends', async ({ page }) => {
+    await articlesAre(page, [article(1), article(2)]);
     await page.reload();
-    await page.waitForSelector('.article-row');
-    await visit(page, 'one');
-    await expect(page.locator('.single-card img')).toHaveCount(0);
-    expect((await page.locator('.single-card').boundingBox())!.width).toBeLessThanOrEqual(480);
-    await page.getByRole('button', { name: 'Dislike' }).click();
-    await expect(page.getByText('No more stories')).toBeVisible();
+    await page.locator('.article-title').first().click();
+    const title = open(page).getByRole('heading', { level: 1 });
+    await expect(title).toHaveText(article(1).title);
+    await page.keyboard.press('ArrowLeft');
+    await expect(title).toHaveText(article(1).title);
+    await page.keyboard.press('ArrowRight');
+    await expect(title).toHaveText(article(2).title);
+    await page.keyboard.press('ArrowRight');
+    await expect(title).toHaveText(article(2).title);
+    await page.keyboard.press('ArrowLeft');
+    await expect(title).toHaveText(article(1).title);
   });
+
+  test('there is a button for it, and none after the last one', async ({ page, isMobile }) => {
+    await articlesAre(page, [article(1), article(2)]);
+    await page.reload();
+    await page.locator('.article-title').first().click();
+    const next = open(page).getByRole('button', { name: 'Next article' });
+    await next.click();
+    await expect(open(page).getByRole('heading', { level: 1 })).toHaveText(article(2).title);
+    if (isMobile) await expect(next).toHaveCount(0);
+    else await expect(next).toBeDisabled();
+  });
+
+  test('the next page of the list is there before the last article', async ({ page }) => {
+    await page.locator('.article-title').first().click();
+    for (let i = 2; i <= 12; i++) {
+      await page.keyboard.press('ArrowRight');
+      await expect(open(page).getByRole('heading', { level: 1 })).toHaveText(article(i).title);
+    }
+  });
+});
+
+test('the tools of the list sit beside its name, and stay when it scrolls', async ({ page }) => {
+  const tools = page.getByRole('toolbar', { name: 'List' });
+  for (const name of ['Search', 'Refresh', 'Mark all read']) await expect(tools.getByRole('button', { name })).toBeVisible();
+  const [h, t] = [(await page.getByRole('heading', { level: 1 }).first().boundingBox())!, (await tools.boundingBox())!];
+  expect(Math.abs(h.y + h.height / 2 - (t.y + t.height / 2))).toBeLessThan(8);
+  await page.locator('.article-row').last().scrollIntoViewIfNeeded();
+  await expect(tools).toBeInViewport({ ratio: 1 });
+});
+
+test('an old link to the stats still opens them', async ({ page }) => {
+  await mockAdmin(page);
+  await visit(page, 'stats');
+  await expect(page.locator('.histogram')).toBeVisible();
 });
 
 test('a page that breaks says so instead of going blank', async ({ page }) => {

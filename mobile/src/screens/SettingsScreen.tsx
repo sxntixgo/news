@@ -6,22 +6,26 @@ import { useNews } from '../news';
 import { setPreference, usePreferences } from '../preferences';
 import { useSession } from '../session';
 import { Feeds } from './settings/Feeds';
+import { LlmServer } from './settings/LlmServer';
 import { ModelLog } from './settings/ModelLog';
 import { Profile } from './settings/Profile';
 import { Retention } from './settings/Retention';
 import { Server } from './settings/Server';
+import { Stats } from './settings/Stats';
 import { Users } from './settings/Users';
 
 const SECTIONS = [
   { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false },
   { value: 'view', label: 'View', sub: 'Photos, tags, sorting, theme', icon: 'eye', admin: false },
   { value: 'feeds', label: 'Feeds', sub: 'Add them, sort into folders', icon: 'feeds', admin: false },
-  { value: 'server', label: 'Server', sub: 'Model server and models', icon: 'server', admin: true },
+  { value: 'server', label: 'Server', sub: 'Where this app gets the news', icon: 'open', admin: false },
+  { value: 'stats', label: 'Your stats', sub: 'How well the scores match what you like', icon: 'bars', admin: true },
+  { value: 'llm', label: 'LLM server', sub: 'Model server and models', icon: 'server', admin: true },
   { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
   { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true },
 ] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean }[];
 
-/** The model log is a page of its own, behind Server. */
+/** The model log is a page of its own, behind LLM server. */
 type SettingsPage = (typeof SECTIONS)[number]['value'] | 'log';
 
 /** Boxed tabs on an iPad; on phones a list, and each section is a page. */
@@ -43,9 +47,9 @@ export function SettingsScreen() {
   if (phone && !open) {
     return (
       <Page>
-        <PageHead title="Settings" back={{ label: 'Menu', href: '/feeds' }} />
+        <PageHead title="Settings" />
         <Card style={styles.list}>
-          {sections.map((s, i) => <LinkRow key={s.value} icon={s.icon} label={s.label} hint={s.sub} first={i === 0} onPress={() => router.push(`/feeds/settings/${s.value}`)} />)}
+          {sections.map((s, i) => <LinkRow key={s.value} icon={s.icon} label={s.label} hint={s.sub} first={i === 0} onPress={() => router.push(`/settings/${s.value}`)} />)}
         </Card>
         <Card style={styles.list}><LinkRow icon="exit" label="Sign out" hint={`You are ${me.username}`} first onPress={askSignOut} /></Card>
       </Page>
@@ -54,14 +58,14 @@ export function SettingsScreen() {
   const current = open?.value ?? 'profile';
   return (
     <Page key={current}>
-      <PageHead title={phone ? open!.label : 'Settings'} back={phone ? { label: 'Settings', href: '/feeds/settings' } : undefined} />
+      <PageHead title={phone ? open!.label : 'Settings'} back={phone ? { label: 'Settings', href: '/settings' } : undefined} />
       {!phone && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
           <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: colors.track, borderRadius: radius.tabs }]}>
             {sections.map((s) => {
               const on = s.value === current;
               return (
-                <Pressable key={s.value} accessibilityRole="tab" accessibilityLabel={s.label} accessibilityState={{ selected: on }} onPress={() => router.replace(`/feeds/settings/${s.value}`)}
+                <Pressable key={s.value} accessibilityRole="tab" accessibilityLabel={s.label} accessibilityState={{ selected: on }} onPress={() => router.replace(`/settings/${s.value}`)}
                            style={[styles.tab, { borderRadius: radius.tab }, on && { backgroundColor: colors.selected }]}>
                   <Text style={[type.phoneLabel, { color: on ? colors.accentText : colors.text, fontWeight: on ? '600' : '500' }]}>{s.label}</Text>
                 </Pressable>
@@ -73,7 +77,9 @@ export function SettingsScreen() {
       {current === 'profile' && <Profile onSignOut={askSignOut} />}
       {current === 'view' && <ViewSettings />}
       {current === 'feeds' && <Feeds onChanged={reload} />}
-      {current === 'server' && <Server onLog={() => router.push('/feeds/settings/log')} onChanged={reload} />}
+      {current === 'server' && <Server />}
+      {current === 'stats' && <Stats />}
+      {current === 'llm' && <LlmServer onLog={() => router.push('/settings/log')} onChanged={reload} />}
       {current === 'retention' && <Retention onChanged={reload} />}
       {current === 'users' && <Users />}
     </Page>

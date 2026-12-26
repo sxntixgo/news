@@ -14,7 +14,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const path = usePathname();
-  const { admin, feeds, selection, choose } = useNews();
+  const { feeds, selection, choose } = useNews();
   const current = path === '/' ? selection.base : null;
   const onSelect = (base: BaseSelection) => { onNavigate?.(); choose(base); };
   // In place of the page: the sidebar leaves no trail of its own.
@@ -32,9 +32,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <KeptRows feeds={feeds} base={current} onSelect={onSelect} />
       </ScrollView>
       {line}
-      <NavRow icon="cards" label="One at a time" selected={path === '/one'} onPress={go('/one')} />
-      {admin && <NavRow icon="bars" label="Your stats" selected={path === '/feeds/stats'} onPress={go('/feeds/stats')} />}
-      <NavRow icon="settings" label="Settings" selected={path.startsWith('/feeds/settings')} onPress={go('/feeds/settings')} />
+      <NavRow icon="settings" label="Settings" selected={path.startsWith('/settings')} onPress={go('/settings')} />
     </View>
   );
 }

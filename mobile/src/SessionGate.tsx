@@ -6,7 +6,7 @@ import type { BetterNewsClient, Me } from '@shared/api';
 
 import { createClient } from './api';
 import type { Credentials } from './credentials';
-import { clearCredentials, loadCredentials } from './credentials';
+import { clearCredentials, loadBaseUrl, loadCredentials, saveBaseUrl } from './credentials';
 import { Button, Empty, useDs } from './ds';
 import { isAuthFailure } from './errors';
 import { forgetLast, keepLast, readLast } from './lastList';
@@ -23,8 +23,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const { colors, mode } = useDs();
   const [phase, setPhase] = useState<Phase>('loading');
   const [session, setSession] = useState<Session | null>(null);
-  // Kept so the sign-in screen comes back pre-filled after a token is revoked;
-  // the server URL is not the secret and retyping it is pure friction.
+  // The sign-in screen comes back with it filled in.
   const [lastBaseUrl, setLastBaseUrl] = useState('');
 
   // The live session's client, for the sign-out below: `signOut` is captured by
@@ -61,6 +60,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
       me,
       baseUrl: creds.baseUrl,
       signOut: () => signOutRef.current(),
+      // The token is of the old server, and must never reach the new one.
+      changeServer: (baseUrl) => {
+        signOutRef.current();
+        setLastBaseUrl(baseUrl);
+        void saveBaseUrl(baseUrl);
+      },
     });
     setLastBaseUrl(creds.baseUrl);
     setPhase('signed-in');
@@ -81,13 +86,13 @@ export function SessionGate({ children }: { children: ReactNode }) {
       // reads them — a list that renders comfortable and then jumps to compact
       // is the same flash the web's three theme blocks exist to prevent.
       await hydratePreferences();
-      const creds = await loadCredentials();
+      const [creds, baseUrl] = await Promise.all([loadCredentials(), loadBaseUrl()]);
       if (!alive) return;
+      setLastBaseUrl(baseUrl);
       if (!creds) {
         setPhase('signed-out');
         return;
       }
-      setLastBaseUrl(creds.baseUrl);
       try {
         // Confirm the stored token still works rather than opening a list that
         // would 401 a moment later.

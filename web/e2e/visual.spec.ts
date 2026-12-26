@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { article, mockApi, openFeedTree, signedIn, signInFlow, visit } from './fixtures';
+import { mockApi, openFeedTree, signedIn, signInFlow } from './fixtures';
 
 /**
- * What the pages look like: the list, the feed tree, sign-in and one at a time, on a phone and on a
+ * What the pages look like: the list, the feed tree and sign-in, on a phone and on a
  * desktop, light and dark. Only here for facts no other test sees, such as a font that never loaded.
  * Not on `safari`: how WebKit draws type differs per platform, and that is noise in a pixel test.
  */
@@ -89,25 +89,6 @@ test.describe('sign in', () => {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await settled(page);
       await expect(page).toHaveScreenshot(`signin-${theme}.png`);
-    });
-  }
-});
-
-test.describe('single-story mode', () => {
-  for (const theme of THEMES) {
-    test(`${theme}`, async ({ page }) => {
-      await forceTheme(page, theme);
-      await signedIn(page);
-      await mockApi(page, [article(1), article(2), article(3)]);
-      await page.goto('/');
-      await page.waitForSelector('.article-row');
-      await visit(page, 'one');
-      await page.waitForSelector('.single-story');
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await settled(page);
-      await expect(page).toHaveScreenshot(`single-story-${theme}.png`, {
-        mask: [page.locator('.readerfacts')],
-      });
     });
   }
 });

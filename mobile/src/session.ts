@@ -8,6 +8,8 @@ export interface Session {
   me: Me;
   baseUrl: string;
   signOut: () => void;
+  /** Signs out here and asks to sign in there. */
+  changeServer: (baseUrl: string) => void;
 }
 
 const SessionContext = createContext<Session | null>(null);

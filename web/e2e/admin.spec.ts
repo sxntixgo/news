@@ -43,7 +43,7 @@ test.describe('users', () => {
 });
 
 test.describe('stats', () => {
-  test.beforeEach(({ page }) => visit(page, 'stats'));
+  test.beforeEach(({ page }) => visit(page, 'settings/stats'));
 
   test('the chart has a bar for each group, the limit, and a table with the same numbers', async ({ page }) => {
     await expect(page.locator('.histogram .bars > i')).toHaveCount(20);

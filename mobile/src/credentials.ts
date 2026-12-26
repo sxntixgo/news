@@ -12,6 +12,9 @@ export interface Credentials {
 const BASE_URL_KEY = 'betternews.base_url';
 const TOKEN_KEY = 'betternews.token';
 
+/** An IP address, a name without a dot, or a name that only the home network knows. */
+const AT_HOME = /^([^./:]+|[^/:]+\.(local|lan)|\d+(\.\d+){3})(:\d+)?(\/|$)/i;
+
 /**
  * Accepts what a person actually types. `BetterNewsClient` appends `/api/v1`
  * itself, so a base URL that already carries it would produce `/api/v1/api/v1`
@@ -20,7 +23,8 @@ const TOKEN_KEY = 'betternews.token';
 export function normalizeBaseUrl(input: string): string {
   let url = input.trim();
   if (!url) return '';
-  if (!/^https?:\/\//i.test(url)) url = `http://${url}`;
+  // A phone reaches a name only over https; an address in the house seldom has a certificate.
+  if (!/^https?:\/\//i.test(url)) url = `${AT_HOME.test(url) ? 'http' : 'https'}://${url}`;
   url = url.replace(/\/+$/, '');
   url = url.replace(/\/api\/v1$/i, '');
   return url;
@@ -35,6 +39,15 @@ export async function loadCredentials(): Promise<Credentials | null> {
   return { baseUrl, token };
 }
 
+/** The server of the last session: it stays after signing out, to sign in there again. */
+export async function loadBaseUrl(): Promise<string> {
+  return (await SecureStore.getItemAsync(BASE_URL_KEY)) ?? '';
+}
+
+export async function saveBaseUrl(baseUrl: string): Promise<void> {
+  await SecureStore.setItemAsync(BASE_URL_KEY, baseUrl);
+}
+
 export async function saveCredentials(creds: Credentials): Promise<void> {
   await Promise.all([
     SecureStore.setItemAsync(BASE_URL_KEY, creds.baseUrl),
@@ -42,9 +55,7 @@ export async function saveCredentials(creds: Credentials): Promise<void> {
   ]);
 }
 
+/** Forgets the token. The address is not a secret, and typing it again is pure friction. */
 export async function clearCredentials(): Promise<void> {
-  await Promise.all([
-    SecureStore.deleteItemAsync(BASE_URL_KEY),
-    SecureStore.deleteItemAsync(TOKEN_KEY),
-  ]);
+  await SecureStore.deleteItemAsync(TOKEN_KEY);
 }

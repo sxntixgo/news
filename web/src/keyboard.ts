@@ -29,4 +29,5 @@ export const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
       [['l'], 'Like it'], [['d'], 'Dislike it'], [['s'], 'Save it'], [['Shift D'], 'Mark all read'],
     ],
   },
+  { title: 'In an article', keys: [[['→'], 'The next one'], [['←'], 'The one before']] },
 ];

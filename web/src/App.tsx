@@ -8,7 +8,6 @@ import { CommandPalette, type Command } from './components/CommandPalette';
 import { FeedTree, KeptRows } from './components/FeedTree';
 import { Reader } from './components/Reader';
 import { ShortcutsOverlay } from './components/ShortcutsOverlay';
-import { SingleStory } from './components/SingleStory';
 import { useToast } from './components/Toast';
 import { cx, Empty, Icon, Loading, Note, useMedia } from './daylight/ui';
 import { PageHead, Shell, useShell, useShellMode } from './daylight/Shell';
@@ -22,7 +21,6 @@ import { watchConnectivity } from './pwa';
 import { CallLog } from './screens/CallLog';
 import { FeedsPage } from './screens/FeedsPage';
 import { ForcedPasswordChange } from './screens/ForcedPasswordChange';
-import { Insights } from './screens/Insights';
 import { Settings } from './screens/Settings';
 import { SignIn } from './screens/SignIn';
 import { applyTags, loadTags, setTags, type Tags } from './tags';
@@ -108,7 +106,9 @@ export default function App() {
   const reload = useCallback(() => setReloads((n) => n + 1), []);
   const [focused, setFocused] = useState(-1);
   const [reading, setReading] = useState<number | null>(null);
-  const [singleIndex, setSingleIndex] = useState(0);
+  /** Which way the open article came: it moves in from that side. */
+  const [came, setCame] = useState<1 | -1 | null>(null);
+  const open = useCallback((id: number) => { setCame(null); setReading(id); }, []);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [online, setOnline] = useState(true);
@@ -173,7 +173,6 @@ export default function App() {
     setSearchOpen(true);
     document.getElementById('search')?.focus();
   }, [go]);
-  const startSingle = useCallback(() => { setSingleIndex(0); setReading(null); go('one'); }, [go]);
   const signOut = useCallback(() => { void api.logout().finally(() => setSignedIn(false)); }, []);
   const go2 = useCallback((v: Parameters<typeof go>[0], s?: string) => { setReading(null); go(v, s); }, [go]);
 
@@ -219,13 +218,13 @@ export default function App() {
         case 'd': if (current) vote(current, -1); break;
         case 's': if (current) save(current); break;
         case 'o': if (current) window.open(current.url, '_blank', 'noopener,noreferrer'); break;
-        case 'r': if (current) setReading(current.id); break;
+        case 'r': if (current) open(current.id); break;
         case 'D': e.preventDefault(); void markAllRead(); break;
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [articles, focused, view, vote, save, markAllRead, openSearch]);
+  }, [articles, focused, view, vote, save, markAllRead, openSearch, open]);
 
   useSwipe(
     useCallback((id: number) => { void api.vote(id, 1).then(patchBoth).catch(() => {}); }, [patchBoth]),
@@ -233,16 +232,23 @@ export default function App() {
     signedIn === true,
   );
 
-  // Going through the stories one at a time loads the next page before it runs out.
+  /** The article before (-1) or after (1) the open one, in the order of the list on screen. */
+  const openPile = showDismissed && offersDismissed;
+  const readable = useMemo(() => (openPile ? [...articles, ...pile.articles] : articles), [openPile, articles, pile.articles]);
+  const place = reading === null ? -1 : readable.findIndex((a) => a.id === reading);
+  const beside = (way: 1 | -1) => {
+    const other = place < 0 ? undefined : readable[place + way];
+    return other && (() => { setCame(way); setReading(other.id); });
+  };
+  // Reading on loads the next page of the list before it runs out.
   useEffect(() => {
-    if (view === 'one' && hasMore && singleIndex >= articles.length - 3) loadMore();
-  }, [view, hasMore, singleIndex, articles.length, loadMore]);
+    if (place >= 0 && moreToLoad && place >= readable.length - 3) loadNext();
+  }, [place, readable.length, moreToLoad, loadNext]);
 
   const commands = useMemo<Command[]>(() => [
     { id: 'all', label: 'Go to all feeds', run: () => choose({}) },
     { id: 'saved', label: 'Go to saved articles', run: () => choose({ saved: true }) },
     { id: 'hidden', label: 'Go to hidden articles', run: () => choose({ hidden: true }) },
-    { id: 'one', label: 'Read one at a time', run: startSingle },
     { id: 'search', label: 'Search articles', run: openSearch },
     { id: 'sort-date', label: 'Sort by date', run: () => changePrefs({ sort: 'date' }) },
     { id: 'sort-score', label: 'Sort by score', run: () => changePrefs({ sort: 'score' }) },
@@ -261,14 +267,14 @@ export default function App() {
     ...(isAdmin ? [
       { id: 'settings', label: 'Open server settings', run: () => go2('settings', 'server') },
       { id: 'users', label: 'Manage users', run: () => go2('settings', 'users') },
-      { id: 'insights', label: 'Open your stats', run: () => go2('stats') },
+      { id: 'insights', label: 'Open your stats', run: () => go2('settings', 'stats') },
       { id: 'log', label: 'Open the model log', run: () => go2('log') },
     ] : []),
     { id: 'signout', label: 'Sign out', run: signOut },
     { id: 'shortcuts', label: 'Show keyboard shortcuts', run: () => setShowShortcuts(true) },
     ...(feeds?.feeds ?? []).map((f) => ({ id: `feed-${f.id}`, label: `Go to ${f.title}`, run: () => choose({ feed: f.id }) })),
     ...(feeds?.folders ?? []).map((d) => ({ id: `folder-${d.id}`, label: `Go to folder ${d.name}`, run: () => choose({ folder: d.id }) })),
-  ], [feeds, isAdmin, prefs, choose, startSingle, openSearch, changePrefs, go2, signOut]);
+  ], [feeds, isAdmin, prefs, choose, openSearch, changePrefs, go2, signOut]);
 
   const feedName = useCallback((a: Article) => feeds?.feeds.find((f) => f.id === a.feed_id)?.title, [feeds]);
 
@@ -310,44 +316,44 @@ export default function App() {
   const readerKind = mode === 'phone' ? 'page' : twoPanes && onList ? 'pane' : 'panel';
   const reader = reading !== null && (
     <Reader key={reading} id={reading} listed={listed} kind={readerKind} feedName={feedName}
-            onLoaded={patchBoth} onVote={vote} onSave={save} onClose={() => setReading(null)} />
+            onLoaded={patchBoth} onVote={vote} onSave={save} onClose={() => setReading(null)}
+            onPrevious={beside(-1)} onNext={beside(1)} came={came} />
   );
   const card = (a: Article, i?: number) => (
     <ArticleCard key={a.id} article={a} focused={i !== undefined && i === focused} current={a.id === reading}
-                 onOpen={(x) => setReading(x.id)} onVote={vote} onSave={save} feedName={feedName(a)}
+                 onOpen={(x) => open(x.id)} onVote={vote} onSave={save} feedName={feedName(a)}
                  onTopic={(t) => choose({ ...filter, topic: t })} />
   );
 
   const title = search ? 'Search' : filterTitle(filter, feeds);
   const count = search ? undefined : filterCount(filter, feeds);
   const heading = <>{title} {count !== undefined && <small className="count">{count}</small>}</>;
-  const tools = {
-    refresh: isAdmin && (
+  /** What acts on the list, beside its name. */
+  const tools = (
+    <div className="listtools" role="toolbar" aria-label="List">
+      <button type="button" className="dl-iconbtn" aria-label="Search" title="Search" aria-expanded={searchOpen} onClick={() => (searchOpen ? closeSearch() : openSearch())}><Icon name="search" /></button>
+      {isAdmin && (
       <button type="button" className="dl-iconbtn" aria-label={refreshing ? 'Refreshing' : 'Refresh'} title="Refresh" disabled={refreshing} onClick={() => void refresh()}>
         <Icon name="refresh" className={refreshing ? 'is-turning' : undefined} />
       </button>
-    ),
-    settings: (
-      <button type="button" className="dl-iconbtn" aria-label="View settings" title="View settings" onClick={() => go2('settings', 'view')}><Icon name="settings" /></button>
-    ),
-    // It marks the open list, not the results of a search, so it rests while searching.
-    allRead: (
-      <button type="button" className={mode === 'phone' ? undefined : 'dl-iconbtn'} aria-label="Mark all read" title="Mark all read" disabled={!!search} onClick={() => void markAllRead()}>
+      )}
+      {/* It marks the open list, not the results of a search, so it rests while searching. */}
+      <button type="button" className="dl-iconbtn" aria-label="Mark all read" title="Mark all read" disabled={!!search} onClick={() => void markAllRead()}>
         <Icon name="allread" />
       </button>
-    ),
-  };
+    </div>
+  );
+  const searchBox = searchOpen && (
+    <div className="dl-search clearable">
+      <Icon name="search" />
+      <input id="search" className="dl-input" type="search" aria-label="Search articles" placeholder="Search articles" autoComplete="off" autoFocus
+             value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') closeSearch(); }} />
+      <button type="button" className="dl-iconbtn" aria-label="Close search" onClick={closeSearch}><Icon name="close" size={20} /></button>
+    </div>
+  );
 
   const list = (
     <>
-      {searchOpen && (
-        <div className="dl-search clearable">
-          <Icon name="search" />
-          <input id="search" className="dl-input" type="search" aria-label="Search articles" placeholder="Search articles" autoComplete="off" autoFocus
-                 value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') closeSearch(); }} />
-          <button type="button" className="dl-iconbtn" aria-label="Close search" onClick={closeSearch}><Icon name="close" size={20} /></button>
-        </div>
-      )}
       {topic && !search && (
         <div className="chips">
           <button type="button" className="dl-btn chip" aria-label={`Remove filter ${topic}`} onClick={() => choose({ ...filter, topic: undefined })}>
@@ -385,25 +391,10 @@ export default function App() {
       </div>
     </>
   );
-  const floating = mode !== 'phone' && (
-    <div className="listtools">
-      <div role="toolbar" aria-label="List">
-        <button type="button" className="dl-iconbtn" aria-label="Search" title="Search" aria-expanded={searchOpen} onClick={() => (searchOpen ? closeSearch() : openSearch())}><Icon name="search" /></button>
-        {tools.refresh}{tools.settings}<i />{tools.allRead}
-      </div>
-    </div>
-  );
-
   let page;
-  if (view === 'one') {
-    page = (
-      <SingleStory articles={articles} index={singleIndex} feedName={feedName} onAdvance={setSingleIndex}
-                   onVote={vote} onSave={save} onOpen={(a) => setReading(a.id)} onExit={() => go2('list')} />
-    );
-  } else if (view === 'feeds') {
+  if (view === 'feeds') {
     page = <FeedsPage feeds={feeds} filter={filter} isAdmin={isAdmin} onChoose={choose} go={go2} />;
-  } else if (view === 'stats' && isAdmin) page = <Insights />;
-  else if (view === 'log' && isAdmin) page = <CallLog onBack={() => go2('settings', 'server')} />;
+  } else if (view === 'log' && isAdmin) page = <CallLog onBack={() => go2('settings', 'server')} />;
   else if (view === 'settings' && me) {
     page = <Settings section={section} me={me} prefs={prefs} onPrefs={changePrefs} go={go2} onSignOut={signOut}
                      onShortcuts={() => setShowShortcuts(true)} onChanged={reload} />;
@@ -411,8 +402,8 @@ export default function App() {
     page = (
       <div className="panes">
         <section className="listpane" aria-label="Articles">
-          <div className="scroll"><h1>{heading}</h1>{list}</div>
-          {floating}
+          <header className="listhead"><div><h1>{heading}</h1>{tools}</div>{searchBox}</header>
+          <div className="scroll">{list}</div>
         </section>
         {reader || <section className="readerpane is-empty" aria-label="Article">{articles.length > 0 && <Empty icon="paper" title="Pick an article">It opens here.</Empty>}</section>}
       </div>
@@ -420,9 +411,8 @@ export default function App() {
   } else {
     page = (
       <>
-        <PageHead title={heading} aside={mode === 'phone' && <>{tools.refresh}{tools.settings}</>} />
+        <div className="listhead"><PageHead title={heading} aside={tools} />{searchBox}</div>
         {list}
-        {floating}
       </>
     );
   }
@@ -436,18 +426,14 @@ export default function App() {
         nav={[
           { key: 'feeds', node: <InSidebar>{(close) => <FeedTree feeds={feeds} filter={shown} onChoose={(f) => { close(); choose(f); }} />}</InSidebar> },
           { key: 'kept', node: <InSidebar>{(close) => <KeptRows feeds={feeds} filter={shown} onChoose={(f) => { close(); choose(f); }} />}</InSidebar> },
-          { label: 'One at a time', icon: 'cards', href: '#one', current: view === 'one', onClick: startSingle },
-          ...(isAdmin ? [{ label: 'Your stats', icon: 'bars' as const, href: '#stats', current: view === 'stats', onClick: () => go2('stats') }] : []),
         ]}
         settings={{ label: 'Settings', icon: 'settings', href: '#settings', current: view === 'settings' || view === 'log', onClick: () => go2('settings') }}
-        bar={view === 'one' ? null : [
-          { label: 'Articles', icon: 'paper', href: '#', current: onList && !searchOpen, onClick: () => { closeSearch(); go2('list'); } },
-          { label: 'Feeds', icon: 'feeds', href: '#feeds', current: !onList, onClick: () => go2('feeds') },
-          { label: 'Search', icon: 'search', href: '#search', current: onList && searchOpen, onClick: openSearch },
-          { label: 'One at a time', icon: 'cards', href: '#one', onClick: startSingle },
+        bar={[
+          { label: 'Feeds', icon: 'feeds', href: '#feeds', current: view === 'feeds', onClick: () => go2('feeds') },
+          { label: 'Articles', icon: 'paper', href: '#', current: onList, onClick: () => { closeSearch(); go2('list'); } },
+          { label: 'Settings', icon: 'settings', href: '#settings', current: view === 'settings' || view === 'log', onClick: () => go2('settings') },
         ]}
         iconsOnly
-        barEnd={tools.allRead}
       >
         {!online && <Note tone="warn" role="status">You are offline. You see what was already loaded; votes and saves need a connection.</Note>}
         {page}
