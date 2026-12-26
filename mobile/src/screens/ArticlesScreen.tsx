@@ -5,7 +5,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Article } from '@shared/api';
 
 import { ArticleList } from '../components/ArticleList';
-import { Reader } from '../components/Reader';
+import { ReaderPager } from '../components/ReaderPager';
 import { Empty, Field, Icon, IconButton, PageHead, useDs, useLayout } from '../ds';
 import { headerTitle, selectionCount } from '../listFilter';
 import { useNews } from '../news';
@@ -19,7 +19,7 @@ export function ArticlesScreen() {
     <View style={styles.split}>
       <View style={{ width: sidebar ? 380 : Math.min(380, width * 0.46) }}><Column /></View>
       <View style={[styles.article, { paddingTop: top + 8, paddingBottom: Math.max(bottom, 16) }]}>
-        {openId !== null ? <Reader key={openId} articleId={openId} onClose={() => setOpenId(null)} /> : (
+        {openId !== null ? <ReaderPager articleId={openId} onGo={setOpenId} onClose={() => setOpenId(null)} /> : (
           <View style={styles.nothing}><Empty icon="paper" title="Pick an article">It opens here.</Empty></View>
         )}
       </View>

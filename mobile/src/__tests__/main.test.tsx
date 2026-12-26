@@ -73,14 +73,15 @@ function fakeClient(over: Record<string, unknown> = {}) {
 async function open({ client = fakeClient(), me = ADMIN, size = [402, 874] as [number, number], at = '/' } = {}) {
   mockSize = { ...mockSize, width: size[0], height: size[1] };
   const signOut = jest.fn();
+  const changeServer = jest.fn();
   /** The app's own pages, inside a session that is already there. */
   const Layout = () => (
-    <SessionProvider value={{ client, me, baseUrl: 'https://news.example', signOut }}>
+    <SessionProvider value={{ client, me, baseUrl: 'https://news.example', signOut, changeServer }}>
       <Shell><Stack screenOptions={{ headerShown: false }} /></Shell>
     </SessionProvider>
   );
   await renderRouter({ appDir: 'app', overrides: { _layout: Layout } }, { initialUrl: at });
-  return { client, signOut };
+  return { client, signOut, changeServer };
 }
 const tap = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 const answer = (alert: jest.SpyInstance, text: string) => act(async () => alert.mock.calls.at(-1)[2].find((b: { text: string }) => b.text === text).onPress());
@@ -177,7 +178,7 @@ describe('the list on a phone', () => {
     await open();
     await screen.findByText('A new park');
     await tap('Search');
-    await tap('Open menu');
+    await tap('Feeds');
     await tap('Saved, 1 saved');
     expect(await screen.findByRole('header', { name: /Saved/ })).toBeOnTheScreen();
     expect(screen.queryByLabelText('Search articles')).toBeNull();
@@ -189,7 +190,7 @@ describe('the list on a phone', () => {
       .mockImplementationOnce(() => new Promise((r) => { late = r; }))
       .mockResolvedValue({ articles: [article(9, 'Saved story')], next_offset: null, diagnosis: null });
     await open({ client: fakeClient({ articles }) });
-    await tap('Open menu');
+    await tap('Feeds');
     await tap('Saved, 1 saved');
     expect(await screen.findByText('Saved story')).toBeOnTheScreen();
     await act(async () => late({ articles: ARTICLES, next_offset: null, diagnosis: null }));
@@ -221,9 +222,9 @@ describe('the article', () => {
 });
 
 describe('getting around on a phone', () => {
-  it('goes to a feed from the menu', async () => {
+  it('goes to a feed from the feeds', async () => {
     const { client } = await open();
-    await tap('Open menu');
+    await tap('Feeds');
     await tap('Close Tech');
     expect(screen.queryByRole('button', { name: 'Tech Daily, 16 unread' })).toBeNull();
     await tap('Open Tech');
@@ -235,9 +236,8 @@ describe('getting around on a phone', () => {
   it('has settings as a list of pages, without the admin ones for a reader', async () => {
     const { signOut } = await open({ me: { ...ADMIN, role: 'user' } });
     expect(screen.queryByRole('button', { name: 'Get new articles' })).toBeNull();
-    await tap('Open menu');
-    expect(screen.queryByRole('button', { name: 'Your stats' })).toBeNull();
     await tap('Settings');
+    expect(screen.queryByRole('button', { name: 'Your stats' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Users' })).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     await tap('View');
@@ -259,7 +259,7 @@ describe('getting around on a phone', () => {
       changeAccount: jest.fn(async (id: string, what: Partial<Account>) => { list = { ...list, accounts: list.accounts.map((a) => (a.id === id ? { ...a, ...what } : a)) }; }),
       setRegistration: jest.fn(async (open: boolean) => { list = { ...list, open }; }),
     });
-    await open({ client, at: '/feeds/settings/users' });
+    await open({ client, at: '/settings/users' });
     expect(await screen.findByText('Waiting for you')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'alex, more' })).toBeNull();
     await tap('Accept new');
@@ -276,34 +276,61 @@ describe('getting around on a phone', () => {
 
   it('offers the password form only after signing in with a password', async () => {
     await open();
-    await tap('Open menu');
     await tap('Settings');
     await tap('Profile');
     expect(await screen.findByRole('button', { name: 'Change password' })).toBeOnTheScreen();
     expect(screen.getByLabelText('Repeat the new password')).toBeOnTheScreen();
 
     await open({ me: { ...ADMIN, can_change_password: false } });
-    await tap('Open menu');
     await tap('Settings');
     await tap('Profile');
     expect(await screen.findByText('Devices')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Change password' })).toBeNull();
   });
 
-  it('goes through the stories one at a time', async () => {
-    const { client } = await open();
-    await screen.findByText('A new park');
-    await tap('One at a time');
-    expect(screen.getByText('1 of 2')).toBeOnTheScreen();
-    const text = screen.getByTestId('story-text');
-    await tap('Like');
-    expect(client.vote).toHaveBeenCalledWith(1, 1);
-    expect(await screen.findByText('2 of 2')).toBeOnTheScreen();
-    expect(screen.getByTestId('story-text')).not.toBe(text); // a new one, at its top, however far the last was scrolled
-    await tap('Dislike');
-    expect(await screen.findByText('No more stories')).toBeOnTheScreen();
-    await tap('Back to the list');
-    expect(screen).toHavePathname('/');
+  it('has the stats in the settings', async () => {
+    const insights = {
+      histogram: [{ lo: 0, hi: 0.5, n: 4 }, { lo: 0.5, hi: 1, n: 6 }], threshold: 0.5, threshold_default: 0.35, threshold_previous: null, llm_error: null, suggestion: null,
+      agreement: { rate: 80, votes: 5, likes: 3, likes_ok: 2, dislikes: 2, dislikes_ok: 2 }, per_feed: [], per_topic: [], runs: [],
+      pipeline: { ready: 1, unscored: 2, unsummarized: 3, hidden: 4, total: 10 },
+    };
+    await open({ client: fakeClient({ insights: jest.fn(async () => insights) }) });
+    await tap('Settings');
+    await tap('Your stats');
+    expect(screen).toHavePathname('/settings/stats');
+    expect(await screen.findByText('80%')).toBeOnTheScreen();
+    await tap('Back to Settings');
+    expect(screen).toHavePathname('/settings');
+  });
+
+  it('keeps the server of the app apart from the LLM server', async () => {
+    await open();
+    await tap('Settings');
+    expect(screen.getByRole('button', { name: 'LLM server' })).toBeOnTheScreen();
+    await tap('Server');
+    expect(screen.getByLabelText('Server address')).toHaveProp('value', 'https://news.example');
+    expect(screen.getByRole('button', { name: 'Use this server' })).toBeDisabled();
+  });
+
+  it('changes the server only when the new one answers, and asks first', async () => {
+    const before = globalThis.fetch;
+    const server = jest.fn().mockRejectedValueOnce(new TypeError('Network request failed'))
+      .mockResolvedValue({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ enabled: false }), text: async () => '{"enabled":false}' });
+    globalThis.fetch = server as unknown as typeof fetch;
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const { changeServer } = await open({ me: { ...ADMIN, role: 'user' }, at: '/settings/server' });
+    await fireEvent.changeText(screen.getByLabelText('Server address'), 'other.example/');
+    await tap('Use this server');
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1));
+    expect(alert).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Use this server' })).toBeEnabled());
+    await tap('Use this server');
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(String(server.mock.calls[1][0])).toContain('https://other.example/api/v1/');
+    expect(changeServer).not.toHaveBeenCalled();
+    await answer(alert, 'Use this server');
+    expect(changeServer).toHaveBeenCalledWith('https://other.example');
+    globalThis.fetch = before;
   });
 });
 
@@ -313,20 +340,19 @@ it('drops a sign-in link it did not ask for', async () => {
   expect(await screen.findByText('A new park')).toBeOnTheScreen();
 });
 
-it('has the menu first in the bar, and only what acts on articles above the list', async () => {
+it('has the feeds first in the bar, and only what acts on articles above the list', async () => {
   await open();
   await screen.findByText('A new park');
-  expect(within(screen.getByTestId('tab-bar')).getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual(['Open menu', 'Articles', 'One at a time']);
+  expect(within(screen.getByTestId('tab-bar')).getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual(['Feeds', 'Articles', 'Settings']);
   for (const name of ['Search', 'Get new articles', 'Mark all read']) expect(screen.getByRole('button', { name })).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'View settings' })).toBeNull();
 });
 
-it('goes from View back to Settings and the menu', async () => {
-  await open({ at: '/feeds/settings/view' });
+it('goes from View back to Settings, which is a tab of its own', async () => {
+  await open({ at: '/settings/view' });
   await tap('Back to Settings');
-  expect(screen).toHavePathname('/feeds/settings');
-  await tap('Back to Menu');
-  expect(screen).toHavePathname('/feeds');
+  expect(screen).toHavePathname('/settings');
+  expect(screen.queryByRole('button', { name: /^Back to/ })).toBeNull();
 });
 
 describe('swipes', () => {
@@ -339,25 +365,77 @@ describe('swipes', () => {
     expect(client.dismiss).toHaveBeenCalledWith(1);
   });
 
-  it('counts one at a time only past the middle of the card', async () => {
-    const { client } = await open();
-    await screen.findByText('A new park');
-    await tap('One at a time');
-    await fireEvent(screen.getByTestId('gesture'), 'release', 100);
-    expect(client.vote).not.toHaveBeenCalled();
-    await fireEvent(screen.getByTestId('gesture'), 'release', -200);
-    expect(client.vote).toHaveBeenCalledWith(1, -1);
-    expect(await screen.findByText('2 of 2')).toBeOnTheScreen();
+  /** The list, and the first article open. */
+  async function reading(over?: Parameters<typeof open>[0]) {
+    const opened = await open(over);
+    await fireEvent.press(await screen.findByText('A new park'));
+    await screen.findByText('The council voted.');
+    return opened;
+  }
+  const drag = (by: number) => fireEvent(screen.getByTestId('gesture'), 'release', by);
+  const title = () => screen.getAllByRole('header').at(-1);
+
+  it('left goes to the next article and right back to the one before', async () => {
+    const { client } = await reading();
+    await drag(-40); // too short
+    expect(client.article).toHaveBeenCalledTimes(1);
+    await drag(-200);
+    expect(screen).toHavePathname('/article/2');
+    await waitFor(() => expect(client.article).toHaveBeenLastCalledWith(2));
+    expect(title()).toHaveTextContent('An old bridge');
+    await drag(-200); // the last one
+    expect(screen).toHavePathname('/article/2');
+    await drag(200);
+    expect(screen).toHavePathname('/article/1');
+    await tap('Close article');
+    expect(screen).toHavePathname('/');
   });
 
-  it('votes once when Like is tapped again while the story leaves', async () => {
-    const { client } = await open();
+  it('has a button and VoiceOver actions that do the same', async () => {
+    await reading();
+    await tap('Next article');
+    expect(screen).toHavePathname('/article/2');
+    await screen.findByText('The council voted.');
+    expect(screen.queryByRole('button', { name: 'Next article' })).toBeNull();
+    await fireEvent(title()!, 'accessibilityAction', { nativeEvent: { actionName: 'previous' } });
+    expect(screen).toHavePathname('/article/1');
+  });
+
+  it('go through the articles that were found', async () => {
+    const found = [article(7, 'Zebra one'), article(8, 'Zebra two')];
+    const client = fakeClient({ search: jest.fn(async () => ({ articles: found })), article: jest.fn(async (id: number) => ({ ...found.find((a) => a.id === id)!, description: 'Stripes.', blocks: [], aside_count: 0 })) });
+    await open({ client });
     await screen.findByText('A new park');
-    await tap('One at a time');
+    await tap('Search');
+    await fireEvent.changeText(screen.getByLabelText('Search articles'), 'zebra');
+    await fireEvent.press(await screen.findByText('Zebra one'));
+    await drag(-200);
+    expect(screen).toHavePathname('/article/8');
+  });
+
+  it('load the next page of the list near its end', async () => {
+    const articles = jest.fn(async (q: { offset?: number }) => (q.offset ? { articles: [article(9, 'Page two')], next_offset: null, diagnosis: null } : { articles: ARTICLES, next_offset: 30, diagnosis: null }));
+    const { client } = await reading({ client: fakeClient({ articles }) });
+    await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 30 })));
+  });
+
+  it('go once while the article leaves', async () => {
+    await reading();
     jest.spyOn(Reanimated, 'withTiming').mockReturnValue(0); // never arrives
-    await tap('Like');
-    await tap('Like');
-    expect(client.vote).toHaveBeenCalledTimes(1);
+    await drag(-200);
+    await drag(-200);
+    expect(screen).toHavePathname('/article/1');
+  });
+
+  it('change the article beside the list on an iPad', async () => {
+    const { client } = await reading({ size: [1180, 820] });
+    expect(screen.getByRole('button', { name: 'Previous article' })).toBeDisabled();
+    await tap('Next article');
+    await waitFor(() => expect(client.article).toHaveBeenLastCalledWith(2));
+    expect(screen.getByRole('button', { name: 'Next article' })).toBeDisabled();
+    await drag(200);
+    await waitFor(() => expect(client.article).toHaveBeenLastCalledWith(1));
+    expect(screen).toHavePathname('/');
   });
 });
 
@@ -377,10 +455,9 @@ describe('on an iPad', () => {
 
   it('goes from the sidebar to a page and back to a feed', async () => {
     const { client } = await open({ size: [1180, 820] });
-    await tap('Your stats');
-    expect(screen).toHavePathname('/feeds/stats');
-    await tap('One at a time');
-    expect(screen).toHavePathname('/one');
+    await tap('Settings');
+    expect(screen).toHavePathname('/settings');
+    expect(screen.getByRole('tab', { name: 'Your stats' })).toBeOnTheScreen();
     await tap('Morning Post, 3 unread');
     expect(screen).toHavePathname('/');
     await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.objectContaining({ feed: 2 })));
@@ -407,8 +484,8 @@ describe('on an iPad', () => {
 
   it('is the phone app in a narrow window', async () => {
     await open({ size: [507, 1180] });
-    await tap('Open menu');
-    expect(screen.getByRole('header', { name: 'Menu' })).toBeOnTheScreen();
+    await tap('Feeds');
+    expect(screen.getByRole('header', { name: 'Feeds' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Show sidebar' })).toBeNull();
   });
 });
@@ -426,7 +503,7 @@ describe('settings that change things', () => {
   it('asks before a feed is deleted, and says why one fails', async () => {
     const client = forFeeds();
     await open({ client });
-    await tap('Open menu');
+    await tap('Feeds');
     await tap('Edit feeds');
     expect(await screen.findByText('Failed 4 times: HTTP 500')).toBeOnTheScreen();
     const sheet = menu();
@@ -441,7 +518,7 @@ describe('settings that change things', () => {
   it('sends only what changed in a feed, and only a good limit', async () => {
     const client = forFeeds();
     await open({ client });
-    await tap('Open menu');
+    await tap('Feeds');
     await tap('Edit feeds');
     const sheet = menu();
     await screen.findByText('Failed 4 times: HTTP 500');

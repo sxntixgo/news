@@ -27,7 +27,7 @@ export function ModelLog() {
 
   return (
     <>
-      <PageHead title="Model log" note={data ? `${data.summary.total} calls, ${data.summary.failed} failed` : undefined} back={{ label: 'Server', href: '/feeds/settings/server' }}>
+      <PageHead title="Model log" note={data ? `${data.summary.total} calls, ${data.summary.failed} failed` : undefined} back={{ label: 'LLM server', href: '/settings/llm' }}>
         {!!data?.calls.length && (
           <Button icon="trash" style={{ backgroundColor: colors.surface }} onPress={() => confirm('Clear the whole log?', "This can't be undone.", 'Clear log', () => void run(() => client.clearOllamaLog(), 'Cleared the log.'))}>Clear log</Button>
         )}

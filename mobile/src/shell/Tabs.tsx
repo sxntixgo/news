@@ -4,9 +4,9 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { tintOf, useDs, useLayout } from '../ds';
 
 const TABS = [
-  { name: 'feeds', label: 'Open menu', symbol: 'line.3.horizontal' },
+  { name: 'feeds', label: 'Feeds', symbol: 'list.bullet' },
   { name: 'index', label: 'Articles', symbol: 'newspaper' },
-  { name: 'one', label: 'One at a time', symbol: 'rectangle.stack' },
+  { name: 'settings', label: 'Settings', symbol: 'gearshape' },
 ] as const;
 
 /** The system's tab bar on phones. On an iPad the sidebar does this job, so only the page is drawn. */

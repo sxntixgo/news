@@ -59,6 +59,12 @@ describe('base URL normalisation', () => {
   it.each([
     ['news.lan', 'http://news.lan'],
     ['  news.lan  ', 'http://news.lan'],
+    ['news.example', 'https://news.example'],
+    ['news.example:8443/', 'https://news.example:8443'],
+    ['203.0.113.5:8000', 'http://203.0.113.5:8000'],
+    ['mac.local', 'http://mac.local'],
+    ['localhost:5000', 'http://localhost:5000'],
+    ['lan.news.example', 'https://lan.news.example'],
     ['https://news.lan/', 'https://news.lan'],
     ['http://news.lan///', 'http://news.lan'],
     // The client appends /api/v1 itself; leaving it on produces /api/v1/api/v1

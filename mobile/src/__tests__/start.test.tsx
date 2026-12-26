@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { forgetLast, keepLast, readLast } from '../lastList';
 import { SessionGate } from '../SessionGate';
+import { useSession } from '../session';
 
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 const App = () => <SessionGate><Text>The list</Text></SessionGate>;
@@ -22,11 +23,12 @@ beforeEach(() => {
 });
 
 describe('signing in', () => {
-  it('offers SSO first, then a password, then a token', async () => {
+  it('has a section for the server, one for SSO and one for a password, or a token', async () => {
     await render(<App />);
     expect(await screen.findByRole('header', { name: 'Sign in to Better News' })).toBeOnTheScreen();
     const names = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel);
     expect(names).toEqual(['Sign in with SSO', 'Sign in', 'Use a token instead']);
+    expect(screen.getAllByRole('header').slice(1).map((h) => h.props.children)).toEqual(['Server', 'Single sign-on', 'Username and password']);
     await tap('Use a token instead');
     expect(screen.getByLabelText('Token')).toHaveProp('secureTextEntry', true);
     await tap('Show token');
@@ -44,12 +46,12 @@ describe('signing in', () => {
   it('opens the list with a password, and keeps the token', async () => {
     server.mockImplementation(async (url: string) => (String(url).endsWith('/me') ? reply(200, ME) : reply(200, { token: 'bn_test', user: ME })));
     await render(<App />);
-    await fireEvent.changeText(await screen.findByLabelText('Server address'), 'https://news.example');
+    await fireEvent.changeText(await screen.findByLabelText('Server address'), 'news.example');
     await fireEvent.changeText(screen.getByLabelText('Username'), 'alex');
     await fireEvent.changeText(screen.getByLabelText('Password'), 'long enough');
     await tap('Sign in');
     expect(await screen.findByText('The list')).toBeOnTheScreen();
-    expect([...store.values()].join()).toContain('bn_test');
+    expect([...store.values()].sort()).toEqual(['bn_test', 'https://news.example']);
   });
 });
 
@@ -92,5 +94,29 @@ describe('coming back', () => {
     await render(<App />);
     expect(await screen.findByLabelText('Server address')).toHaveProp('value', 'https://news.example');
     await waitFor(() => expect([...store.values()].join()).not.toContain('bn_test'));
+  });
+
+  it('remembers the server, but not the session, after signing out', async () => {
+    await signedIn();
+    server.mockResolvedValue(reply(200, ME));
+    const Leave = () => { const { signOut } = useSession(); return <Text onPress={signOut}>Leave</Text>; };
+    const first = await render(<SessionGate><Leave /></SessionGate>);
+    await fireEvent.press(await screen.findByText('Leave'));
+    await screen.findByLabelText('Server address');
+    await first.unmount();
+    await render(<App />);
+    expect(await screen.findByLabelText('Server address')).toHaveProp('value', 'https://news.example');
+    expect([...store.values()].join()).not.toContain('bn_test');
+  });
+
+  it('goes to another server without telling it the old token', async () => {
+    await signedIn();
+    server.mockResolvedValue(reply(200, ME));
+    const Move = () => { const { changeServer } = useSession(); return <Text onPress={() => changeServer('https://other.example')}>Move</Text>; };
+    await render(<SessionGate><Move /></SessionGate>);
+    await fireEvent.press(await screen.findByText('Move'));
+    expect(await screen.findByLabelText('Server address')).toHaveProp('value', 'https://other.example');
+    await waitFor(() => expect([...store.values()]).toEqual(['https://other.example']));
+    expect(server.mock.calls.every(([url]) => String(url).startsWith('https://news.example/'))).toBe(true);
   });
 });

@@ -50,7 +50,7 @@ test.describe('nothing needs the command palette', () => {
 
   test('an admin reaches every section', async ({ page, isMobile }) => {
     await visit(page, 'settings');
-    const names = ['Profile', 'View', 'Feeds', 'Server', 'Retention', 'Users', 'Single sign-on'];
+    const names = ['Profile', 'View', 'Feeds', 'Your stats', 'LLM server', 'Retention', 'Users', 'Single sign-on'];
     await expect(isMobile ? page.locator('.settingslist b') : page.getByRole('tab')).toHaveText(isMobile ? [...names, 'Sign out'] : names);
     await visit(page, 'settings/server');
     await expect(page.getByRole('button', { name: 'Open log' })).toBeVisible();
@@ -75,11 +75,11 @@ test.describe('nothing needs the command palette', () => {
     await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
     await visit(page, 'settings');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
-    for (const name of [/^Server/, /^Retention/, /^Users/, /^Your stats/]) {
+    for (const name of [/^LLM server/, /^Retention/, /^Users/, /^Your stats/]) {
       await expect(page.getByRole('button', { name }).or(page.getByRole('tab', { name })).or(page.getByRole('link', { name }))).toHaveCount(0);
     }
     // Nor by typing the address.
-    for (const hash of ['settings/users', 'settings/server', 'stats', 'log']) {
+    for (const hash of ['settings/users', 'settings/server', 'settings/stats', 'stats', 'log']) {
       await visit(page, hash);
       await expect(page.getByText(/guest|Model server|Score limit|Record calls/)).toHaveCount(0);
     }
@@ -88,7 +88,7 @@ test.describe('nothing needs the command palette', () => {
   });
 
   test('every button has a name', async ({ page }) => {
-    for (const hash of ['', 'feeds', 'one', 'settings/feeds', 'settings/server']) {
+    for (const hash of ['', 'feeds', 'settings/feeds', 'settings/server']) {
       await visit(page, hash);
       await page.waitForTimeout(100);
       const nameless = await page.locator('button, a').evaluateAll((els) => els
@@ -152,7 +152,7 @@ for (const theme of ['light', 'dark'] as const) {
     await context.setOffline(true); // the offline bar is part of what must be readable
     await expect(page.getByText('You are offline.')).toBeVisible();
     await context.setOffline(false);
-    for (const hash of ['', 'feeds', 'one', 'stats', 'log', 'settings', 'settings/view', 'settings/profile', 'settings/feeds', 'settings/server', 'settings/retention', 'settings/users']) {
+    for (const hash of ['', 'feeds', 'log', 'settings', 'settings/stats', 'settings/view', 'settings/profile', 'settings/feeds', 'settings/server', 'settings/retention', 'settings/users']) {
       await visit(page, hash);
       await page.waitForTimeout(250);
       await expect.poll(async () => (await page.evaluate(contrastProbe)).length).toBeGreaterThan(3);

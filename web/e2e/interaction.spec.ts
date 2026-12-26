@@ -173,6 +173,19 @@ test.describe('touch', () => {
     await expect(page.locator('.article-row [aria-label="Like"]').first()).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('swiping an open article goes to the next one, and back', async ({ page }) => {
+    const titles = await page.locator('.article-title').allTextContents();
+    await page.locator('.article-title').first().click();
+    const title = page.getByRole('dialog', { name: 'Article' }).getByRole('heading', { level: 1 });
+    await expect(title).toHaveText(titles[0]!);
+    await swipe(page, [[300, 300], [200, 305], [120, 310]]);
+    await expect(title).toHaveText(titles[1]!);
+    await swipe(page, [[300, 400], [240, 300], [200, 200]]); // a scroll that drifts
+    await expect(title).toHaveText(titles[1]!);
+    await swipe(page, [[100, 300], [200, 305], [280, 310]]);
+    await expect(title).toHaveText(titles[0]!);
+  });
+
   test('a vertical drag scrolls instead of swiping', async ({ page }) => {
     // The decision is made once, on the first movement, and remembered --
     // deciding per event makes a diagonal scroll flicker between the two.

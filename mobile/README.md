@@ -15,8 +15,12 @@ npm run typecheck       # tsc, including ../shared
 npm test                # the pure decision logic
 ```
 
+The sign-in screen has three sections: the **server** (`news.example` is enough: names get
+`https://`, addresses at home `http://`), single sign-on, and username and password. **Settings → Server**
+changes the server later, which signs you out; the model server is **Settings → LLM server**.
+
 Sign in with your **username and password**, with **single sign-on** when the
-server has Authentik configured (the button appears on its own), or fall back to
+server has Authentik configured, or fall back to
 pasting an **API token** — created in the web UI under **Profile → API tokens**,
 shown once. SSO opens the system browser, comes back through the app's private
 `betternews://auth` scheme with a one-time code, and exchanges it with a PKCE
@@ -47,7 +51,7 @@ scripts/ios-device.sh                   # add APPLE_TEAM_ID=ABCDE12345 only if y
 
 The bundle id comes from the environment, never the repo (this repository is
 public); `app.config.ts` reads it at build time. The app
-asks on first launch for the server URL and a sign-in (password, SSO or API
+asks on first launch for the server address and a sign-in (password, SSO or API
 token), so no server env var is involved — but **the server must be https**: iOS
 blocks plain-HTTP requests except on the local network.
 
@@ -79,12 +83,12 @@ src/SessionGate.tsx         restores the session, signs in, signs out on 401
 src/news.tsx                what every page shares: the open list, search, feeds, actions
 src/shell/                  tab bar (phones), sidebar (iPad), the page for crashes
 src/screens/                one file per page
-src/components/             rows, swipes, the reader
+src/components/             rows, swipes, the reader and the swipe to the next article
 src/ds/                     the Daylight controls, and `useLayout` (phone, iPad)
 src/hooks/                  useArticles (paging), useArticleActions (optimistic), useRefresh
 src/auth/                   SSO: PKCE pair, browser flow, redirect parser
 src/api.ts                  the only place a BetterNewsClient is built
-src/credentials.ts          expo-secure-store; a token is a password
+src/credentials.ts          expo-secure-store: the token (a password), and the server, kept after signing out
 ```
 
 The tab bar, the page stack and the swipes are the system's own, through `expo-router` and

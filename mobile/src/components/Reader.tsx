@@ -32,10 +32,13 @@ export function StoryFacts({ article, feedName }: { article: Article; feedName?:
 }
 
 /** The article: a sheet on phones, beside the list on an iPad. */
-export function Reader({ articleId, sheet, onClose }: {
+export function Reader({ articleId, sheet, onClose, onPrevious, onNext }: {
   articleId: number;
   sheet?: boolean;
   onClose: () => void;
+  /** To the articles beside it in the list; none at its ends. */
+  onPrevious?: () => void;
+  onNext?: () => void;
 }) {
   const ds = useDs();
   const { colors, radius, type } = ds;
@@ -74,12 +77,16 @@ export function Reader({ articleId, sheet, onClose }: {
   const photo = article?.thumbnail_url;
   const browser = article && <IconButton icon="open" label="Open in browser" floating={sheet} onPress={() => void Linking.openURL(article.url)} />;
 
+  // VoiceOver takes the sideways swipe for itself, so the title offers the same.
+  const steps = [...(onNext ? [{ name: 'next', label: 'Next article' }] : []), ...(onPrevious ? [{ name: 'previous', label: 'Previous article' }] : [])];
+
   const body = (
     <View style={styles.body}>
       {article && (
         <>
           <StoryFacts article={article} feedName={feedName(article)} />
-          <Text accessibilityRole="header" selectable style={[type.phoneTitle, { color: colors.text }]}>{article.title}</Text>
+          <Text accessibilityRole="header" selectable style={[type.phoneTitle, { color: colors.text }]}
+                accessibilityActions={steps} onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'next' ? onNext : onPrevious)?.()}>{article.title}</Text>
         </>
       )}
       {actions.error && <Note tone="error" title="That did not work.">{actions.error}</Note>}
@@ -92,6 +99,7 @@ export function Reader({ articleId, sheet, onClose }: {
           {!sheet && photo && <Image source={{ uri: photo }} resizeMode="cover" accessibilityIgnoresInvertColors style={[styles.lead, { borderRadius: radius.control, backgroundColor: colors.raised }]} />}
           {detail.blocks.length > 0 ? <Blocks groups={detail.blocks} />
             : !detail.description && <Note action={<Button icon="open" onPress={() => void Linking.openURL(detail.url)}>Open in browser</Button>}>The full text is not available here.</Note>}
+          {sheet && onNext && <Button onPress={onNext} style={styles.next}>Next article</Button>}
         </>
       )}
     </View>
@@ -121,6 +129,8 @@ export function Reader({ articleId, sheet, onClose }: {
       <View style={[styles.tools, { borderBottomColor: colors.line }]}>
         {article && <VoteButtons article={article} actions={actions} />}
         <View style={styles.fill} />
+        <IconButton icon="back" label="Previous article" disabled={!onPrevious} onPress={() => onPrevious?.()} />
+        <IconButton icon="right" label="Next article" disabled={!onNext} onPress={() => onNext?.()} />
         {browser}
         <IconButton icon="close" label="Close article" onPress={onClose} />
       </View>
@@ -135,6 +145,7 @@ const styles = StyleSheet.create({
   facts: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   match: { paddingHorizontal: 9, paddingVertical: 4 },
   body: { gap: 14 },
+  next: { alignSelf: 'center', marginTop: 10 },
   lead: { width: '100%', aspectRatio: 16 / 9 },
   cover: { width: '100%', height: 260 },
   sheet: { paddingHorizontal: 22, paddingTop: 22 },

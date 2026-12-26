@@ -3,7 +3,6 @@ import type { HistogramBucket } from '@shared/api';
 import { api } from '../api/client';
 import { Panel } from '../components/Panel';
 import { useToast } from '../components/Toast';
-import { PageHead } from '../daylight/Shell';
 import { ErrorText, Loading, Note, Seg } from '../daylight/ui';
 import { useLoad } from '../useLoad';
 
@@ -24,9 +23,8 @@ export function Insights() {
       await reload();
     } catch (e) { setError((e as Error).message); }
   };
-  const head = <PageHead title="Your stats" sub="How well the scores match what you like" />;
-  if (failed && !data) return <>{head}<Note tone="err" action={<button type="button" className="dl-btn" onClick={() => void reload()}>Try again</button>}>Could not load your stats.</Note></>;
-  if (!data) return <>{head}<div className="dl-card"><Loading rows={4} height={60} /></div></>;
+  if (failed && !data) return <Note tone="err" action={<button type="button" className="dl-btn" onClick={() => void reload()}>Try again</button>}>Could not load your stats.</Note>;
+  if (!data) return <div className="dl-card"><Loading rows={4} height={60} /></div>;
 
   const { agreement: a, suggestion, pipeline: p } = data;
   // The state someone really got stuck in: the number alone does not say the list is about to empty.
@@ -35,7 +33,6 @@ export function Insights() {
 
   return (
     <>
-      {head}
       {/* A run that scored 0 articles in no time failed. Only here is the reason shown. */}
       {data.llm_error && <Note tone="err"><b>The last run failed.</b>{data.llm_error}</Note>}
       <div className="dl-cols">

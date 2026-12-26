@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import type { Article, ArticleDetail } from '@shared/api';
 import { api } from '../api/client';
 import { cx, Icon, Loading, Note, Overlay } from '../daylight/ui';
+import { isEditableTarget } from '../keyboard';
 import { relativeTime } from '../relativeTime';
+import { useArticleSwipe } from '../useSwipe';
 import { matchOf } from './ArticleCard';
 import { VoteButtons, type ArticleActions } from './VoteButtons';
 
@@ -13,7 +15,7 @@ export type ReaderKind = 'pane' | 'panel' | 'page';
  * The article. `blocks` arrive split and classified by the server. A group with an `aside` is
  * padding: it is folded, never dropped, so a wrong guess is one click away from being read.
  */
-export function Reader({ id, listed, kind, feedName, onLoaded, onVote, onSave, onClose }: ArticleActions & {
+export function Reader({ id, listed, kind, feedName, onLoaded, onVote, onSave, onClose, onPrevious, onNext, came }: ArticleActions & {
   id: number;
   /** The same article in the list, when it is there: it carries the newest votes. */
   listed?: Article;
@@ -21,6 +23,11 @@ export function Reader({ id, listed, kind, feedName, onLoaded, onVote, onSave, o
   feedName: (a: Article) => string | undefined;
   onLoaded: (a: Article) => void;
   onClose: () => void;
+  /** The articles beside it in the list; none at its ends. A swipe, an arrow key or a button goes there. */
+  onPrevious?: () => void;
+  onNext?: () => void;
+  /** It came from the next (1) or the previous (-1) place, so it moves in from that side. */
+  came?: 1 | -1 | null;
 }) {
   const [detail, setDetail] = useState<ArticleDetail | null>(null);
   const [failed, setFailed] = useState(false);
@@ -34,6 +41,20 @@ export function Reader({ id, listed, kind, feedName, onLoaded, onVote, onSave, o
     );
     return () => { live = false; };
   }, [id, tries, onLoaded]);
+
+  useArticleSwipe(onPrevious, onNext);
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const step = e.key === 'ArrowLeft' ? onPrevious : e.key === 'ArrowRight' ? onNext : undefined;
+      if (!step || isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      // Under a menu or a dialog the keys belong to that.
+      if ([...document.querySelectorAll('.dl-overlay')].some((o) => !o.querySelector('.readerpane, .readerpage'))) return;
+      e.preventDefault();
+      step();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onPrevious, onNext]);
 
   const article = listed ?? detail;
   const age = article && relativeTime(article.published_at);
@@ -54,7 +75,7 @@ export function Reader({ id, listed, kind, feedName, onLoaded, onVote, onSave, o
     </a>
   );
   const body = (
-    <div className="readerbody">
+    <div className={cx('readerbody', came === 1 && 'came-next', came === -1 && 'came-previous')}>
       {phone && facts}
       {article && <h1 className="readertitle">{article.title}</h1>}
       {failed && (
@@ -78,6 +99,7 @@ export function Reader({ id, listed, kind, feedName, onLoaded, onVote, onSave, o
           </div>
         </>
       )}
+      {phone && onNext && detail && <button type="button" className="dl-btn nextbtn" onClick={onNext}>Next article<Icon name="right" size={20} /></button>}
     </div>
   );
 
@@ -99,6 +121,8 @@ export function Reader({ id, listed, kind, feedName, onLoaded, onVote, onSave, o
       <header>
         {facts}
         {article && <VoteButtons article={article} onVote={onVote} onSave={onSave} />}
+        <button type="button" className="dl-iconbtn" aria-label="Previous article" title="Previous article" disabled={!onPrevious} autoFocus={came === -1} onClick={onPrevious}><Icon name="back" size={22} /></button>
+        <button type="button" className="dl-iconbtn" aria-label="Next article" title="Next article" disabled={!onNext} autoFocus={came === 1} onClick={onNext}><Icon name="right" size={22} /></button>
         {browser}
         <button type="button" className="dl-iconbtn" aria-label="Close article" title="Close" onClick={onClose}><Icon name="close" size={22} /></button>
       </header>

@@ -266,7 +266,7 @@ the API sends exactly those fields, so a rename cannot silently break both clien
   must exist (`e2e/design-system.spec.ts` asserts both; a typo there is silent).
 - **Fonts are self-hosted, never linked**: this box is LAN-only and a Google Fonts `<link>` hangs
   first paint whenever the WAN is down.
-- **Pages are hashes** (`useView.ts`: list, `#one`, `#feeds`, `#stats`, `#log`, `#settings/<section>`);
+- **Pages are hashes** (`useView.ts`: list, `#feeds`, `#log`, `#settings/<section>`);
   which articles the list shows is the `Filter` in `App.tsx`, not in the address.
 - **Three layouts, from `useShellMode` and one query**: phone (<720 px, floating bar with icons, the
   article is a page, settings are a list of pages), tablet (the sidebar opens from a button under
@@ -277,13 +277,16 @@ the API sends exactly those fields, so a rename cannot silently break both clien
 - **Ratings are icons with names** (Save, Like, Dislike), pressed state in `aria-pressed`. Errors use
   normal text beside a red icon. Read articles are muted, never faded: opacity once compounded to
   1.64:1, so the contrast test measures color as painted, on every page.
-- **One at a time** (`components/SingleStory.tsx`) shows only `article.summary`; it is another way
-  through the open list, not a replacement for it.
+- **What acts on the list** (search, refresh, mark all read) sits beside its name at the top, on every
+  width, and stays there while the list scrolls (`.listhead`).
+- **An open article leads to the next one** of the list on screen: a swipe (`useArticleSwipe`), the arrow
+  keys, or a button. The list loads its next page before the last article.
 - **Display preferences are per device, in localStorage**: `theme`, `density`, `photos`, `photo-side`,
   `tags`, `sidebar-collapsed`. Nothing credential-shaped is ever stored: auth is an HttpOnly cookie
   the page cannot read, which is why the shell asks `/api/v1/me` who it is.
-- **The phone app's bar** has *Open menu* first (feeds, stats and settings live behind it), then Articles and
-  One at a time. What acts on the articles, search included, is in the header of the Articles page.
+- **The bar** is Feeds, Articles and Settings, on the web's phone layout and in the phone app. *Your stats*
+  is a section of Settings, for admins. In the phone app *Server* is the address of this API and
+  *LLM server* the model server; the web has only the second.
 - **Every action needs a visible control**, not only a command-palette entry (asserted in
   `design-system.spec.ts`, including that a plain reader sees none of the admin ones).
 - **The PWA is real**: `public/manifest.webmanifest`, app-shell `public/sw.js`, registration in

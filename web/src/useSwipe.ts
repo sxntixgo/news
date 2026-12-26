@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 /**
  * Swipe right to like, swipe left to dismiss.
@@ -119,4 +119,36 @@ export function useSwipe(
       document.removeEventListener('touchcancel', reset);
     };
   }, [onLike, onDismiss, enabled]);
+}
+
+/** In the open article: swipe left for the next one, right for the one before. */
+export function useArticleSwipe(onPrevious?: () => void, onNext?: () => void) {
+  const steps = useRef({ onPrevious, onNext });
+  useEffect(() => { steps.current = { onPrevious, onNext }; });
+  useEffect(() => {
+    let from: { x: number; y: number } | null = null;
+    function onStart(e: TouchEvent) {
+      const inside = (e.target as HTMLElement).closest('.readerpane, .readerpage');
+      // Two fingers are a zoom.
+      from = inside && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    }
+    function onEnd(e: TouchEvent) {
+      if (!from) return;
+      const dx = e.changedTouches[0].clientX - from.x;
+      const dy = e.changedTouches[0].clientY - from.y;
+      from = null;
+      // Clearly sideways, or it was a scroll; and not the end of selecting text.
+      if (Math.abs(dx) < 64 || Math.abs(dx) < 2 * Math.abs(dy) || window.getSelection()?.toString()) return;
+      (dx < 0 ? steps.current.onNext : steps.current.onPrevious)?.();
+    }
+    const cancel = () => { from = null; };
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', cancel, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', cancel);
+    };
+  }, []);
 }
