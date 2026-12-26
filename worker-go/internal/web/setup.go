@@ -22,7 +22,7 @@ import (
 
 // adminNeededSQL: no admin anyone can sign in as (a password, or SSO-managed). The empty-hash
 // owner row the Flask era left behind is not one.
-const adminNeededSQL = `SELECT NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND (password_hash <> '' OR sso_managed))`
+const adminNeededSQL = `SELECT NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND status = 'active' AND (password_hash <> '' OR sso_managed))`
 
 var errSetupUnavailable = errors.New("setup gate unavailable")
 

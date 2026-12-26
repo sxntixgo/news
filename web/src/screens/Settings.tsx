@@ -4,7 +4,7 @@ import { Panel, Row, Switch } from '../components/Panel';
 import { PageHead, useShell } from '../daylight/Shell';
 import { Icon, Seg, Tabs, type IconName } from '../daylight/ui';
 import type { View } from '../useView';
-import { AdminUsers } from './AdminUsers';
+import { Users } from './Users';
 import { ManageFeeds } from './ManageFeeds';
 import { Profile } from './Profile';
 import { RetentionSettings } from './RetentionSettings';
@@ -69,7 +69,7 @@ export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcu
       {current === 'feeds' && <ManageFeeds isAdmin={me.role === 'admin'} onChanged={onChanged} />}
       {current === 'server' && <ServerSettings onLog={() => go('log')} onChanged={onChanged} />}
       {current === 'retention' && <RetentionSettings onChanged={onChanged} />}
-      {current === 'users' && <AdminUsers />}
+      {current === 'users' && <Users />}
       {current === 'sso' && <SingleSignOn />}
     </>
   );

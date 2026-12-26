@@ -1,16 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { asReader, mockAdmin, openApp, visit } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
   await mockAdmin(page);
 });
-
-const user = (page: Page, name: string) => page.getByRole('list', { name: 'Users' }).getByRole('listitem').filter({ hasText: name });
-async function userAction(page: Page, name: string, action: string) {
-  await page.getByRole('button', { name: `${name}, more` }).click();
-  await page.getByRole('menuitem', { name: action }).click();
-}
 
 test('the command palette offers a reader nothing for admins', async ({ page }) => {
   await asReader(page);
@@ -25,34 +19,26 @@ test('the command palette offers a reader nothing for admins', async ({ page }) 
 test.describe('users', () => {
   test.beforeEach(({ page }) => visit(page, 'settings/users'));
 
-  test('show what they did, and which one is you', async ({ page }) => {
-    await expect(user(page, 'reader')).toContainText('That is you. 34 votes, 210 read');
-  });
-
-  test('you cannot delete yourself', async ({ page }) => {
-    await page.getByRole('button', { name: 'reader, more' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Reset password' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: 'Delete user' })).toHaveCount(0);
-  });
-
-  test('the last admin stays an admin, in the words of the server', async ({ page }) => {
-    await userAction(page, 'reader', 'Make a reader');
-    await expect(page.getByRole('alert')).toContainText('last admin');
-    await expect(user(page, 'reader').getByText('Admin', { exact: true })).toBeVisible();
+  test('an admin accepts who waits, and cannot touch their own account', async ({ page }) => {
+    await expect(page.getByText('That is you')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete reader' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Accept newcomer' }).click();
+    await expect(page.getByText('newcomer can sign in now.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Waiting for you' })).toHaveCount(0);
   });
 
   test('a new password is shown once, and says so', async ({ page }) => {
-    await userAction(page, 'guest', 'Reset password');
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Reset password' }).click();
+    await page.getByRole('button', { name: 'New password for guest' }).click();
+    await page.getByRole('button', { name: 'Make a new password' }).click();
     await expect(page.getByText('temp-horse-battery')).toBeVisible();
     await expect(page.getByText('not shown again')).toBeVisible();
-    await expect(user(page, 'guest')).toContainText('Must change the password');
   });
 
   test('deleting asks first', async ({ page }) => {
-    await userAction(page, 'guest', 'Delete user');
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete user' }).click();
-    await expect(user(page, 'guest')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Delete guest' }).click();
+    await page.getByRole('button', { name: 'Delete account' }).click();
+    await expect(page.getByText('guest was deleted.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete guest' })).toHaveCount(0);
   });
 });
 

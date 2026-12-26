@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/sxntixgo/gokit/accounts"
 )
 
 // The four server-rendered routes. The markup is the old templates/{base,login,register}.html,
@@ -70,6 +72,7 @@ const loginTmpl = `{{define "title"}}Sign in to Better News{{end}}{{define "head
 <a class="dl-btn is-primary is-large is-wide" href="/login/sso">Sign in with {{.SSOName}}</a>
 <div class="dl-or">or use a password</div>
 {{end}}
+{{with .Notice}}<div class="dl-note" role="status"><p>{{.}}</p></div>{{end}}
 <form method="post" action="/login">
   {{template "error" .}}
   <label class="dl-field">Username
@@ -81,13 +84,15 @@ const loginTmpl = `{{define "title"}}Sign in to Better News{{end}}{{define "head
   </label>
   <button type="submit" class="dl-btn is-large{{if not .SSOName}} is-primary{{end}}">Sign in</button>
 </form>
-<p class="last"><a class="dl-link" href="/register">{{if .FirstRun}}Create the first account{{else}}Create an account{{end}}</a></p>
+<p class="last">{{if .Closed}}No account? Ask the owner of this server.{{else}}<a class="dl-link" href="/register">{{if .FirstRun}}Create the first account{{else}}Create an account{{end}}</a>{{end}}</p>
 {{end}}`
 
 const registerTmpl = `{{define "title"}}Create an account for Better News{{end}}{{define "heading"}}
 <h1>Create an account</h1>
-{{if .FirstRun}}<p class="dl-muted">This is the first account, so it becomes the admin. The setup code is in the server's log.</p>{{end}}
+{{if .FirstRun}}<p class="dl-muted">This is the first account, so it becomes the admin. The setup code is in the server's log.</p>
+{{else if not .Closed}}<p class="dl-muted">An admin has to accept it before you can sign in.</p>{{end}}
 {{end}}{{define "content"}}
+{{if .Closed}}<div class="dl-note" role="status"><p>{{.Closed}}</p></div>{{else}}
 <form method="post" action="/register">
   {{template "error" .}}
   <label class="dl-field">Username
@@ -107,7 +112,7 @@ const registerTmpl = `{{define "title"}}Create an account for Better News{{end}}
   </label>
   {{end}}
   <button type="submit" class="dl-btn is-primary is-large">Create account</button>
-</form>
+</form>{{end}}
 <p class="last">Have an account? <a class="dl-link" href="/login">Sign in</a></p>
 {{end}}`
 
@@ -129,11 +134,16 @@ type pageData struct {
 	Username string
 	Error    string
 	SSOName  string
+	Notice   string
+	Closed   string // why nobody can register now, "" while people can
 }
 
 func (c *ctx) render(t *template.Template, status int, d pageData) {
 	if c.s.oidcConfigured() {
 		d.SSOName = c.s.oidcName()
+	}
+	if !d.FirstRun {
+		d.Closed = c.s.registrationClosed(c.Context())
 	}
 	c.w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	c.w.WriteHeader(status)
@@ -195,6 +205,10 @@ func (s *Server) registerPost(c *ctx) {
 	u, msg, status := s.register(c, username, password, &confirm, c.form("setup_code"))
 	if u == nil {
 		c.render(registerPage, status, pageData{Error: msg, Username: username, FirstRun: firstRun})
+		return
+	}
+	if u.Status == accounts.Waiting {
+		c.render(loginPage, 200, pageData{Username: username, Notice: "Your account waits for an admin. You can sign in as soon as they accept it."})
 		return
 	}
 	c.redirect("/")

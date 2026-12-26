@@ -169,8 +169,12 @@ for Atom). Used as a fallback when the HTTP fetch returns nothing. `articles.rea
 the user first opens the reader modal.
 
 ## Accounts and roles
-Registration is **open**, and the **first account created becomes admin**; the rest are plain
-users. The first registration *claims the bootstrap owner row* rather than creating a parallel
+Two roles: a **user**, and an **admin** who also manages the server. With SSO on, the identity
+provider's groups decide who gets in and with which role, and nobody can register. Without it,
+anybody can register until an admin closes registration, and a new account **waits until an admin
+accepts it** (`users.status`: `active`, `waiting`, `off`); the rules are gokit's `accounts`
+package, the routes are `/admin/accounts*`. The **first account becomes admin** at once, with the
+setup code from the server log. That registration *claims the bootstrap owner row* rather than creating a parallel
 account, so pre-accounts reading history stays attached. There is also optional OIDC SSO for the
 login screen (`OIDC_ISSUER` et al. until an admin saves in Settings → Single sign-on, which wins
 from then on).
@@ -217,7 +221,7 @@ land that does not depend on the SPA bundle having loaded.
 dismiss-all, search, export), `feeds` (+ OPML), `me` (password, tokens, preferences), `auth`
 (login, register, logout, sso/exchange), `topics`, `status`, `poll`, `rescore-hidden`, `settings` (fourteen
 bespoke endpoints on purpose — half are not stores at all: probes, prunes, computes), `admin`
-(users, insights, ollama-log). Errors are JSON at every status.
+(accounts, insights, ollama-log). Errors are JSON at every status.
 
 Read `shared/api.ts` for the shapes — `api-contract/test_api_contract.py` parses it and asserts
 the API sends exactly those fields, so a rename cannot silently break both clients.

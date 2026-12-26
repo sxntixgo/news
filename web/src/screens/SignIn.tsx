@@ -12,9 +12,14 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   // Offered only when the server says so. The password form must work without an answer.
   const [sso, setSso] = useState<SsoInfo | null>(null);
+  const [open, setOpen] = useState(true);
   useEffect(() => {
     let live = true;
-    api.ssoInfo().then((info) => { if (live && info.enabled && info.url) setSso(info); }).catch(() => {});
+    api.ssoInfo().then((info) => {
+      if (!live) return;
+      setOpen(info.registration);
+      if (info.enabled && info.url) setSso(info);
+    }).catch(() => {});
     return () => { live = false; };
   }, []);
 
@@ -55,7 +60,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
         </label>
         <button type="submit" className={sso ? 'dl-btn is-large' : 'dl-btn is-primary is-large'} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
-      <p className="last"><a className="dl-link" href="/register">Create an account</a></p>
+      <p className="last">{open ? <a className="dl-link" href="/register">Create an account</a> : 'No account? Ask the owner of this server.'}</p>
     </AuthCard>
   );
 }

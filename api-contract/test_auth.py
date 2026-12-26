@@ -16,10 +16,10 @@ def iso(value):
 def test_first_account_is_admin_and_later_ones_are_readers(new_client):
     first, second = new_client(), new_client()
     a = first.register("Alice")
-    b = second.register("bob")
+    b = second.register("bob", admin=first)
     assert a["role"] == "admin" and b["role"] == "user"
     for body in (a, b):
-        assert set(body) == {"id", "username", "role", "must_change_password"}
+        assert set(body) - {"waiting"} == {"id", "username", "role", "must_change_password"}
         assert body["must_change_password"] is False
     assert a["username"] == "Alice"
 
@@ -35,10 +35,55 @@ def test_the_first_admin_needs_the_setup_code_from_the_log(server, new_client, d
     assert ok.status_code == 200 and ok.json()["role"] == "admin", ok.text
     # once an admin exists the code is neither needed nor checked
     later = new_client().post("/api/v1/auth/register", {"username": "mallory", "password": PASSWORD})
-    assert later.status_code == 200 and later.json()["role"] == "user"
+    assert later.status_code == 200 and later.json()["role"] == "user" and later.json()["waiting"] is True
 
 
-def test_registering_signs_the_new_account_in(client):
+def test_a_new_account_waits_for_an_admin(admin, new_client):
+    creds = {"username": "will", "password": PASSWORD}
+    c = new_client()
+    registered = c.post("/api/v1/auth/register", creds)
+    assert registered.status_code == 200 and registered.json()["waiting"] is True
+    assert "Set-Cookie" not in registered.headers
+    assert_error(c.get("/api/v1/me"), 401)
+    assert "accept" in assert_error(c.post("/api/v1/auth/login", creds), 403)["error"]
+    # a wrong password learns nothing about the account
+    assert_error(c.post("/api/v1/auth/login", {**creds, "password": "wrong-wrong-wrong"}), 401)
+    page = new_client().post("/login", data=creds)
+    assert page.status_code == 403 and "An admin has to accept your account first." in page.text
+
+    listed = admin.get("/api/v1/admin/accounts").json()
+    assert_shape(listed, "AccountList")
+    waiting = [a for a in listed["accounts"] if a["status"] == "waiting"]
+    assert [a["login"] for a in waiting] == ["will"] and listed["waiting"] == 1
+    assert admin.patch(f"/api/v1/admin/accounts/{waiting[0]['id']}", json={"status": "active"}).status_code == 200
+    c.login("will")
+    assert c.get("/api/v1/me").json()["username"] == "will"
+
+
+def test_an_account_that_is_off_is_off_everywhere(admin, reader, new_client):
+    token = reader.post("/api/v1/me/tokens", {"name": "tablet"}).json()["token"]
+    assert new_client().bearer(token).get("/api/v1/me").status_code == 200
+    path = f"/api/v1/admin/accounts/{reader.user['id']}"
+    assert admin.patch(path, json={"status": "off"}).status_code == 200
+    assert_error(reader.get("/api/v1/me"), 401)
+    assert_error(new_client().bearer(token).get("/api/v1/me"), 401)
+    assert "turned off" in assert_error(new_client().post("/api/v1/auth/login", {"username": "reader", "password": PASSWORD}), 403)["error"]
+    assert admin.patch(path, json={"status": "active"}).status_code == 200
+    new_client().login("reader")
+
+
+def test_registration_can_be_closed(admin, new_client):
+    assert new_client().get("/api/v1/auth/sso").json()["registration"] is True
+    assert admin.put("/api/v1/admin/accounts/registration", json={"open": False}).json()["open"] is False
+    c = new_client()
+    assert c.get("/api/v1/auth/sso").json()["registration"] is False
+    assert_error(c.post("/api/v1/auth/register", {"username": "late", "password": PASSWORD}), 403)
+    assert "Registration is closed" in c.get("/register").text and 'name="password"' not in c.get("/register").text
+    assert 'href="/register"' not in c.get("/login").text
+    assert admin.put("/api/v1/admin/accounts/registration", json={"open": True}).json()["open"] is True
+
+
+def test_the_first_account_is_signed_in(client):
     client.register("alice")
     me = client.get("/api/v1/me")
     assert me.status_code == 200
@@ -142,7 +187,7 @@ def test_hashes_written_by_the_server_verify_with_werkzeug(client, db):
 # ── SSO discovery (the flow itself is test_sso.py) ────────────────────────────
 
 def test_sso_is_off_without_an_issuer(client):
-    assert client.get("/api/v1/auth/sso").json() == {"enabled": False, "name": None, "url": None}
+    assert client.get("/api/v1/auth/sso").json() == {"enabled": False, "name": None, "url": None, "registration": True}
 
 
 # ── unauthenticated, bearer, roles ─────────────────────────────────────────────
@@ -181,7 +226,8 @@ def test_a_bad_authorization_header_is_401_not_the_cookie(admin):
 
 
 def test_admin_endpoints_are_403_for_readers(reader):
-    for method, path in (("GET", "/api/v1/admin/users"), ("POST", "/api/v1/poll"),
+    for method, path in (("GET", "/api/v1/admin/accounts"), ("PATCH", "/api/v1/admin/accounts/1"),
+                         ("PUT", "/api/v1/admin/accounts/registration"), ("DELETE", "/api/v1/admin/accounts/1"), ("POST", "/api/v1/poll"),
                          ("GET", "/api/v1/settings/reader"), ("GET", "/api/v1/insights"),
                          ("GET", "/api/v1/ollama-log"), ("GET", "/api/v1/settings/sso"),
                          ("POST", "/api/v1/settings/sso"), ("POST", "/api/v1/settings/sso/test")):

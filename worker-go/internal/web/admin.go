@@ -1,7 +1,6 @@
 package web
 
-// User administration, ranking insights and the Ollama call log (api/admin.py), admin-only.
-// The guard rails: the last admin cannot be demoted or deleted, and nobody deletes themselves.
+// Ranking insights and the Ollama call log (api/admin.py), admin-only. Accounts are accounts.go.
 
 import (
 	"context"
@@ -12,10 +11,11 @@ import (
 )
 
 func (s *Server) adminRoutes(a func(string, string, int, func(*ctx))) {
-	a(get, "/admin/users", admin, s.usersList)
-	a(post, "/admin/users/{id}/role", admin, s.setRole)
-	a(post, "/admin/users/{id}/delete", admin, s.deleteUser)
-	a(post, "/admin/users/{id}/reset-password", admin, s.resetPassword)
+	a(get, "/admin/accounts", admin, s.manageAccounts)
+	a(put, "/admin/accounts/registration", admin, s.manageAccounts)
+	a(patch, "/admin/accounts/{id}", admin, s.manageAccounts)
+	a(del, "/admin/accounts/{id}", admin, s.manageAccounts)
+	a(post, "/admin/accounts/{id}/password", admin, s.newPassword)
 	a(get, "/insights", admin, s.insights)
 	a(post, "/insights/threshold", admin, s.applyThreshold)
 	a(get, "/ollama-log", admin, s.ollamaLog)
@@ -24,125 +24,6 @@ func (s *Server) adminRoutes(a func(string, string, int, func(*ctx))) {
 	a(get, "/settings/sso", admin, s.ssoSettingsGet)
 	a(post, "/settings/sso", admin, s.ssoSettingsSave)
 	a(post, "/settings/sso/test", admin, s.ssoSettingsTest)
-}
-
-// ── users ──────────────────────────────────────────────────────────────────────
-
-func (s *Server) usersList(c *ctx) {
-	ctx := c.Context()
-	rows, err := s.DB.Query(ctx, `SELECT u.id, u.username, u.role, u.must_change_password, u.created_at, u.last_login_at,
-		(SELECT COUNT(*) FROM votes v WHERE v.user_id = u.id),
-		(SELECT COUNT(*) FROM user_article_state s WHERE s.user_id = u.id AND s.read_at IS NOT NULL)
-		FROM users u ORDER BY u.id`)
-	must(err)
-	defer rows.Close()
-	users := []map[string]any{}
-	for rows.Next() {
-		var id, votes, reads int64
-		var name, role string
-		var must_ bool
-		var created, login *time.Time
-		must(rows.Scan(&id, &name, &role, &must_, &created, &login, &votes, &reads))
-		users = append(users, map[string]any{"id": id, "username": name, "role": role, "must_change_password": must_,
-			"created_at": iso(created), "last_login_at": iso(login), "votes": votes, "read_count": reads})
-	}
-	must(rows.Err())
-	// "me" is the session's user (auth.current_user_id), null for a bearer-only caller.
-	var me any
-	if id := c.currentUserID(); id != 0 {
-		me = id
-	}
-	c.json(map[string]any{"users": users, "me": me})
-}
-
-func (s *Server) countAdmins(ctx context.Context, q querier) int64 {
-	var n int64
-	must(q.QueryRow(ctx, "SELECT count(*) FROM users WHERE role = 'admin'").Scan(&n))
-	return n
-}
-
-func (s *Server) setRole(c *ctx) {
-	ctx := c.Context()
-	role := str(c.body(), "role")
-	if role != "user" && role != "admin" {
-		c.error("role must be 'user' or 'admin'.", 400)
-		return
-	}
-	id := c.intParam("id")
-	target := s.userByID(ctx, s.DB, id)
-	if target == nil {
-		c.error("No such user.", 404)
-		return
-	}
-	tx, err := s.DB.Begin(ctx)
-	must(err)
-	defer tx.Rollback(ctx)
-	_, err = tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
-	must(err)
-	if role == "user" && target.Role == "admin" && s.countAdmins(ctx, tx) <= 1 {
-		c.error("That is the last admin — promote someone else first.", 409)
-		return
-	}
-	_, err = tx.Exec(ctx, "UPDATE users SET role = $1 WHERE id = $2", role, id)
-	must(err)
-	must(tx.Commit(ctx))
-	s.usersList(c)
-}
-
-func (s *Server) deleteUser(c *ctx) {
-	ctx := c.Context()
-	id := c.intParam("id")
-	target := s.userByID(ctx, s.DB, id)
-	if target == nil {
-		c.error("No such user.", 404)
-		return
-	}
-	tx, err := s.DB.Begin(ctx)
-	must(err)
-	defer tx.Rollback(ctx)
-	_, err = tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
-	must(err)
-	if target.Role == "admin" && s.countAdmins(ctx, tx) <= 1 {
-		c.error("That is the last admin — promote someone else first.", 409)
-		return
-	}
-	if id == c.currentUserID() {
-		c.error("You cannot delete your own account.", 409)
-		return
-	}
-	_, err = tx.Exec(ctx, "DELETE FROM users WHERE id = $1", id)
-	must(err)
-	must(tx.Commit(ctx))
-	s.Log.Info("Admin deleted user", "id", id, "username", target.Username)
-	s.usersList(c)
-}
-
-const passwordAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-
-func (s *Server) resetPassword(c *ctx) {
-	ctx := c.Context()
-	id := c.intParam("id")
-	target := s.userByID(ctx, s.DB, id)
-	if target == nil {
-		c.error("No such user.", 404)
-		return
-	}
-	temp := ""
-	if v, ok := c.body()["password"]; ok && truthy(v) {
-		temp = strip(pyStrAny(v))
-	}
-	if temp == "" {
-		temp = randomString(14, passwordAlphabet)
-	}
-	if p := passwordProblem(temp, nil); p != "" {
-		c.error(p, 400)
-		return
-	}
-	_, err := s.DB.Exec(ctx, "UPDATE users SET password_hash = $1, must_change_password = true WHERE id = $2",
-		hashPassword(temp), id)
-	must(err)
-	s.Log.Info("Admin reset password", "id", id)
-	c.json(map[string]any{"username": target.Username, "password": temp})
 }
 
 // ── insights ───────────────────────────────────────────────────────────────────

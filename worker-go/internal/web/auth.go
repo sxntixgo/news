@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sxntixgo/gokit/accounts"
 	"github.com/sxntixgo/gokit/audit"
 	"github.com/sxntixgo/gokit/session"
 	"github.com/sxntixgo/gokit/setup"
@@ -95,7 +96,7 @@ func bearerSessionCall(r *http.Request) bool {
 }
 
 // currentUserID is auth.current_user_id(): the session's user (placed in the
-// request context by gokit's session middleware), if that user still exists.
+// request context by gokit's session middleware), if that user still exists and is active.
 func (c *ctx) currentUserID() int64 {
 	sess, ok := session.FromContext(c.r.Context())
 	if !ok || sess.UserID == "" {
@@ -106,7 +107,7 @@ func (c *ctx) currentUserID() int64 {
 		return 0
 	}
 	var id int64
-	if err := c.s.DB.QueryRow(c.Context(), "SELECT id FROM users WHERE id = $1", uid).Scan(&id); err != nil {
+	if err := c.s.DB.QueryRow(c.Context(), "SELECT id FROM users WHERE id = $1 AND status = 'active'", uid).Scan(&id); err != nil {
 		return 0
 	}
 	return id
@@ -135,7 +136,8 @@ func (s *Server) resolveToken(ctx context.Context, token string) int64 {
 		return 0
 	}
 	var id, uid int64
-	err := s.DB.QueryRow(ctx, "SELECT id, user_id FROM api_tokens WHERE token_hash = $1 AND revoked_at IS NULL",
+	err := s.DB.QueryRow(ctx, `SELECT t.id, t.user_id FROM api_tokens t JOIN users u ON u.id = t.user_id
+		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND u.status = 'active'`,
 		tokenHash(token)).Scan(&id, &uid)
 	if err != nil {
 		return 0
@@ -174,14 +176,15 @@ type user struct {
 	PasswordHash       string
 	Role               string
 	MustChangePassword bool
+	Status             accounts.Status
 }
 
-const userCols = "id, username, password_hash, role, must_change_password"
+const userCols = "id, username, password_hash, role, must_change_password, status"
 
 func scanUser(row pgx.Row) (*user, error) {
 	var u user
 	var hash *string
-	if err := row.Scan(&u.ID, &u.Username, &hash, &u.Role, &u.MustChangePassword); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &hash, &u.Role, &u.MustChangePassword, &u.Status); err != nil {
 		return nil, err
 	}
 	if hash != nil {
@@ -248,14 +251,13 @@ func (s *Server) clearFailures(ctx context.Context, q querier, username string) 
 }
 
 // registerUser is auth.register_user for every account after the first admin (setup.go makes that
-// one, behind the setup code): a plain user. Runs inside tx, with users locked.
+// one, behind the setup code): a plain user, who waits for an admin. Runs inside tx, with users locked.
 func registerUser(ctx context.Context, tx pgx.Tx, username, password string) int64 {
 	_, err := tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
 	must(err)
-	role := "user"
 	var id int64
-	must(tx.QueryRow(ctx, "INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) RETURNING id",
-		strings.TrimSpace(username), hashPassword(password), role).Scan(&id))
+	must(tx.QueryRow(ctx, "INSERT INTO users (username, password_hash, role, status) VALUES ($1, $2, 'user', 'waiting') RETURNING id",
+		strings.TrimSpace(username), hashPassword(password)).Scan(&id))
 	return id
 }
 
@@ -359,6 +361,13 @@ func (s *Server) checkPassword(c *ctx, username, password string) (*user, string
 		s.auditSignInFailed(c, username, uid, "bad_password")
 		return nil, "Wrong username or password.", 401
 	}
+	if err := accounts.MaySignIn(u.Status); err != nil { // the password was right, so say why not
+		s.auditSignInFailed(c, username, userIDString(u.ID), string(u.Status))
+		if errors.Is(err, accounts.ErrWaiting) {
+			return nil, accountWaits, 403
+		}
+		return nil, accountOff, 403
+	}
 	return u, "", 0
 }
 
@@ -410,7 +419,13 @@ func (s *Server) signOut(c *ctx) {
 	}
 }
 
-// register validates like both front ends; returns the new user, or an error message + status.
+const (
+	accountWaits = "An admin has to accept your account first."
+	accountOff   = "This account is turned off. Ask the admin."
+)
+
+// register validates like both front ends; returns the new user, or an error message + status. The
+// first admin is signed in; everybody after them waits for an admin (user.Status says which).
 func (s *Server) register(c *ctx, username, password string, confirm *string, code string) (*user, string, int) {
 	if username == "" {
 		return nil, "Username is required.", 400
@@ -422,11 +437,16 @@ func (s *Server) register(c *ctx, username, password string, confirm *string, co
 		return nil, p, 400
 	}
 	ctx := c.Context()
+	pending, err := s.setupPending(ctx)
+	must(err)
+	if !pending {
+		if msg := s.registrationClosed(ctx); msg != "" {
+			return nil, msg, 403
+		}
+	}
 	if s.userByName(ctx, s.DB, username) != nil {
 		return nil, "That username is taken.", 409
 	}
-	pending, err := s.setupPending(ctx)
-	must(err)
 	var uid int64
 	if pending { // the first admin: only with the code from the server log
 		if s.gate == nil {
@@ -455,11 +475,25 @@ func (s *Server) register(c *ctx, username, password string, confirm *string, co
 	}
 	s.Log.Info("Registered user", "username", username, "id", uid)
 	u := s.userByID(ctx, s.DB, uid)
+	if u.Status != accounts.Active {
+		return u, "", 0
+	}
 	// The session row is written outside the transaction now (it lives in its
 	// own table on its own connection), so sign-in happens after the commit.
 	must(s.markLogin(ctx, uid))
 	s.startSession(c, u, "password")
 	return u, "", 0
+}
+
+// registrationClosed says why nobody can register now, or "".
+func (s *Server) registrationClosed(ctx context.Context) string {
+	switch err := s.accounts.CanRegister(ctx); {
+	case errors.Is(err, accounts.ErrClosedBySSO):
+		return "Registration is closed. Sign in with single sign-on instead."
+	case err != nil:
+		return "Registration is closed. Ask the owner of this server."
+	}
+	return ""
 }
 
 func (s *Server) apiRegister(c *ctx) {
@@ -475,7 +509,9 @@ func (s *Server) apiRegister(c *ctx) {
 		c.error(msg, status)
 		return
 	}
-	c.json(loginBody(u))
+	body := loginBody(u)
+	body["waiting"] = u.Status == accounts.Waiting
+	c.json(body)
 }
 
 // apiLogout ends the request's own session. A phone app (bearer) gets a bare
@@ -494,8 +530,8 @@ func (s *Server) apiLogout(c *ctx) {
 
 func (s *Server) apiSSO(c *ctx) {
 	if !s.oidcConfigured() {
-		c.json(map[string]any{"enabled": false, "name": nil, "url": nil})
+		c.json(map[string]any{"enabled": false, "name": nil, "url": nil, "registration": s.registrationClosed(c.Context()) == ""})
 		return
 	}
-	c.json(map[string]any{"enabled": true, "name": s.oidcName(), "url": "/login/sso"})
+	c.json(map[string]any{"enabled": true, "name": s.oidcName(), "url": "/login/sso", "registration": false})
 }

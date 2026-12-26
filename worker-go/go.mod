@@ -7,7 +7,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/markusmobius/go-trafilatura v1.12.2
 	github.com/mmcdole/gofeed v1.5.0
-	github.com/sxntixgo/gokit v0.4.1-0.20261226072136-b6e2399c89fa
+	github.com/sxntixgo/gokit v0.4.1-0.20261226122438-a15d6f25057c
 	golang.org/x/crypto v0.60.0
 	golang.org/x/net v0.63.0
 	golang.org/x/text v0.44.0

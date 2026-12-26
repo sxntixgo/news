@@ -64,6 +64,14 @@ def test_register_page_first_run_and_rules(server, client, new_client, db):
     assert sql(db, "SELECT count(*) AS n FROM users")[0]["n"] == 1
 
 
+def test_the_register_page_says_that_an_admin_has_to_accept(admin, new_client):
+    c = new_client()
+    assert "An admin has to accept it before you can sign in." in c.get("/register").text
+    r = c.post("/register", data={"username": "will", "password": PASSWORD, "confirm": PASSWORD})
+    assert r.status_code == 200 and "Your account waits for an admin." in r.text and "Set-Cookie" not in r.headers
+    assert c.get("/api/v1/me").status_code == 401
+
+
 def test_logout_get_and_post(admin):
     r = admin.get("/logout")
     assert r.status_code in (302, 303) and r.headers["Location"].endswith("/login")

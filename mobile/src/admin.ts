@@ -4,18 +4,6 @@
 export const CALL_TEXT_LIMIT = 2000;
 
 /**
- * Whether one row may offer Delete: never your own. The web hides the button on
- * your row so it does not show a dead control, and the server answers that same
- * attempt with 409 "You cannot delete your own account.".
- *
- * Everything else — above all the last admin — stays the server's call: the web
- * offers the action and shows its refusal verbatim, and this mirrors that.
- */
-export function canDeleteUser(rowId: number, meId: number | null): boolean {
-  return rowId !== meId;
-}
-
-/**
  * Whether a role change must be confirmed before it is sent. The web's `<select>`
  * commits on the first tap and cannot ask; here only the change that takes access
  * away does — promoting somebody is not a destructive action.
