@@ -85,7 +85,7 @@ export function accountsScreen(root, { load, open, change, remove, password, los
   const waitingCard = (waiting) => el("section", { class: "dl-card", "aria-label": "Waiting for you" },
     el("h2", {}, "Waiting for you"),
     ...waiting.map((a) => el("div", { class: "dl-row dl-account" },
-      el("span", { class: "grow" }, el("b", {}, nameOf(a)), el("small", {}, `Asked on ${new Date(a.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}`)),
+      el("span", { class: "grow" }, el("b", {}, nameOf(a)), el("small", {}, [a.name && a.name !== a.login ? a.login : null, `Asked on ${new Date(a.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}`].filter(Boolean).join(" · "))),
       el("span", { class: "dl-actions" },
         labelled(button("Refuse", () => attempt(() => remove(a.id), `${nameOf(a)} was refused.`)), `Refuse ${nameOf(a)}`),
         labelled(button("Accept", () => attempt(() => change(a.id, { status: "active" }), `${nameOf(a)} can sign in now.`), "is-primary"), `Accept ${nameOf(a)}`)))));
