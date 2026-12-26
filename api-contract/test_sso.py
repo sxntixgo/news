@@ -138,7 +138,7 @@ def test_no_news_group_is_refused(admin, new_client, provider, db):
     assert c.get("/api/v1/me").status_code == 401
 
 
-def test_settings_are_read_only_while_the_environment_configures_sso(admin, reader):
+def test_settings_are_read_only_without_a_key_to_seal_the_secret_with(admin, reader):
     body = admin.get("/api/v1/settings/sso").json()
     assert body["source"] == "env" and body["available"] is False and body["enabled"] is True
     assert body["button_label"] == "Authentik" and "client_secret" not in body

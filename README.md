@@ -75,8 +75,8 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | `SUMMARY_MODEL` | `llama3.2:3b` | Model used for summaries (overridable in Settings) |
 | `SCORE_THRESHOLD` | `0.35` | Articles below this score are hidden |
 | `POLL_INTERVAL_MINUTES` | `30` | How often feeds are polled |
-| `FLASK_SECRET_KEY` | — | **Set this to a random string** (name kept for compatibility; it seals the short-lived SSO flow cookie — sessions themselves are server-side rows) |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | — | Single sign-on. Leave them out to set it up in the app (Settings → Server) |
+| `FLASK_SECRET_KEY` | — | **Set this to a random string** (name kept for compatibility; it seals the SSO client secret saved in the app and the short-lived SSO flow cookie — sessions themselves are server-side rows) |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | — | Single sign-on, until an admin saves it in the app (Settings → Single sign-on) |
 | `OIDC_NAME` | `SSO` | What the sign-in button calls it |
 | `PUBLIC_URL` | — | The app's address; with it, `OIDC_REDIRECT_URI` can be left out (`PUBLIC_URL/login/sso/callback`) |
 

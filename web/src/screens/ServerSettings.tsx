@@ -21,7 +21,6 @@ export function ServerSettings({ onLog, onChanged }: { onLog: () => void; onChan
       <div className="dl-stack">
         <Reading onChanged={onChanged} />
         <TopicRules onChanged={onChanged} />
-        <Sso />
         <Panel title="Model log">
           <Row as="div" label="Calls to the model" hint="What was sent and what came back"><button type="button" className="dl-btn" onClick={onLog}>Open log</button></Row>
         </Panel>
@@ -258,68 +257,5 @@ function Slot({ slot, onSave }: { slot: PromptSlot; onSave: (value: string) => P
         <button type="button" className="dl-btn is-primary" onClick={() => void save(draft, 'Saved the prompt.')}>Save prompt</button>
       </div>
     </details>
-  );
-}
-
-/**
- * Who may sign in comes from the provider's groups, not from this form. The secret is write-only:
- * blank keeps the stored one.
- */
-function Sso() {
-  const toast = useToast();
-  const { data, setData, failed, reload } = useLoad(() => api.ssoSettings());
-  const [draft, setDraft] = useState<{ enabled?: boolean; issuer?: string; client_id?: string; button_label?: string; client_secret?: string }>({});
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const v = data && { ...data, client_secret: '', ...draft };
-  const off = !data?.available;
-  const set = (patch: typeof draft) => setDraft((d) => ({ ...d, ...patch }));
-  const run = async (fn: () => Promise<string>) => {
-    setBusy(true);
-    setNote(null);
-    try { setNote({ ok: true, text: await fn() }); } catch (e) { setNote({ ok: false, text: words(e) }); } finally { setBusy(false); }
-  };
-  return (
-    <Panel title="Single sign-on" form loading={!data} failed={failed} onRetry={() => void reload()}
-           sub="The provider's groups decide who may sign in: news-admins and news-users. The first sign-in creates the account. Passwords keep working.">
-      {v && (
-        <>
-          {off && <Note>{v.unavailable_reason}</Note>}
-          <Row label="Sign in with SSO"><Switch label="Sign in with SSO" checked={v.enabled} disabled={off} onChange={(enabled) => set({ enabled })} /></Row>
-          <label className="dl-field">Issuer address
-            <input className="dl-input" value={v.issuer} disabled={off} placeholder="https://sso.example/application/o/news/" onChange={(e) => set({ issuer: e.target.value })} />
-          </label>
-          <label className="dl-field">Client ID
-            <input className="dl-input" value={v.client_id} disabled={off} onChange={(e) => set({ client_id: e.target.value })} />
-          </label>
-          <label className="dl-field">Client secret
-            <input className="dl-input" type="password" value={v.client_secret} disabled={off} autoComplete="new-password"
-                   placeholder={v.has_secret ? 'Saved. Leave blank to keep it' : undefined} onChange={(e) => set({ client_secret: e.target.value })} />
-          </label>
-          {v.secret_unreadable && <Note tone="err">The saved client secret can no longer be read, because the app's own secret changed. Enter it again.</Note>}
-          <label className="dl-field">Button text
-            <input className="dl-input" value={v.button_label} disabled={off} onChange={(e) => set({ button_label: e.target.value })} />
-          </label>
-          <div className="copyline">
-            <span>Redirect address for the provider<code>{v.redirect_url || 'Set PUBLIC_URL or OIDC_REDIRECT_URI first'}</code></span>
-            {v.redirect_url && <button type="button" className="dl-btn" onClick={() => { void navigator.clipboard?.writeText(v.redirect_url); toast('Copied the address.'); }}>Copy</button>}
-          </div>
-          {note && <Note tone={note.ok ? 'ok' : 'err'} role="status">{note.text}</Note>}
-          {!off && (
-            <div className="dl-actions">
-              <button type="button" className="dl-btn" disabled={busy} onClick={() => void run(async () => `The provider answered: ${(await api.testSSOIssuer(v.issuer)).authorization_endpoint}`)}>Test address</button>
-              <button type="button" className="dl-btn is-primary" disabled={busy} onClick={() => void run(async () => {
-                setData(await api.saveSSOSettings({
-                  enabled: v.enabled, issuer: v.issuer, client_id: v.client_id, button_label: v.button_label,
-                  ...(v.client_secret ? { client_secret: v.client_secret } : {}),
-                }));
-                setDraft({});
-                return 'Saved single sign-on.';
-              })}>Save</button>
-            </div>
-          )}
-        </>
-      )}
-    </Panel>
   );
 }

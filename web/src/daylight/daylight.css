@@ -154,3 +154,12 @@ a.dl-card:hover, .dl-card.is-hover { box-shadow: var(--shadow-card), 0 0 0 2px v
 .dl-pagehead { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .dl-pagehead > div { flex: 1 1 240px; } .dl-pagehead h1 { margin: 0; font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -.02em; } .dl-pagehead p { margin: 2px 0 0; color: var(--text-muted); }
 .dl-phonebar { display: flex; align-items: center; min-height: var(--size-phone-bar); padding: 4px; border-radius: var(--radius-round); background: var(--surface); box-shadow: var(--shadow-float); } .dl-phonebar > a, .dl-phonebar > button { flex: 1; height: 54px; padding: 0; border: 0; border-radius: var(--radius-round); background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 12px; line-height: 14px; font-weight: 600; text-decoration: none; } .dl-phonebar > [aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); } .dl-phonebar > i { width: 1px; height: 30px; margin: 0 6px; background: var(--line); }
 .dl-fab { flex: none; width: 62px; height: 62px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent-fill); color: var(--accent-on); } .dl-fab:hover { background: var(--accent-hover); } .dl-fab .dl-icon { width: 28px; height: 28px; }
+
+/* Settings, Single sign-on (assets/Code/sso.js) */
+.dl-sso { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 760px; align-items: start; }
+.dl-sso > h2, .dl-sso > .is-full, .dl-sso > .dl-note { grid-column: 1 / -1; margin: 0; }
+.dl-sso .dl-field > label { display: block; }
+.dl-sso .is-full:empty { display: none; }
+.dl-ssocopy { display: flex; gap: 8px; margin-top: 6px; }
+.dl-ssocopy > .dl-input { flex: 1; min-width: 0; }
+@media (max-width: 719px) { .dl-sso { grid-template-columns: 1fr; } }

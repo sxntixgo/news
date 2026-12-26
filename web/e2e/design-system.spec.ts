@@ -50,7 +50,7 @@ test.describe('nothing needs the command palette', () => {
 
   test('an admin reaches every section', async ({ page, isMobile }) => {
     await visit(page, 'settings');
-    const names = ['Profile', 'View', 'Feeds', 'Server', 'Retention', 'Users'];
+    const names = ['Profile', 'View', 'Feeds', 'Server', 'Retention', 'Users', 'Single sign-on'];
     await expect(isMobile ? page.locator('.settingslist b') : page.getByRole('tab')).toHaveText(isMobile ? [...names, 'Sign out'] : names);
     await visit(page, 'settings/server');
     await expect(page.getByRole('button', { name: 'Open log' })).toBeVisible();

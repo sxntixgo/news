@@ -9,6 +9,7 @@ import { ManageFeeds } from './ManageFeeds';
 import { Profile } from './Profile';
 import { RetentionSettings } from './RetentionSettings';
 import { ServerSettings } from './ServerSettings';
+import { SingleSignOn } from './SingleSignOn';
 
 const SECTIONS = [
   { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false },
@@ -17,6 +18,7 @@ const SECTIONS = [
   { value: 'server', label: 'Server', sub: 'Model server and models', icon: 'server', admin: true },
   { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
   { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true },
+  { value: 'sso', label: 'Single sign-on', sub: 'Sign in with your own provider', icon: 'link', admin: true },
 ] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean }[];
 
 interface SettingsProps {
@@ -68,6 +70,7 @@ export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcu
       {current === 'server' && <ServerSettings onLog={() => go('log')} onChanged={onChanged} />}
       {current === 'retention' && <RetentionSettings onChanged={onChanged} />}
       {current === 'users' && <AdminUsers />}
+      {current === 'sso' && <SingleSignOn />}
     </>
   );
 }

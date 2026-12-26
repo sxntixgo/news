@@ -1,6 +1,6 @@
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { Stack } from 'expo-router';
-import { renderRouter, screen } from 'expo-router/testing-library';
+import { renderRouter, screen, within } from 'expo-router/testing-library';
 import { ActionSheetIOS, Alert, StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
@@ -160,17 +160,27 @@ describe('the list on a phone', () => {
     await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.not.objectContaining({ topic: 'cities' })));
   });
 
-  it('searches in its own tab, after a pause, and clears', async () => {
+  it('searches above the list, after a pause, and closes', async () => {
     const { client } = await open();
     await screen.findByText('A new park');
     await tap('Search');
+    expect(screen.getByText('A new park')).toBeOnTheScreen(); // until something is typed
     await fireEvent.changeText(screen.getByLabelText('Search articles'), 'zebra');
     expect(await screen.findByText('Nothing found')).toBeOnTheScreen();
     expect(client.search).toHaveBeenCalledTimes(1);
-    await tap('Clear search');
-    expect(await screen.findByText('Search all your articles')).toBeOnTheScreen();
-    await tap('Articles');
+    await tap('Close search');
     expect(await screen.findByText('A new park')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Search articles')).toBeNull();
+  });
+
+  it('ends the search when another list is picked', async () => {
+    await open();
+    await screen.findByText('A new park');
+    await tap('Search');
+    await tap('Open menu');
+    await tap('Saved, 1 saved');
+    expect(await screen.findByRole('header', { name: /Saved/ })).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Search articles')).toBeNull();
   });
 
   it('shows the list picked last when an earlier one answers late', async () => {
@@ -179,7 +189,7 @@ describe('the list on a phone', () => {
       .mockImplementationOnce(() => new Promise((r) => { late = r; }))
       .mockResolvedValue({ articles: [article(9, 'Saved story')], next_offset: null, diagnosis: null });
     await open({ client: fakeClient({ articles }) });
-    await tap('Feeds');
+    await tap('Open menu');
     await tap('Saved, 1 saved');
     expect(await screen.findByText('Saved story')).toBeOnTheScreen();
     await act(async () => late({ articles: ARTICLES, next_offset: null, diagnosis: null }));
@@ -211,9 +221,9 @@ describe('the article', () => {
 });
 
 describe('getting around on a phone', () => {
-  it('goes to a feed from the Feeds page', async () => {
+  it('goes to a feed from the menu', async () => {
     const { client } = await open();
-    await tap('Feeds');
+    await tap('Open menu');
     await tap('Close Tech');
     expect(screen.queryByRole('button', { name: 'Tech Daily, 16 unread' })).toBeNull();
     await tap('Open Tech');
@@ -225,7 +235,7 @@ describe('getting around on a phone', () => {
   it('has settings as a list of pages, without the admin ones for a reader', async () => {
     const { signOut } = await open({ me: { ...ADMIN, role: 'user' } });
     expect(screen.queryByRole('button', { name: 'Get new articles' })).toBeNull();
-    await tap('Feeds');
+    await tap('Open menu');
     expect(screen.queryByRole('button', { name: 'Your stats' })).toBeNull();
     await tap('Settings');
     expect(screen.queryByRole('button', { name: 'Users' })).toBeNull();
@@ -243,14 +253,14 @@ describe('getting around on a phone', () => {
 
   it('offers the password form only after signing in with a password', async () => {
     await open();
-    await tap('Feeds');
+    await tap('Open menu');
     await tap('Settings');
     await tap('Profile');
     expect(await screen.findByRole('button', { name: 'Change password' })).toBeOnTheScreen();
     expect(screen.getByLabelText('Repeat the new password')).toBeOnTheScreen();
 
     await open({ me: { ...ADMIN, can_change_password: false } });
-    await tap('Feeds');
+    await tap('Open menu');
     await tap('Settings');
     await tap('Profile');
     expect(await screen.findByText('Devices')).toBeOnTheScreen();
@@ -262,9 +272,11 @@ describe('getting around on a phone', () => {
     await screen.findByText('A new park');
     await tap('One at a time');
     expect(screen.getByText('1 of 2')).toBeOnTheScreen();
+    const text = screen.getByTestId('story-text');
     await tap('Like');
     expect(client.vote).toHaveBeenCalledWith(1, 1);
     expect(await screen.findByText('2 of 2')).toBeOnTheScreen();
+    expect(screen.getByTestId('story-text')).not.toBe(text); // a new one, at its top, however far the last was scrolled
     await tap('Dislike');
     expect(await screen.findByText('No more stories')).toBeOnTheScreen();
     await tap('Back to the list');
@@ -278,13 +290,19 @@ it('drops a sign-in link it did not ask for', async () => {
   expect(await screen.findByText('A new park')).toBeOnTheScreen();
 });
 
-it('goes from View settings back to Settings and Feeds', async () => {
+it('has the menu first in the bar, and only what acts on articles above the list', async () => {
   await open();
-  await tap('View settings');
-  expect(screen).toHavePathname('/feeds/settings/view');
+  await screen.findByText('A new park');
+  expect(within(screen.getByTestId('tab-bar')).getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual(['Open menu', 'Articles', 'One at a time']);
+  for (const name of ['Search', 'Get new articles', 'Mark all read']) expect(screen.getByRole('button', { name })).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'View settings' })).toBeNull();
+});
+
+it('goes from View back to Settings and the menu', async () => {
+  await open({ at: '/feeds/settings/view' });
   await tap('Back to Settings');
   expect(screen).toHavePathname('/feeds/settings');
-  await tap('Back to Feeds');
+  await tap('Back to Menu');
   expect(screen).toHavePathname('/feeds');
 });
 
@@ -366,8 +384,8 @@ describe('on an iPad', () => {
 
   it('is the phone app in a narrow window', async () => {
     await open({ size: [507, 1180] });
-    await tap('Feeds');
-    expect(screen.getByRole('header', { name: 'Feeds' })).toBeOnTheScreen();
+    await tap('Open menu');
+    expect(screen.getByRole('header', { name: 'Menu' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Show sidebar' })).toBeNull();
   });
 });
@@ -385,7 +403,7 @@ describe('settings that change things', () => {
   it('asks before a feed is deleted, and says why one fails', async () => {
     const client = forFeeds();
     await open({ client });
-    await tap('Feeds');
+    await tap('Open menu');
     await tap('Edit feeds');
     expect(await screen.findByText('Failed 4 times: HTTP 500')).toBeOnTheScreen();
     const sheet = menu();
@@ -400,7 +418,7 @@ describe('settings that change things', () => {
   it('sends only what changed in a feed, and only a good limit', async () => {
     const client = forFeeds();
     await open({ client });
-    await tap('Feeds');
+    await tap('Open menu');
     await tap('Edit feeds');
     const sheet = menu();
     await screen.findByText('Failed 4 times: HTTP 500');

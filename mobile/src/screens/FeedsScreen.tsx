@@ -5,7 +5,7 @@ import { FeedTree, KeptRows, NavRow } from '../components/FeedTree';
 import { Button, Card, Page, PageHead, useDs, useLayout } from '../ds';
 import { useNews } from '../news';
 
-/** The feeds, what was kept, and the other pages: what an iPad has in its sidebar. */
+/** The menu: the feeds, what was kept, and the other pages. An iPad has it in its sidebar. */
 export function FeedsScreen() {
   const { colors } = useDs();
   const router = useRouter();
@@ -14,7 +14,7 @@ export function FeedsScreen() {
   if (!phone) return <Redirect href="/" />;
   return (
     <Page>
-      <PageHead title="Feeds">{admin && <Button onPress={() => router.push('/feeds/settings/feeds')} style={{ backgroundColor: colors.surface }} label="Edit feeds">Edit</Button>}</PageHead>
+      <PageHead title="Menu">{admin && <Button onPress={() => router.push('/feeds/settings/feeds')} style={{ backgroundColor: colors.surface }}>Edit feeds</Button>}</PageHead>
       <Card style={styles.nav}><FeedTree feeds={feeds} base={selection.base} onSelect={choose} /></Card>
       <Card style={styles.nav}><KeptRows feeds={feeds} base={selection.base} onSelect={choose} /></Card>
       <Card style={styles.nav}>

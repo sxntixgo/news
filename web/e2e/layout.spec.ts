@@ -264,6 +264,16 @@ test.describe('one at a time', () => {
     await expect(page.locator('.article-row').first()).toBeVisible();
   });
 
+  test('the next story starts at the top', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 420 });
+    await visit(page, 'one');
+    await page.evaluate(() => window.scrollTo(0, 200));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Like', exact: true }).dispatchEvent('click'); // a real click may scroll
+    await expect(page.getByRole('heading', { level: 1 }).first()).toHaveText(/^2 of \d+$/);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
   test('the end says so, and a story without a photo shows none', async ({ page }) => {
     await articlesAre(page, [article(1)]);
     await page.reload();
