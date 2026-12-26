@@ -101,10 +101,12 @@ code { font-size: 15px; overflow-wrap: anywhere; }
 .dl-main.is-list { gap: 14px; }
 .is-list > #article-list { width: 100%; max-width: 820px; padding: 8px; border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-card); }
 .is-list > .dl-search { width: 100%; max-width: 820px; }
-.article-row { padding: 14px 8px 4px 16px; border-radius: 20px; cursor: pointer; background: var(--surface); }
+/* scroll-margin: a row scrolled into view stops above the floating bar, not under it. */
+.article-row { position: relative; scroll-margin: 12px 0 100px; padding: 14px 8px 4px 16px; border-radius: 20px; cursor: pointer; background: var(--surface); }
 .article-row:hover { background: var(--raised); }
 .article-row[aria-current="true"] { background: var(--accent-soft); }
-.article-row.focused { outline: 3px solid var(--accent-focus); outline-offset: -3px; }
+/* Over the row, not on it: the buttons are positioned, so a pressed one would paint over an outline. */
+.article-row.focused::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; outline: 3px solid var(--accent-focus); outline-offset: -3px; pointer-events: none; }
 .article-row.swipe-like-active { background: var(--success-soft); }
 .article-row.swipe-dismiss-active { background: var(--track); }
 .article-head { display: flex; gap: 14px; padding-right: 8px; }

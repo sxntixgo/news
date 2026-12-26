@@ -11,8 +11,8 @@ import { RetentionSettings } from './RetentionSettings';
 import { ServerSettings } from './ServerSettings';
 
 const SECTIONS = [
-  { value: 'view', label: 'View', sub: 'Photos, tags, sorting, theme', icon: 'settings', admin: false },
   { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false },
+  { value: 'view', label: 'View', sub: 'Photos, tags, sorting, theme', icon: 'eye', admin: false },
   { value: 'feeds', label: 'Feeds', sub: 'Add, sort into folders, import', icon: 'feeds', admin: false },
   { value: 'server', label: 'Server', sub: 'Model server and models', icon: 'server', admin: true },
   { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
@@ -57,13 +57,13 @@ export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcu
       </>
     );
   }
-  const current = open?.value ?? 'view';
+  const current = open?.value ?? 'profile';
   return (
     <>
       <PageHead title={phone ? open!.label : 'Settings'} back={phone ? { label: 'Back to Settings', onClick: () => go('settings') } : undefined} />
       {!phone && <Tabs label="Settings" value={current} options={sections} onChange={(v) => go('settings', v)} />}
-      {current === 'view' && <ViewSettings prefs={prefs} onPrefs={onPrefs} onShortcuts={onShortcuts} />}
       {current === 'profile' && <Profile me={me} onSignOut={onSignOut} />}
+      {current === 'view' && <ViewSettings prefs={prefs} onPrefs={onPrefs} onShortcuts={onShortcuts} />}
       {current === 'feeds' && <ManageFeeds isAdmin={me.role === 'admin'} onChanged={onChanged} />}
       {current === 'server' && <ServerSettings onLog={() => go('log')} onChanged={onChanged} />}
       {current === 'retention' && <RetentionSettings onChanged={onChanged} />}

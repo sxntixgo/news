@@ -354,8 +354,8 @@ func TestMobileSSOCodeExchange(t *testing.T) {
 	if rec.Code != 200 || out.Token == "" || out.User["username"] != "alice" {
 		t.Fatalf("exchange: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := bearerCall(t, s, http.MethodGet, "/api/v1/me", "", out.Token); rec.Code != 200 {
-		t.Fatalf("me with exchanged token: %d", rec.Code)
+	if rec := bearerCall(t, s, http.MethodGet, "/api/v1/me", "", out.Token); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"can_change_password":false`) {
+		t.Fatalf("me with exchanged token: %d %s", rec.Code, rec.Body.String())
 	}
 	must2(t, s.DB.QueryRow(context.Background(),
 		`SELECT count(*) FROM sessions WHERE device = 'phone: Pixel 8'`).Scan(&n))

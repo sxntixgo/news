@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Article } from '../../shared/api';
-import { ARTICLES, article, asReader, mockApi, openApp, signInFlow, signedIn, visit } from './fixtures';
+import { ARTICLES, ME, article, asReader, mockApi, openApp, signInFlow, signedIn, visit } from './fixtures';
 
 const css = readFileSync(new URL('../src/news.css', import.meta.url), 'utf8');
 
@@ -50,15 +50,24 @@ test.describe('nothing needs the command palette', () => {
 
   test('an admin reaches every section', async ({ page, isMobile }) => {
     await visit(page, 'settings');
-    for (const name of ['View', 'Profile', 'Feeds', 'Server', 'Retention', 'Users']) {
-      await expect(isMobile ? page.getByRole('button', { name: new RegExp(`^${name}`) }) : page.getByRole('tab', { name })).toBeVisible();
-    }
+    const names = ['Profile', 'View', 'Feeds', 'Server', 'Retention', 'Users'];
+    await expect(isMobile ? page.locator('.settingslist b') : page.getByRole('tab')).toHaveText(isMobile ? [...names, 'Sign out'] : names);
     await visit(page, 'settings/server');
     await expect(page.getByRole('button', { name: 'Open log' })).toBeVisible();
     await visit(page, 'settings/view');
     await expect(page.getByRole('button', { name: 'Show shortcuts' })).toBeVisible();
     await visit(page, 'settings/profile');
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  });
+
+  test('the password form is for people who signed in with one', async ({ page }) => {
+    await visit(page, 'settings/profile');
+    await expect(page.getByLabel('Repeat the new password')).toBeVisible();
+
+    await page.route('**/api/v1/me', (r) => r.fulfill({ json: { ...ME, can_change_password: false } }));
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Password' })).toHaveCount(0);
   });
 
   test('a reader sees nothing that is for admins', async ({ page }) => {
@@ -146,8 +155,8 @@ for (const theme of ['light', 'dark'] as const) {
     for (const hash of ['', 'feeds', 'one', 'stats', 'log', 'settings', 'settings/view', 'settings/profile', 'settings/feeds', 'settings/server', 'settings/retention', 'settings/users']) {
       await visit(page, hash);
       await page.waitForTimeout(250);
+      await expect.poll(async () => (await page.evaluate(contrastProbe)).length).toBeGreaterThan(3);
       const measured = await page.evaluate(contrastProbe);
-      expect(measured.length).toBeGreaterThan(3);
       expect(measured.filter((m) => m.ratio < m.need).map((m) => `${m.label} ${m.ratio.toFixed(2)}`), `#${hash}`).toEqual([]);
     }
   });

@@ -100,6 +100,9 @@ def test_a_full_sign_in_matches_the_username_case_insensitively(admin, new_clien
     # a password account keeps the role set in the app, whatever its groups say
     assert me["username"] == "admin" and me["role"] == "admin"
     assert len(provider.token_requests) == 1
+    # it has a password, but this session began at the provider, so the form stays away
+    assert me["can_change_password"] is False
+    assert admin.get("/api/v1/me").json()["can_change_password"] is True
 
 
 def sso_sign_in(new_client, provider):

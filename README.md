@@ -76,7 +76,7 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | `SCORE_THRESHOLD` | `0.35` | Articles below this score are hidden |
 | `POLL_INTERVAL_MINUTES` | `30` | How often feeds are polled |
 | `FLASK_SECRET_KEY` | — | **Set this to a random string** (name kept for compatibility; it seals the short-lived SSO flow cookie — sessions themselves are server-side rows) |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | — | Single sign-on. Leave them out to set it up in the app (Settings → Single sign-on) |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | — | Single sign-on. Leave them out to set it up in the app (Settings → Server) |
 | `OIDC_NAME` | `SSO` | What the sign-in button calls it |
 | `PUBLIC_URL` | — | The app's address; with it, `OIDC_REDIRECT_URI` can be left out (`PUBLIC_URL/login/sso/callback`) |
 
@@ -98,7 +98,7 @@ still answers `{"ok": true}` as before.
 
 ### Hiding article padding
 
-**Settings → Reader → Article padding** controls what the reader does with
+**Settings → Server → Article padding** controls what the reader does with
 related-story rails, newsletter pitches and recaps of older coverage:
 
 | Mode | Behaviour |
@@ -114,7 +114,7 @@ the semantic ones at the cost of **one extra Ollama call per article**.
 
 ### Rewriting clickbait headlines
 
-**Settings → Reader → Headlines** turns on headline rewriting. The summarizer judges
+**Settings → Server → Headlines** turns on headline rewriting. The summarizer judges
 whether a headline withholds its point to force a click and, if so, rewrites it to
 state what the article reports — reusing the summarization call, so it costs nothing
 extra. The published headline is never overwritten: it stays in the database and is
@@ -123,7 +123,7 @@ model flags are touched, and it applies to articles summarized from then on.
 
 ### Choosing a model per job
 
-**Settings → Ollama** has two parts. *Connection* sets the host and port
+**Settings → Server** has two parts. *Connection* sets the host and port
 (overriding `OLLAMA_HOST`), with a Test-connection button. *Model per job* lists
 the five things the app asks the model to do — relevance scoring, article summaries,
 video summaries, padding detection and the preference profile — and lets
@@ -137,7 +137,7 @@ every call.
 
 ### Changing the Ollama endpoint without a rebuild
 
-**Settings → Ollama → Connection** sets the host and port at runtime, overriding
+**Settings → Server → Connection** sets the host and port at runtime, overriding
 `OLLAMA_HOST`. **Test connection** probes the values in the form *before* saving and
 reports what it found — reachable and how many models are installed, or the actual
 error ("connection refused", "timed out", an HTTP status). Clear both fields to fall

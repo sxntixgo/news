@@ -3,7 +3,7 @@ import type { Article, ArticleDetail, FeedList, Me } from '../../shared/api';
 
 /** Shapes mirror shared/api.ts, so a contract change breaks these too. */
 export const ME: Me = {
-  id: 1, username: 'reader', role: 'admin', must_change_password: false,
+  id: 1, username: 'reader', role: 'admin', must_change_password: false, can_change_password: true,
   declickbait: true, content_filter_mode: 'remove',
 };
 
@@ -508,7 +508,7 @@ export async function openApp(page: Page, articles?: Article[]) {
   await page.waitForSelector('.article-row');
 }
 
-export const PLAIN: Me = { id: 2, username: 'plain', role: 'user', must_change_password: false, declickbait: false, content_filter_mode: 'off' };
+export const PLAIN: Me = { id: 2, username: 'plain', role: 'user', must_change_password: false, can_change_password: true, declickbait: false, content_filter_mode: 'off' };
 
 /** Load the page again as someone who is not an admin. */
 export async function asReader(page: Page) {

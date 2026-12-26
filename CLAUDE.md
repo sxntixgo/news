@@ -118,7 +118,7 @@ local Postgres (`go run ./cmd/news-api`, `go run ./cmd/news-worker`).
 
 ## Environment variables
 See `.env.example`. Copy to `.env` before first run. Required vars:
-- `OLLAMA_HOST` — default `http://host.docker.internal:11434`. Overridable at runtime via Settings → Ollama → Connection (`settings.ollama_host` + `settings.ollama_port`); the env var is the fallback when either is blank.
+- `OLLAMA_HOST` — default `http://host.docker.internal:11434`. Overridable at runtime via Settings → Server → Connection (`settings.ollama_host` + `settings.ollama_port`); the env var is the fallback when either is blank. <!-- sensitive-ok: Docker's own name -->
 - `OLLAMA_TIMEOUT` — seconds per Ollama call, default `180`. Bump for 8b+ models on remote/slower hardware.
 - `SCORING_MODEL` / `SUMMARY_MODEL` — default `llama3.2:3b`, overridable via Settings (per-job registry wins).
 - `SCORE_THRESHOLD` — float 0-1, default `0.35`
@@ -160,7 +160,7 @@ either: a save is a keep. `dismiss-all` stamps everything the on-screen filter m
 included, so list and `sidebar_counts` must move together.
 
 `articles.clean_title` / `title_was_clickbait` hold the de-clickbaited headline (Settings →
-Reader → Headlines). **`articles.title` is never overwritten.** The rewrite displays only when
+Server → Headlines). **`articles.title` is never overwritten.** The rewrite displays only when
 the setting is on *and* `title_was_clickbait`; `clean_title IS NULL` means "never processed".
 `internal/web/presenters.go` is the single place that decides.
 

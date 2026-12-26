@@ -21,7 +21,7 @@ export function Profile({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
           </Row>
         </Panel>
         <Devices />
-        <Password />
+        {me.can_change_password && <Password />}
       </div>
     </div>
   );

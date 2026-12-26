@@ -12,6 +12,7 @@ const ICONS = {
   contents: require('./icons/contents.png'),
   down: require('./icons/down.png'),
   exit: require('./icons/exit.png'),
+  eye: require('./icons/eye.png'),
   eyeoff: require('./icons/eyeoff.png'),
   feeds: require('./icons/feeds.png'),
   logs: require('./icons/logs.png'),

@@ -47,7 +47,7 @@ const FEEDS: FeedList = {
   ],
   folders: [{ id: 5, name: 'Tech' }], unread: 19, saved: 1, hidden: 2,
 };
-const ADMIN: Me = { id: 1, username: 'alex', role: 'admin', must_change_password: false, declickbait: true, content_filter_mode: 'remove' };
+const ADMIN: Me = { id: 1, username: 'alex', role: 'admin', must_change_password: false, can_change_password: true, declickbait: true, content_filter_mode: 'remove' };
 
 function fakeClient(over: Record<string, unknown> = {}) {
   const base = {
@@ -241,6 +241,22 @@ describe('getting around on a phone', () => {
     expect(signOut).toHaveBeenCalled();
   });
 
+  it('offers the password form only after signing in with a password', async () => {
+    await open();
+    await tap('Feeds');
+    await tap('Settings');
+    await tap('Profile');
+    expect(await screen.findByRole('button', { name: 'Change password' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('Repeat the new password')).toBeOnTheScreen();
+
+    await open({ me: { ...ADMIN, can_change_password: false } });
+    await tap('Feeds');
+    await tap('Settings');
+    await tap('Profile');
+    expect(await screen.findByText('Devices')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Change password' })).toBeNull();
+  });
+
   it('goes through the stories one at a time', async () => {
     const { client } = await open();
     await screen.findByText('A new park');
@@ -345,7 +361,7 @@ describe('on an iPad', () => {
     await tap('Show sidebar');
     await tap('Settings');
     expect(screen.queryByTestId('sidebar')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'View' })).toBeSelected();
+    expect(screen.getByRole('tab', { name: 'Profile' })).toBeSelected();
   });
 
   it('is the phone app in a narrow window', async () => {
