@@ -26,6 +26,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sxntixgo/gokit/accounts"
 	gokitoidc "github.com/sxntixgo/gokit/oidc"
 )
 
@@ -195,7 +196,7 @@ func (s *Server) apiSSOExchange(c *ctx) {
 		return
 	}
 	u := s.userByID(ctx, s.DB, uid)
-	if u == nil { // account deleted between callback and exchange
+	if u == nil || accounts.MaySignIn(u.Status) != nil { // account deleted or turned off between callback and exchange
 		s.auditSignInFailed(c, "", userIDString(uid), "sso_no_account")
 		c.error("invalid_code", 400)
 		return

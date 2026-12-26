@@ -192,14 +192,10 @@ export async function mockApi(page: Page, articles: Article[] = ARTICLES) {
 
 /** Admin users, insights and the call log. Stateful, for the same reason. */
 export async function mockAdmin(page: Page) {
-  let users = [
-    { id: 1, username: 'reader', role: 'admin', must_change_password: false,
-      created_at: '2026-01-01T00:00:00+00:00', last_login_at: '2026-08-01T09:00:00+00:00',
-      votes: 34, read_count: 210 },
-    { id: 2, username: 'guest', role: 'user', must_change_password: false,
-      created_at: '2026-06-01T00:00:00+00:00', last_login_at: null,
-      votes: 2, read_count: 9 },
-  ];
+  const person = (id: string, login: string, over = {}) => ({ id, login, role: 'user', status: 'active', sso: false, created_at: '2026-06-01T00:00:00Z', ...over });
+  let accounts = [person('1', 'reader', { role: 'admin' }), person('2', 'guest'), person('3', 'newcomer', { status: 'waiting' })];
+  let open = true;
+  const overview = () => ({ me: '1', open, sso: false, accounts, waiting: accounts.filter((a) => a.status === 'waiting').length });
   let enabled = false;
   let calls = [
     { id: 1, at: '2026-08-01T10:00:00+00:00', action: 'scoring', model: 'llama3.2:3b',
@@ -212,31 +208,18 @@ export async function mockAdmin(page: Page) {
       error: 'connection refused' },
   ];
 
-  await page.route('**/api/v1/admin/users', (r) => r.fulfill({ json: { users, me: 1 } }));
-  await page.route('**/api/v1/admin/users/*/role', (r) => {
-    const id = Number(r.request().url().match(/users\/(\d+)\//)![1]);
-    const { role } = r.request().postDataJSON() as { role: string };
-    // The last admin cannot be demoted: an instance with no admin cannot repair
-    // itself. The server answers 409; so does this, or the screen is never
-    // tested against the case that matters.
-    if (role === 'user' && users.filter((u) => u.role === 'admin').length <= 1
-        && users.find((u) => u.id === id)?.role === 'admin') {
-      return r.fulfill({ status: 409,
-        json: { error: 'That is the last admin — promote someone else first.', status: 409 } });
-    }
-    users = users.map((u) => (u.id === id ? { ...u, role } : u));
-    return r.fulfill({ json: { users, me: 1 } });
+  await page.route('**/api/v1/admin/accounts', (r) => r.fulfill({ json: overview() }));
+  await page.route('**/api/v1/admin/accounts/registration', (r) => {
+    ({ open } = r.request().postDataJSON() as { open: boolean });
+    return r.fulfill({ json: overview() });
   });
-  await page.route('**/api/v1/admin/users/*/delete', (r) => {
-    const id = Number(r.request().url().match(/users\/(\d+)\//)![1]);
-    users = users.filter((u) => u.id !== id);
-    return r.fulfill({ json: { users, me: 1 } });
+  await page.route(/\/api\/v1\/admin\/accounts\/\d+$/, (r) => {
+    const id = r.request().url().split('/').at(-1);
+    if (r.request().method() === 'DELETE') accounts = accounts.filter((a) => a.id !== id);
+    else accounts = accounts.map((a) => (a.id === id ? { ...a, ...(r.request().postDataJSON() as object) } : a));
+    return r.fulfill(r.request().method() === 'DELETE' ? { status: 204 } : { json: accounts.find((a) => a.id === id) });
   });
-  await page.route('**/api/v1/admin/users/*/reset-password', (r) => {
-    const id = Number(r.request().url().match(/users\/(\d+)\//)![1]);
-    users = users.map((u) => (u.id === id ? { ...u, must_change_password: true } : u));
-    return r.fulfill({ json: { username: 'guest', password: 'temp-horse-battery' } });
-  });
+  await page.route('**/api/v1/admin/accounts/*/password', (r) => r.fulfill({ json: { username: 'guest', password: 'temp-horse-battery' } }));
 
   await page.route('**/api/v1/insights/threshold', (r) =>
     r.fulfill({ json: { threshold: (r.request().postDataJSON() as { threshold: number }).threshold } }));

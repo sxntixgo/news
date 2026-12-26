@@ -4,7 +4,7 @@ import { renderRouter, screen, within } from 'expo-router/testing-library';
 import { ActionSheetIOS, Alert, StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
-import type { Article, ArticleDetail, BetterNewsClient, FeedList, Me } from '@shared/api';
+import type { Account, AccountList, Article, ArticleDetail, BetterNewsClient, FeedList, Me } from '@shared/api';
 
 import { theme } from '../daylight/theme.native';
 import { setPreference } from '../preferences';
@@ -249,6 +249,29 @@ describe('getting around on a phone', () => {
     expect(signOut).not.toHaveBeenCalled();
     await answer(alert, 'Sign out');
     expect(signOut).toHaveBeenCalled();
+  });
+
+  it('lets an admin accept, turn off and close registration, but not touch their own account', async () => {
+    const person = (id: string, login: string, over: Partial<Account> = {}): Account => ({ id, login, role: 'user', status: 'active', sso: false, created_at: '2026-12-20T10:00:00Z', ...over });
+    let list: AccountList = { me: '1', open: true, sso: false, waiting: 1, accounts: [person('1', 'alex', { role: 'admin' }), person('2', 'maria'), person('3', 'new', { status: 'waiting' })] };
+    const client = fakeClient({
+      accounts: jest.fn(async () => list),
+      changeAccount: jest.fn(async (id: string, what: Partial<Account>) => { list = { ...list, accounts: list.accounts.map((a) => (a.id === id ? { ...a, ...what } : a)) }; }),
+      setRegistration: jest.fn(async (open: boolean) => { list = { ...list, open }; }),
+    });
+    await open({ client, at: '/feeds/settings/users' });
+    expect(await screen.findByText('Waiting for you')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'alex, more' })).toBeNull();
+    await tap('Accept new');
+    expect(await screen.findByText('new can sign in now.')).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByText('Waiting for you')).toBeNull());
+
+    const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((options, done) => done(options.options.indexOf('Turn off')));
+    await tap('maria, more');
+    expect(sheet).toHaveBeenCalled();
+    expect(await screen.findByText('Turned off')).toBeOnTheScreen();
+    await fireEvent(screen.getByRole('switch', { name: 'People can create an account' }), 'valueChange', false);
+    await waitFor(() => expect((client as unknown as { setRegistration: jest.Mock }).setRegistration).toHaveBeenCalledWith(false));
   });
 
   it('offers the password form only after signing in with a password', async () => {

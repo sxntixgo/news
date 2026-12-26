@@ -6,9 +6,11 @@ import (
 )
 
 const (
-	get  = http.MethodGet
-	post = http.MethodPost
-	del  = http.MethodDelete
+	get   = http.MethodGet
+	post  = http.MethodPost
+	del   = http.MethodDelete
+	put   = http.MethodPut
+	patch = http.MethodPatch
 )
 
 // routes is the whole URL map: views (four pages + SSO) and api (66 under /api/v1).

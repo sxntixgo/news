@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxntixgo/gokit/accounts"
 	gokitoidc "github.com/sxntixgo/gokit/oidc"
 	"github.com/sxntixgo/gokit/ssoconfig"
 )
@@ -231,6 +232,11 @@ func (s *Server) ssoCallback(c *ctx) {
 		return
 	}
 	u := s.ssoAccount(c.Context(), username, role)
+	if err := accounts.MaySignIn(u.Status); err != nil {
+		s.auditSignInFailed(c, username, userIDString(u.ID), "sso_off")
+		s.ssoRefused(c, mobile, "sso_off", accountOff, 403)
+		return
+	}
 	if mobile { // the app redeems a one-time code for its session token; this leg never sets a cookie
 		s.issueSSOCode(c, u, challenge)
 		return
@@ -258,6 +264,12 @@ func (s *Server) exchange(ctx context.Context, code, verifier string) (map[strin
 // ssoAccount returns the account an SSO sign-in lands on: the existing one with that username,
 // or a new one (no usable password, sso_managed). For sso_managed accounts the role follows the
 // groups, except that the last admin is never demoted — someone must be able to fix settings.
+func countAdmins(ctx context.Context, q querier) int64 {
+	var n int64
+	must(q.QueryRow(ctx, "SELECT count(*) FROM users WHERE role = 'admin' AND status = 'active'").Scan(&n))
+	return n
+}
+
 func (s *Server) ssoAccount(ctx context.Context, username, role string) *user {
 	tx, err := s.DB.Begin(ctx)
 	must(err)
@@ -265,16 +277,23 @@ func (s *Server) ssoAccount(ctx context.Context, username, role string) *user {
 	_, err = tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
 	must(err)
 	u := s.userByName(ctx, tx, username)
+	if u != nil && u.Status == accounts.Waiting {
+		// Somebody registered this name and nobody accepted it. The group decides now, and that
+		// password must not open the account made for this person.
+		_, err = tx.Exec(ctx, "DELETE FROM users WHERE id = $1", u.ID)
+		must(err)
+		u = nil
+	}
 	if u == nil {
 		var id int64
 		must(tx.QueryRow(ctx, `INSERT INTO users (username, password_hash, role, sso_managed) VALUES ($1, '', $2, true)
 			RETURNING id`, username, role).Scan(&id))
-		u = &user{ID: id, Username: username, Role: role}
+		u = &user{ID: id, Username: username, Role: role, Status: accounts.Active}
 		s.Log.Info("SSO sign-in created an account", "username", username, "role", role)
 	} else if u.Role != role {
 		var managed bool
 		must(tx.QueryRow(ctx, "SELECT sso_managed FROM users WHERE id = $1", u.ID).Scan(&managed))
-		if managed && !(u.Role == "admin" && s.countAdmins(ctx, tx) <= 1) {
+		if managed && !(u.Role == "admin" && countAdmins(ctx, tx) <= 1) {
 			_, err = tx.Exec(ctx, "UPDATE users SET role = $1 WHERE id = $2", role, u.ID)
 			must(err)
 			u.Role = role

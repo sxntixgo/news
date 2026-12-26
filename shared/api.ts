@@ -146,6 +146,8 @@ export interface SsoInfo {
   enabled: boolean;
   name: string | null;
   url: string | null;
+  /** People can create an account. Never while single sign-on is on. */
+  registration: boolean;
 }
 
 export interface LoginResult {
@@ -338,22 +340,27 @@ export interface TopicRule {
   adjustment: number;
 }
 
-/** A user as the admin table needs them, activity included. */
-export interface AdminUser {
-  id: number;
-  username: string;
-  role: string;
-  must_change_password: boolean;
-  created_at: string | null;
-  last_login_at: string | null;
-  votes: number;
-  read_count: number;
+/** Somebody with an account, or waiting for one, as Settings, Users shows them. */
+export interface Account {
+  id: string;
+  login: string;
+  role: 'admin' | 'user';
+  /** `waiting`: registered, and no admin accepted them yet. `off`: an admin turned the account off. */
+  status: 'active' | 'waiting' | 'off';
+  /** The identity provider made the account and sets its role. */
+  sso: boolean;
+  created_at: string;
 }
 
-export interface AdminUserList {
-  users: AdminUser[];
-  /** Your own id. The client must not offer Delete on your own row. */
-  me: number;
+export interface AccountList {
+  /** Your own id. Nobody changes their own account there. */
+  me: string;
+  /** The registration switch, whatever single sign-on says. */
+  open: boolean;
+  /** Single sign-on is on, so nobody can register. */
+  sso: boolean;
+  accounts: Account[];
+  waiting: number;
 }
 
 /** One bucket of the score histogram. All 20 are always sent, empties included. */
@@ -882,13 +889,6 @@ export class BetterNewsClient {
     return this.request<{ added: number }>('/feeds/opml', { method: 'POST', body: form });
   }
 
-  register(username: string, password: string) {
-    return this.request<LoginResult>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    });
-  }
-
   changePassword(current: string, next: string, confirm: string) {
     return this.request<{ ok: boolean }>('/me/password', {
       method: 'POST',
@@ -1060,30 +1060,29 @@ export class BetterNewsClient {
 
   // ── admin and ops, all admin only ──────────────────────────────────────────
 
-  adminUsers() {
-    return this.request<AdminUserList>('/admin/users');
+  accounts() {
+    return this.request<AccountList>('/admin/accounts');
   }
 
-  /** 409 on the last admin: an instance with no admin cannot repair itself. */
-  setUserRole(id: number, role: 'user' | 'admin') {
-    return this.request<AdminUserList>(`/admin/users/${id}/role`, {
-      method: 'POST', body: JSON.stringify({ role }),
-    });
+  setRegistration(open: boolean) {
+    return this.request<AccountList>('/admin/accounts/registration', { method: 'PUT', body: JSON.stringify({ open }) });
   }
 
-  deleteUser(id: number) {
-    return this.request<AdminUserList>(`/admin/users/${id}/delete`, { method: 'POST' });
+  /** Accepting somebody is `{ status: 'active' }`. 409 on your own account. */
+  changeAccount(id: string, what: { role?: Account['role']; status?: 'active' | 'off' }) {
+    return this.request<Account>(`/admin/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(what) });
+  }
+
+  deleteAccount(id: string) {
+    return this.request<void>(`/admin/accounts/${id}`, { method: 'DELETE' });
   }
 
   /**
    * Returns the new password once. It is stored nowhere else, so a client that
-   * drops it has to reset again.
+   * drops it has to ask again.
    */
-  resetUserPassword(id: number, password?: string) {
-    return this.request<{ username: string; password: string }>(
-      `/admin/users/${id}/reset-password`,
-      { method: 'POST', body: JSON.stringify({ password }) },
-    );
+  newPassword(id: string) {
+    return this.request<{ username: string; password: string }>(`/admin/accounts/${id}/password`, { method: 'POST' });
   }
 
   /** Every insights panel in one call: they are only ever read together. */

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from conftest import sql
+from conftest import PASSWORD, assert_error, sql
 
 CLIENT_ID, CLIENT_SECRET = "news-client", "news-secret"
 REDIRECT = "https://news.test/login/sso/callback"
@@ -79,7 +79,8 @@ def start(client):
 
 
 def test_discovery_and_button(client, provider):
-    assert client.get("/api/v1/auth/sso").json() == {"enabled": True, "name": "Authentik", "url": "/login/sso"}
+    assert client.get("/api/v1/auth/sso").json() == {"enabled": True, "name": "Authentik", "url": "/login/sso",
+                                                       "registration": False}
     assert "Sign in with Authentik" in client.get("/login").text
 
 
@@ -128,6 +129,34 @@ def test_group_membership_creates_the_account_and_sets_its_role(admin, new_clien
     assert sql(db, "SELECT count(*) AS n FROM users")[0]["n"] == 2
 
 
+def test_nobody_can_register_while_single_sign_on_is_on(admin, new_client):
+    c = new_client()
+    assert_error(c.post("/api/v1/auth/register", {"username": "late", "password": PASSWORD}), 403)
+    assert "Sign in with single sign-on instead." in c.get("/register").text
+
+
+def test_single_sign_on_takes_over_a_waiting_name(admin, new_client, provider, db):
+    # Somebody registered Dana's name before single sign-on was set up, and nobody accepted it.
+    hashed = sql(db, "SELECT password_hash FROM users WHERE username = 'admin'")[0]["password_hash"]
+    sql(db, f"INSERT INTO users (username, password_hash, role, status) VALUES ('dana', '{hashed}', 'user', 'waiting')")
+    provider.username = "dana"
+    assert sso_sign_in(new_client, provider).get("/api/v1/me").json()["username"] == "dana"
+    row = sql(db, "SELECT status, sso_managed, password_hash FROM users WHERE username = 'dana'")[0]
+    assert dict(row) == {"status": "active", "sso_managed": True, "password_hash": ""}
+    # the password somebody chose for that name opens nothing
+    assert_error(new_client().post("/api/v1/auth/login", {"username": "dana", "password": PASSWORD}), 401)
+
+
+def test_single_sign_on_does_not_open_an_account_that_is_off(admin, new_client, provider, db):
+    provider.username = "dana"
+    sso_sign_in(new_client, provider)
+    sql(db, "UPDATE users SET status = 'off' WHERE username = 'dana'")
+    c = new_client()
+    r = c.get(provider.authorize(start(c)))
+    assert r.status_code == 403 and "turned off" in r.text
+    assert c.get("/api/v1/me").status_code == 401
+
+
 def test_no_news_group_is_refused(admin, new_client, provider, db):
     provider.username = "stranger"
     provider.groups = ["todo-users", "News-Users"]
@@ -138,12 +167,13 @@ def test_no_news_group_is_refused(admin, new_client, provider, db):
     assert c.get("/api/v1/me").status_code == 401
 
 
-def test_settings_are_read_only_without_a_key_to_seal_the_secret_with(admin, reader):
+def test_settings_are_read_only_without_a_key_to_seal_the_secret_with(admin, new_client, provider):
     body = admin.get("/api/v1/settings/sso").json()
     assert body["source"] == "env" and body["available"] is False and body["enabled"] is True
     assert body["button_label"] == "Authentik" and "client_secret" not in body
     assert admin.post("/api/v1/settings/sso", {"enabled": False}).status_code == 409
-    assert reader.get("/api/v1/settings/sso").status_code == 403
+    provider.username = "stranger"
+    assert sso_sign_in(new_client, provider).get("/api/v1/settings/sso").status_code == 403
 
 
 def test_a_wrong_or_replayed_state_is_refused(admin, new_client, provider):

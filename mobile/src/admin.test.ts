@@ -3,31 +3,9 @@ import {
   CALL_TEXT_LIMIT,
   asksBeforeRoleChange,
   callLogText,
-  canDeleteUser,
   isLongCallText,
   queueLabel,
 } from './admin';
-
-describe('deleting a user', () => {
-  it('is never offered on your own row — the web hides it and the server 409s', () => {
-    expect(canDeleteUser(7, 7)).toBe(false);
-  });
-
-  it('is offered for anybody else', () => {
-    expect(canDeleteUser(3, 7)).toBe(true);
-  });
-
-  it('treats a missing "me" as the signed-in id it was given, not as everybody', () => {
-    // The list carries `me`; when it is null the caller passes its own id, so
-    // every row here is somebody else's.
-    expect(canDeleteUser(3, 1)).toBe(true);
-  });
-
-  it('does not pre-empt the last-admin rule — that stays the server\'s words', () => {
-    // The web offers the action and shows "That is the last admin" from the 409.
-    expect(canDeleteUser(2, 1)).toBe(true);
-  });
-});
 
 describe('changing a role', () => {
   it('asks before taking admin away, because that removes access', () => {

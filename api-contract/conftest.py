@@ -331,18 +331,29 @@ class Client:
     def post(self, path, json=None, **kw):
         return self.request("POST", path, json=json, **kw)
 
+    def patch(self, path, **kw):
+        return self.request("PATCH", path, **kw)
+
+    def put(self, path, **kw):
+        return self.request("PUT", path, **kw)
+
     def delete(self, path, **kw):
         return self.request("DELETE", path, **kw)
 
     # helpers
-    def register(self, username, password=PASSWORD):
-        """Registers; the first admin also needs the setup code from the server log."""
+    def register(self, username, password=PASSWORD, admin=None):
+        """Registers and signs in. The first admin needs the setup code from the server log; anybody
+        after them has to be accepted by `admin`."""
         body = {"username": username, "password": password}
         if self.server is not None and self.server.setup_code():
             body["setup_code"] = self.server.setup_code()
         r = self.post("/api/v1/auth/register", body)
         assert r.status_code == 200, r.text
-        return r.json()
+        if not r.json()["waiting"]:
+            return r.json()
+        accepted = admin.patch(f"/api/v1/admin/accounts/{r.json()['id']}", json={"status": "active"})
+        assert accepted.status_code == 200, accepted.text
+        return self.login(username, password)
 
     def login(self, username, password=PASSWORD):
         r = self.post("/api/v1/auth/login", {"username": username, "password": password})
@@ -379,7 +390,7 @@ def admin(new_client):
 def reader(admin, new_client):
     """A second, plain account, signed in by cookie."""
     c = new_client()
-    c.user = c.register("reader")
+    c.user = c.register("reader", admin=admin)
     assert c.user["role"] == "user"
     return c
 

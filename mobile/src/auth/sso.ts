@@ -96,6 +96,7 @@ export async function ssoSignIn(baseUrl: string, device: string): Promise<SsoOut
   const params = redirectParams(session.url, SSO_REDIRECT_URI);
   if (!params) return { kind: 'error', message: 'The sign-in result came from somewhere else.' };
   // The server sends `?error=<short code>` when its own leg failed.
+  if (params.error === 'sso_off') return { kind: 'error', message: 'This account is turned off. Ask the admin.' };
   if (params.error) return { kind: 'error', message: `Sign-in failed (${params.error}).` };
   if (!params.code) return { kind: 'error', message: 'The sign-in result carried no code.' };
 

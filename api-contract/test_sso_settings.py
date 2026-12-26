@@ -51,7 +51,7 @@ def test_save_turns_sso_on_without_a_restart(admin, new_client, provider, db):
     assert stored and CLIENT_SECRET not in stored
 
     c = new_client()
-    assert c.get("/api/v1/auth/sso").json() == {"enabled": True, "name": "Homestack", "url": "/login/sso"}
+    assert c.get("/api/v1/auth/sso").json() == {"enabled": True, "name": "Homestack", "url": "/login/sso", "registration": False}
     provider.username = "dana"
     back = c.get(provider.authorize(start(c)))
     assert back.status_code in (302, 303), back.text[:300]

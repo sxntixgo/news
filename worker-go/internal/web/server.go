@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgxstd "github.com/jackc/pgx/v5/stdlib"
+	"github.com/sxntixgo/gokit/accounts"
 	"github.com/sxntixgo/gokit/audit"
 	"github.com/sxntixgo/gokit/rolemap"
 	"github.com/sxntixgo/gokit/session"
@@ -55,6 +56,8 @@ type Server struct {
 	roles rolemap.Map
 	// gate is the first-run setup gate (setup.go); nil without a pool or when it failed to start.
 	gate *setup.Gate
+	// accounts holds the rules of Settings, Users: roles, who waits, registration.
+	accounts *accounts.Manager
 }
 
 // New builds a server. secret is FLASK_SECRET_KEY: it no longer signs sessions
@@ -72,6 +75,7 @@ func New(pool *pgxpool.Pool, secret string, log *slog.Logger) *Server {
 		s.gate = newSetupGate(pool, s.auditSink, log)
 	}
 	s.roles = ssoRoles(log)
+	s.accounts = s.newAccounts()
 	s.routes()
 	var h http.Handler = http.HandlerFunc(s.dispatch)
 	if s.sessions != nil {

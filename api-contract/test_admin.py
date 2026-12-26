@@ -192,31 +192,34 @@ def test_recommended_models_fit_the_job(admin, web, db):
 
 # ── users ──────────────────────────────────────────────────────────────────────
 
-def test_user_admin_rules(admin, reader, new_client):
-    body = admin.get("/api/v1/admin/users").json()
-    assert_shape(body, "AdminUserList")
-    for u in body["users"]:
-        assert_shape(u, "AdminUser")
-    assert body["me"] == admin.user["id"]
-    assert [u["username"] for u in body["users"]] == ["admin", "reader"]
-    aid, rid = admin.user["id"], reader.user["id"]
-    assert_error(admin.post(f"/api/v1/admin/users/{rid}/role", {"role": "boss"}), 400)
-    assert_error(admin.post("/api/v1/admin/users/99999/role", {"role": "user"}), 404)
-    assert_error(admin.post(f"/api/v1/admin/users/{aid}/role", {"role": "user"}), 409)  # last admin
-    assert_error(admin.post(f"/api/v1/admin/users/{aid}/delete"), 409)
-    promoted = admin.post(f"/api/v1/admin/users/{rid}/role", {"role": "admin"}).json()
-    assert next(u for u in promoted["users"] if u["id"] == rid)["role"] == "admin"
-    assert_error(admin.post(f"/api/v1/admin/users/{aid}/delete"), 409)  # yourself
-    reset = admin.post(f"/api/v1/admin/users/{rid}/reset-password", {"password": "temporary pass"}).json()
-    assert reset == {"username": "reader", "password": "temporary pass"}
-    me = new_client()
-    assert me.login("reader", "temporary pass")["must_change_password"] is True
-    generated = admin.post(f"/api/v1/admin/users/{rid}/reset-password").json()["password"]
-    assert len(generated) >= 10
-    assert_error(admin.post(f"/api/v1/admin/users/{rid}/reset-password", {"password": "short"}), 400)
-    after = admin.post(f"/api/v1/admin/users/{rid}/delete").json()
-    assert [u["username"] for u in after["users"]] == ["admin"]
-    assert_error(admin.post(f"/api/v1/admin/users/{rid}/delete"), 404)
+def test_account_rules(admin, reader, new_client):
+    body = admin.get("/api/v1/admin/accounts").json()
+    assert_shape(body, "AccountList")
+    for a in body["accounts"]:
+        assert_shape(a, "Account")
+    aid, rid = str(admin.user["id"]), str(reader.user["id"])
+    assert body["me"] == aid and [a["login"] for a in body["accounts"]] == ["admin", "reader"]
+    path = f"/api/v1/admin/accounts/{rid}"
+    assert admin.patch(path, json={"role": "boss"}).status_code == 400
+    assert admin.patch("/api/v1/admin/accounts/99999", json={"role": "user"}).status_code == 404
+    # nobody changes their own account, so there is always an admin
+    assert admin.patch(f"/api/v1/admin/accounts/{aid}", json={"role": "user"}).status_code == 409
+    assert admin.delete(f"/api/v1/admin/accounts/{aid}").status_code == 409
+    assert admin.patch(path, json={"role": "admin"}).json()["role"] == "admin"
+    made = admin.post(f"{path}/password").json()
+    assert made["username"] == "reader" and len(made["password"]) >= 10
+    assert new_client().login("reader", made["password"])["must_change_password"] is True
+    assert_error(admin.post("/api/v1/admin/accounts/99999/password"), 404)
+    assert admin.delete(path).status_code == 204
+    assert [a["login"] for a in admin.get("/api/v1/admin/accounts").json()["accounts"]] == ["admin"]
+    assert admin.delete(path).status_code == 404
+
+
+def test_an_api_token_cannot_decide_who_gets_in(admin, new_client):
+    token = admin.post("/api/v1/me/tokens", {"name": "script"}).json()["token"]
+    script = new_client().bearer(token)
+    assert script.get("/api/v1/insights").status_code == 200
+    assert_error(script.get("/api/v1/admin/accounts"), 403)
 
 
 # ── insights ───────────────────────────────────────────────────────────────────
