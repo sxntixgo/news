@@ -352,6 +352,40 @@ export interface Account {
   created_at: string;
 }
 
+/** One audit event, as Settings, Activity lists them (gokit audit.ListHandler). */
+export interface ActivityEvent {
+  time: string;
+  type: string;
+  user_id?: string;
+  user_name?: string;
+  login?: string;
+  method?: string;
+  session?: string;
+  ip?: string;
+  user_agent?: string;
+  reason?: string;
+  action?: string;
+  target?: string;
+  route?: string;
+  status?: number;
+  detail?: Record<string, string>;
+}
+
+/** A page of the trail, newest first. Ask for the next one with the same `until`. */
+export interface ActivityPage {
+  events: ActivityEvent[];
+  more: boolean;
+  until: string;
+}
+
+export interface ActivityQuery {
+  user?: string;
+  types?: string[];
+  until?: string;
+  limit?: number;
+  offset?: number;
+}
+
 export interface AccountList {
   /** Your own id. Nobody changes their own account there. */
   me: string;
@@ -1083,6 +1117,18 @@ export class BetterNewsClient {
    */
   newPassword(id: string) {
     return this.request<{ username: string; password: string }>(`/admin/accounts/${id}/password`, { method: 'POST' });
+  }
+
+  /** Settings, Activity: sign-ins, sessions and every change. Signed-in admins only; an API token gets 403. */
+  activity(q: ActivityQuery = {}) {
+    const parts: string[] = []; // by hand, as in articles(): React Native's URLSearchParams is not to be trusted
+    const add = (k: string, v: string) => parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
+    if (q.user) add('user', q.user);
+    if (q.types?.length) add('type', q.types.join(','));
+    if (q.until) add('until', q.until);
+    if (q.limit) add('limit', String(q.limit));
+    if (q.offset) add('offset', String(q.offset));
+    return this.request<ActivityPage>(`/admin/activity${parts.length ? `?${parts.join('&')}` : ''}`);
   }
 
   /** Every insights panel in one call: they are only ever read together. */

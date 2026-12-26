@@ -38,5 +38,10 @@ export interface ActivityOptions {
 export const ACTIVITY_KINDS: { id: string; label: string; types: string[] }[];
 export function describe(event: ActivityEvent): { what: string; more: string; failed?: boolean };
 export function deviceOf(userAgent?: string): string;
+export function dayOf(time: string): string;
+export function dayLabel(time: string): string;
+export function whoOf(event: ActivityEvent): string;
+export function whereOf(event: ActivityEvent): string;
+export function timeOf(event: ActivityEvent): string;
 export function activityScreen(root: HTMLElement, options: ActivityOptions): () => void;
 export function activityOverHttp(url: string, headers?: () => Record<string, string>): Pick<ActivityOptions, "load">;

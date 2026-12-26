@@ -274,6 +274,60 @@ describe('getting around on a phone', () => {
     await waitFor(() => expect((client as unknown as { setRegistration: jest.Mock }).setRegistration).toHaveBeenCalledWith(false));
   });
 
+  it('shows an admin the activity: by day, in plain words, by kind and person, and older pages', async () => {
+    const now = new Date().toISOString();
+    const old = new Date(Date.now() - 3 * 86400e3).toISOString();
+    const page1 = [
+      { time: now, type: 'signin.ok', user_id: '1', user_name: 'alex', method: 'bearer', ip: '192.0.2.4', user_agent: 'BetterNews/1 CFNetwork Darwin iPhone' },
+      { time: now, type: 'signin.failed', login: 'mallory', method: 'password', reason: 'bad_password' },
+      { time: now, type: 'activity', user_id: '9', action: 'http.delete', route: 'DELETE /api/v1/feeds/{id}', status: 204 },
+    ];
+    const activity = jest.fn(async (q: { offset?: number; types?: string[]; user?: string }) => {
+      if (q.offset) return { events: [{ time: old, type: 'signout', user_id: '1', user_name: 'alex' }], more: false, until: now };
+      if (q.types?.length || q.user) return { events: [], more: false, until: now };
+      return { events: page1, more: true, until: now };
+    });
+    const client = fakeClient({
+      activity,
+      accounts: jest.fn(async () => ({ me: '1', open: true, sso: false, waiting: 0, accounts: [{ id: '1', login: 'alex', role: 'admin', status: 'active', sso: false, created_at: now }] })),
+    });
+    await open({ client, at: '/settings/activity' });
+    expect(await screen.findByText('Today')).toBeOnTheScreen();
+    expect(screen.getByText('Signed in on the phone')).toBeOnTheScreen();
+    expect(screen.getByText('Sign-in failed')).toBeOnTheScreen();
+    expect(screen.getByText('mallory · bad password')).toBeOnTheScreen();
+    expect(screen.getByText('Deleted feeds/{id}')).toBeOnTheScreen();
+    expect(screen.getByText('A deleted account')).toBeOnTheScreen();
+    expect(screen.getByText('Failed')).toBeOnTheScreen();
+
+    activity.mockRejectedValueOnce(new Error('no answer'));
+    await tap('Show older');
+    expect(await screen.findByText('no answer')).toBeOnTheScreen();
+    await tap('Show older');
+    expect(await screen.findByText('Signed out')).toBeOnTheScreen();
+    expect(screen.queryByText('no answer')).toBeNull();
+    expect(activity).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 3, until: now }));
+    expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+
+    const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((options, done) => done(options.options.indexOf('Failed sign-ins')));
+    await tap('What to show: Everything');
+    expect(sheet).toHaveBeenCalled();
+    expect(await screen.findByText('Nothing matches.')).toBeOnTheScreen();
+    expect(activity).toHaveBeenLastCalledWith(expect.objectContaining({ types: ['signin.failed'], offset: 0 }));
+    sheet.mockImplementation((options, done) => done(options.options.indexOf('alex')));
+    await tap('Whose activity: Everyone');
+    await waitFor(() => expect(activity).toHaveBeenLastCalledWith(expect.objectContaining({ user: '1' })));
+
+    activity.mockRejectedValueOnce(new Error('offline'));
+    sheet.mockImplementation((options, done) => done(options.options.indexOf('Everything')));
+    await tap('What to show: Failed sign-ins');
+    expect(await screen.findByText('offline')).toBeOnTheScreen();
+    await tap('Try again');
+    expect(await screen.findByText('Nothing matches.')).toBeOnTheScreen(); // still alex's alone
+    expect(activity).toHaveBeenLastCalledWith(expect.objectContaining({ types: [], user: '1' }));
+    sheet.mockRestore();
+  });
+
   it('offers the password form only after signing in with a password', async () => {
     await open();
     await tap('Settings');

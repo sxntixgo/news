@@ -12,6 +12,7 @@ import { Profile } from './settings/Profile';
 import { Retention } from './settings/Retention';
 import { Server } from './settings/Server';
 import { Stats } from './settings/Stats';
+import { Activity } from './settings/Activity';
 import { Users } from './settings/Users';
 
 const SECTIONS = [
@@ -23,6 +24,7 @@ const SECTIONS = [
   { value: 'llm', label: 'LLM server', sub: 'Model server and models', icon: 'server', admin: true },
   { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
   { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true },
+  { value: 'activity', label: 'Activity', sub: 'Who signed in, and what changed', icon: 'clock', admin: true },
 ] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean }[];
 
 /** The model log is a page of its own, behind LLM server. */
@@ -82,6 +84,7 @@ export function SettingsScreen() {
       {current === 'llm' && <LlmServer onLog={() => router.push('/settings/log')} onChanged={reload} />}
       {current === 'retention' && <Retention onChanged={reload} />}
       {current === 'users' && <Users />}
+      {current === 'activity' && <Activity />}
     </Page>
   );
 }
