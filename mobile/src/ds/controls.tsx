@@ -49,7 +49,7 @@ export function Button({ children, variant = 'secondary', icon, full, large, onP
 }
 
 /** A 44 pt button that is only an icon: `label` is its name. */
-export function IconButton({ icon, label, turned, selected, floating, large, disabled, busy, onPress }: {
+export function IconButton({ icon, label, turned, selected, floating, round, large, disabled, busy, onPress }: {
   icon: IconName;
   label: string;
   turned?: boolean;
@@ -57,6 +57,8 @@ export function IconButton({ icon, label, turned, selected, floating, large, dis
   selected?: boolean;
   /** On its own white card, over a photo or the page. */
   floating?: boolean;
+  /** A circle, for a button in a pill. */
+  round?: boolean;
   large?: boolean;
   disabled?: boolean;
   busy?: boolean;
@@ -71,7 +73,7 @@ export function IconButton({ icon, label, turned, selected, floating, large, dis
       accessibilityState={{ selected, disabled: !!disabled, busy }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.icon, large && styles.iconLarge, { borderRadius: radius.control, opacity: disabled ? 0.35 : 1, backgroundColor: pressed ? colors.hover : rest }]}
+      style={({ pressed }) => [styles.icon, large && styles.iconLarge, { borderRadius: round ? radius.round : radius.control, opacity: disabled ? 0.35 : 1, backgroundColor: pressed ? colors.hover : rest }]}
     >
       {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Icon name={icon} size={large ? 28 : 22} turned={turned} color={selected ? colors.accentText : floating ? colors.text : colors.textMuted} />}
     </Pressable>

@@ -110,7 +110,7 @@ export function Reader({ articleId, sheet, onClose }: {
         </View>
         {article && (
           <View pointerEvents="box-none" style={[styles.rate, { bottom: Math.max(insets.bottom, 16) }]}>
-            <VoteButtons article={article} actions={actions} style={[styles.rateBar, floatShadow(ds), { backgroundColor: colors.surface, borderRadius: radius.tabs }]} />
+            <VoteButtons round article={article} actions={actions} style={[styles.rateBar, floatShadow(ds), { backgroundColor: colors.surface, borderRadius: radius.round }]} />
           </View>
         )}
       </View>
