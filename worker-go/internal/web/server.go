@@ -23,6 +23,8 @@ import (
 	"github.com/sxntixgo/gokit/accounts"
 	"github.com/sxntixgo/gokit/audit"
 	"github.com/sxntixgo/gokit/audit/sqlaudit"
+	"github.com/sxntixgo/gokit/feedback"
+	"github.com/sxntixgo/gokit/feedback/sqlfeedback"
 	"github.com/sxntixgo/gokit/rolemap"
 	"github.com/sxntixgo/gokit/session"
 	"github.com/sxntixgo/gokit/session/sqlstore"
@@ -51,7 +53,12 @@ type Server struct {
 	// feedback is the Feedback button's handler (gokit), made once by feedbackHandler.
 	feedback     http.Handler
 	feedbackOnce sync.Once
-	oidc         *oidcState
+	// fbStore keeps the feedback settings an admin saves (nil without a pool or a usable
+	// FLASK_SECRET_KEY); fbMgr is made from it with feedbackHandler, fbUnavailable says why not.
+	fbStore       *sqlfeedback.Store
+	fbMgr         *feedback.Manager
+	fbUnavailable string
+	oidc          *oidcState
 	// ssoMgr holds the SSO settings an admin saves in the app (gokit ssoconfig);
 	// nil without a pool or without a usable FLASK_SECRET_KEY (ssoUnavailable
 	// says why). OIDC_ISSUER in the environment wins over it, per request.
@@ -81,6 +88,7 @@ func New(pool *pgxpool.Pool, secret string, log *slog.Logger) *Server {
 		s.auditSink = audit.Multi(s.auditStore, audit.NewSlog(log))
 		s.sessions, s.sessStore = newSessions(db, s.auditSink)
 		s.ssoMgr, s.ssoUnavailable = newSSOManager(db, secret, s.auditSink, log)
+		s.fbStore = newFeedbackStore(db, secret)
 		s.gate = newSetupGate(pool, s.auditSink, log)
 	}
 	s.roles = ssoRoles(log)

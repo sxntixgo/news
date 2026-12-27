@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -102,5 +103,119 @@ func TestFeedback(t *testing.T) {
 	}
 	if code := post(s, cookie, ""); code != http.StatusUnauthorized {
 		t.Errorf("account off: %d", code)
+	}
+}
+
+func TestFeedbackSettings(t *testing.T) {
+	var auth string
+	todo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseMultipartForm(1 << 20)
+		auth = r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer todo.Close()
+	const secret = "0123456789abcdef0123456789abcdef-news" // sensitive-ok: test-only app secret
+	const pw = "correct horse battery"
+	db := migratedDB(t)
+	env := map[string]string{"FEEDBACK_URL": todo.URL + "/api/v1/feedback", "FEEDBACK_KEY": "todo_pat_env"}
+	start := func(secret string) *Server {
+		s := New(db, secret, discardLogger())
+		s.Getenv = func(k string) string { return env[k] }
+		return s
+	}
+	s := start(secret)
+	apiPost(t, s, "/api/v1/auth/register", `{"username":"alice","password":"`+pw+`"}`) // the first account is the admin
+	admin := cookieOf(t, s, "alice", pw)
+
+	doc := func(s *Server) map[string]any {
+		rec := apiCall(t, s, http.MethodGet, "/api/v1/settings/feedback", admin, "")
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != 200 {
+			t.Fatalf("GET settings: %d %s", rec.Code, rec.Body)
+		}
+		return out
+	}
+	save := func(s *Server, body string) (int, string) {
+		rec := apiCall(t, s, http.MethodPost, "/api/v1/settings/feedback", admin, body)
+		return rec.Code, rec.Body.String()
+	}
+	send := func(s *Server) int {
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		_ = mw.WriteField("message", "The menu is cut off")
+		_ = mw.Close()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/feedback", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.AddCookie(&http.Cookie{Name: "session", Value: admin})
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if d := doc(s); d["source"] != "env" || d["enabled"] != true || d["key_set"] != true || d["available"] != true || d["key"] != nil {
+		t.Fatalf("from the environment: %v", d)
+	}
+	if code := send(s); code != http.StatusCreated || auth != "Bearer todo_pat_env" {
+		t.Fatalf("env send: %d %q", code, auth)
+	}
+
+	// Off is off: the server refuses, with the environment still set.
+	if code, body := save(s, `{"enabled":false}`); code != 200 || !strings.Contains(body, `"source":"app"`) {
+		t.Fatalf("switch off: %d %s", code, body)
+	}
+	auth = ""
+	if code := send(s); code != http.StatusNotFound || auth != "" {
+		t.Fatalf("sent while off: %d", code)
+	}
+	// A restart keeps it off.
+	if again := start(secret); doc(again)["enabled"] != false || send(again) != http.StatusNotFound {
+		t.Fatal("a restart turned feedback back on")
+	}
+
+	if code, body := save(s, `{"enabled":true,"url":"nope"}`); code != 400 || !strings.Contains(body, "full address") {
+		t.Fatalf("bad URL: %d %s", code, body)
+	}
+	if code, _ := save(s, `{"colour":"red"}`); code != 400 {
+		t.Fatalf("unknown field: %d", code)
+	}
+	if code, body := save(s, `{"enabled":true,"key":"todo_pat_app"}`); code != 200 || strings.Contains(body, "todo_pat_app") {
+		t.Fatalf("switch on with a new key: %d %s", code, body)
+	}
+	if code := send(s); code != http.StatusCreated || auth != "Bearer todo_pat_app" {
+		t.Fatalf("app send: %d %q", code, auth)
+	}
+	var sealed string
+	if err := db.QueryRow(context.Background(), "SELECT key_sealed FROM feedback_settings").Scan(&sealed); err != nil || strings.Contains(sealed, "todo_pat_app") {
+		t.Fatalf("the key is stored as %q (%v)", sealed, err)
+	}
+
+	// Only admins.
+	apiPost(t, s, "/api/v1/auth/register", `{"username":"bob","password":"`+pw+`"}`)
+	if _, err := db.Exec(context.Background(), "UPDATE users SET status = 'active' WHERE username = 'bob'"); err != nil {
+		t.Fatal(err)
+	}
+	if rec := apiCall(t, s, http.MethodGet, "/api/v1/settings/feedback", cookieOf(t, s, "bob", pw), ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("not an admin: %d", rec.Code)
+	}
+
+	// Without a usable FLASK_SECRET_KEY the panel explains and can't save.
+	short := start("short")
+	if d := doc(short); d["available"] != false || !strings.Contains(d["unavailable_reason"].(string), "FLASK_SECRET_KEY") {
+		t.Fatalf("short secret: %v", d)
+	}
+	if code, _ := save(short, `{"enabled":false}`); code != 409 {
+		t.Fatalf("save with a short secret: %d", code)
+	}
+
+	// A table that can't be read: off, and the panel says why.
+	if _, err := db.Exec(context.Background(), "DROP TABLE feedback_settings"); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := save(s, `{"enabled":false}`); code != 500 || strings.Contains(body, "feedback_settings") {
+		t.Fatalf("a failed save: %d %s", code, body)
+	}
+	broken := start(secret)
+	if d := doc(broken); d["available"] != false || !strings.Contains(d["unavailable_reason"].(string), "migrated") || send(broken) != http.StatusNotFound {
+		t.Fatalf("unreadable settings: %v", d)
 	}
 }

@@ -24,6 +24,8 @@ func (s *Server) settingsRoutes(a func(string, string, int, func(*ctx))) {
 	a(post, "/settings/models/recommended", admin, s.modelsRecommended)
 	a(get, "/settings/reader", admin, s.readerGet)
 	a(post, "/settings/reader", admin, s.readerSave)
+	a(get, "/settings/feedback", admin, s.feedbackSettingsGet)
+	a(post, "/settings/feedback", admin, s.feedbackSettingsSave)
 	a(get, "/settings/retention", admin, s.retentionGet)
 	a(post, "/settings/retention", admin, s.retentionSave)
 	a(post, "/settings/retention/prune", admin, s.retentionPrune)

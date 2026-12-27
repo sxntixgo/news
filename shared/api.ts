@@ -282,6 +282,28 @@ export interface SSOSettingsPatch {
   button_label?: string;
 }
 
+/** Settings, Feedback (gokit feedback.View): where the Feedback button sends to. The key never comes back. */
+export interface FeedbackSettings {
+  source: 'env' | 'app' | 'off';
+  enabled: boolean;
+  url: string;
+  key_set: boolean;
+  /** The stored key no longer opens (FLASK_SECRET_KEY changed): enter it again. */
+  key_unreadable?: boolean;
+  updated_at?: string;
+  updated_by?: string;
+  /** False without a usable FLASK_SECRET_KEY: the panel is read-only. */
+  available: boolean;
+  unavailable_reason: string;
+}
+
+export interface FeedbackSettingsPatch {
+  enabled?: boolean;
+  url?: string;
+  /** Omit to keep the stored one; "" removes it. */
+  key?: string;
+}
+
 export interface OllamaSettings {
   host: string;
   port: string;
@@ -1000,6 +1022,14 @@ export class BetterNewsClient {
     return this.request<SSOSettings>('/settings/sso');
   }
 
+  feedbackSettings() {
+    return this.request<FeedbackSettings>('/settings/feedback');
+  }
+
+  saveFeedbackSettings(patch: FeedbackSettingsPatch) {
+    return this.request<FeedbackSettings>('/settings/feedback', { method: 'POST', body: JSON.stringify(patch) });
+  }
+
   saveSSOSettings(patch: SSOSettingsPatch) {
     return this.request<SSOSettings>('/settings/sso', { method: 'POST', body: JSON.stringify(patch) });
   }
@@ -1065,7 +1095,7 @@ export class BetterNewsClient {
     return this.request<RetentionSettings>('/settings/retention');
   }
 
-  /** Whether the server has the Feedback button set up (FEEDBACK_URL and FEEDBACK_KEY). */
+  /** Whether the Feedback button is on (Settings, Feedback; FEEDBACK_URL and FEEDBACK_KEY until an admin saves). */
   async feedbackEnabled() {
     return (await this.request<{ enabled: boolean }>('/feedback')).enabled === true;
   }

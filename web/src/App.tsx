@@ -422,7 +422,7 @@ export default function App() {
   } else if (view === 'log' && isAdmin) page = <CallLog onBack={() => go2('settings', 'server')} />;
   else if (view === 'settings' && me) {
     page = <Settings section={section} me={me} prefs={prefs} onPrefs={changePrefs} go={go2} onSignOut={signOut}
-                     onShortcuts={() => setShowShortcuts(true)} onChanged={reload} onFeedback={feedback.enabled ? feedback.open : undefined} />;
+                     onShortcuts={() => setShowShortcuts(true)} onChanged={reload} onFeedback={feedback.enabled ? feedback.open : undefined} onFeedbackChanged={feedback.recheck} />;
   } else if (twoPanes) {
     page = (
       <div className="panes">

@@ -11,6 +11,7 @@ import { ManageFeeds } from './ManageFeeds';
 import { Profile } from './Profile';
 import { RetentionSettings } from './RetentionSettings';
 import { ServerSettings } from './ServerSettings';
+import { FeedbackSettings } from './FeedbackSettings';
 import { SingleSignOn } from './SingleSignOn';
 
 const SECTIONS = [
@@ -21,6 +22,7 @@ const SECTIONS = [
   { value: 'server', label: 'LLM server', sub: 'Model server and models', icon: 'server', admin: true },
   { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
   { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true },
+  { value: 'feedback', label: 'Feedback', sub: 'Where the Feedback button sends to', icon: 'chat', admin: true },
   { value: 'sso', label: 'Single sign-on', sub: 'Sign in with your own provider', icon: 'link', admin: true },
   { value: 'activity', label: 'Activity', sub: 'Who signed in, and what changed', icon: 'clock', admin: true },
 ] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean; you?: boolean }[];
@@ -44,10 +46,12 @@ interface SettingsProps {
   onChanged: () => void;
   /** Opens the Feedback dialog; absent while the server has no feedback set up. */
   onFeedback?: () => void;
+  /** An admin saved Settings, Feedback: ask the server again whether the button shows. */
+  onFeedbackChanged?: () => void;
 }
 
 /** Tabs on wide screens; on phones a list, and each section is a page. */
-export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcuts, onChanged, onFeedback }: SettingsProps) {
+export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcuts, onChanged, onFeedback, onFeedbackChanged }: SettingsProps) {
   const phone = useShell().mode === 'phone';
   // Hiding a section is not a permission: every endpoint behind these checks again.
   const sections = SECTIONS.filter((s) => !s.admin || me.role === 'admin');
@@ -96,6 +100,7 @@ export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcu
       {current === 'server' && <ServerSettings onLog={() => go('log')} onChanged={onChanged} />}
       {current === 'retention' && <RetentionSettings onChanged={onChanged} />}
       {current === 'users' && <Users />}
+      {current === 'feedback' && <FeedbackSettings onChanged={onFeedbackChanged} />}
       {current === 'sso' && <SingleSignOn />}
       {current === 'activity' && <Activity />}
     </>
