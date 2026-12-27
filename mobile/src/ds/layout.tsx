@@ -34,7 +34,7 @@ export function PageHead({ title, note, count, back, lead, onTitlePress, titleHi
         </Pressable>
       )}
       <View style={styles.head}>
-        {openMenu && !back && <IconButton icon="contents" label="Show sidebar" onPress={openMenu} />}
+        {openMenu && !back && <IconButton icon="sidebar-show" label="Show sidebar" onPress={openMenu} />}
         {lead}
         <Pressable disabled={!onTitlePress} onPress={onTitlePress} accessible={!!onTitlePress} accessibilityRole={onTitlePress ? 'button' : undefined}
                    accessibilityLabel={onTitlePress ? (count ? `${title}, ${count}` : title) : undefined} accessibilityHint={titleHint}

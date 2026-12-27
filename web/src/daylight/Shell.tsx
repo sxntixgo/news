@@ -113,7 +113,7 @@ export function Shell(props: ShellProps) {
     <>
       <div className="dl-appname">
         <AppIcon app={app} /><span>{APPS.find((a) => a.id === app)!.name}</span>
-        {mode === "desktop" && <button type="button" className="dl-iconbtn" aria-label="Hide sidebar" title="Hide sidebar" onClick={() => setHidden(true)}><Icon name="contents" /></button>}
+        {mode === "desktop" && <button type="button" className="dl-iconbtn" aria-label="Hide sidebar" title="Hide sidebar" onClick={() => setHidden(true)}><Icon name="sidebar-hide" /></button>}
       </div>
       {nav.map((item) => ("node" in item ? <Fragment key={item.key}>{item.node}</Fragment> : row(item)))}
       {groups.map((g) => (
@@ -209,7 +209,7 @@ export function SidebarButton() {
   const { mode, sidebarHidden, openSidebar } = useShell();
   if (mode !== "tablet" && !sidebarHidden) return null;
   const label = sidebarHidden ? "Show sidebar" : "Open sidebar";
-  return <button type="button" className="dl-iconbtn" aria-label={label} title={label} onClick={openSidebar}><Icon name="contents" /></button>;
+  return <button type="button" className="dl-iconbtn" aria-label={label} title={label} onClick={openSidebar}><Icon name="sidebar-show" /></button>;
 }
 
 /** Page title, after the app icon on phones; on tablets, and on desktops that hid it, a button opens the sidebar. */

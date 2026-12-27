@@ -30,6 +30,8 @@ const ICONS = {
   search: require('./icons/search.png'),
   server: require('./icons/server.png'),
   settings: require('./icons/settings.png'),
+  'sidebar-hide': require('./icons/sidebar-hide.png'),
+  'sidebar-show': require('./icons/sidebar-show.png'),
   share: require('./icons/share.png'),
   shield: require('./icons/shield.png'),
   trash: require('./icons/trash.png'),
