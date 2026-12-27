@@ -18,19 +18,19 @@ import { Activity } from './settings/Activity';
 import { Users } from './settings/Users';
 
 const SECTIONS = [
-  { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false },
-  { value: 'view', label: 'View', sub: 'Photos, tags, score, sorting, text size, theme', icon: 'eye', admin: false },
-  { value: 'feeds', label: 'Feeds', sub: 'Add them, sort into folders', icon: 'feeds', admin: false },
-  { value: 'server', label: 'Server', sub: 'Where this app gets the news', icon: 'open', admin: false },
-  { value: 'stats', label: 'Your stats', sub: 'How well the scores match what you like', icon: 'bars', admin: true },
-  { value: 'llm', label: 'LLM server', sub: 'Model server and models', icon: 'server', admin: true },
-  { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true },
-  { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true },
-  { value: 'activity', label: 'Activity', sub: 'Who signed in, and what changed', icon: 'clock', admin: true },
-] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean }[];
+  { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false, group: 'you' },
+  { value: 'stats', label: 'Your stats', sub: 'How well the scores match what you like', icon: 'bars', admin: true, group: 'you' },
+  { value: 'view', label: 'View', sub: 'Photos, tags, score, sorting, text size, theme', icon: 'eye', admin: false, group: 'app' },
+  { value: 'feeds', label: 'Feeds', sub: 'Add them, sort into folders', icon: 'feeds', admin: false, group: 'app' },
+  { value: 'server', label: 'Server', sub: 'Where this app gets the news', icon: 'open', admin: false, group: 'app' },
+  { value: 'llm', label: 'LLM server', sub: 'Model server and models', icon: 'server', admin: true, group: 'admin' },
+  { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true, group: 'admin' },
+  { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true, group: 'admin' },
+  { value: 'activity', label: 'Activity', sub: 'Who signed in, and what changed', icon: 'clock', admin: true, group: 'admin' },
+] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean; group: 'you' | 'app' | 'admin' }[];
 
-/** Yours (profile, password, devices, your stats) apart from the app's: the two groups of the list. */
-const YOURS: ReadonlySet<string> = new Set(['profile', 'stats']);
+/** The phone's list in three groups: yours, this app's for you, and what only an admin changes for everyone. */
+const GROUPS = [['you', 'You'], ['app', 'App settings'], ['admin', 'Admin settings']] as const;
 
 /** The model log is a page of its own, behind LLM server; so is Feedback, below the sections. */
 type SettingsPage = (typeof SECTIONS)[number]['value'] | 'log' | 'feedback';
@@ -68,11 +68,11 @@ export function SettingsScreen() {
     return (
       <Page>
         <PageHead title="Settings" />
-        {([['You', true], ['App', false]] as const).map(([title, yours]) => (
-          <View key={title} style={styles.group}>
+        {GROUPS.filter(([group]) => sections.some((s) => s.group === group)).map(([group, title]) => (
+          <View key={group} style={styles.group}>
             <Text accessibilityRole="header" style={[type.phoneSmall, styles.groupTitle, { color: colors.textMuted }]}>{title}</Text>
             <Card style={styles.list}>
-              {sections.filter((s) => YOURS.has(s.value) === yours).map((s, i) => (
+              {sections.filter((s) => s.group === group).map((s, i) => (
                 <LinkRow key={s.value} icon={s.icon} label={s.label} hint={s.sub} first={i === 0} onPress={() => router.push(`/settings/${s.value}`)} />
               ))}
             </Card>

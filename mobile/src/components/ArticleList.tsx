@@ -40,6 +40,7 @@ export function ArticleList({ list, actions, feedName, openId, query, onOpen, on
     </SwipeRow>
   ), [actions, feedName, openId, last, onOpen, onDismiss, onTopic]);
 
+  const showReadButton = list.canShowRead && !list.showingRead ? <Button icon="allread" onPress={list.showRead}>Show read articles</Button> : undefined;
   let instead: ReactElement | null = null;
   if (list.loading) instead = <Card><Loading rows={9} height={24} /></Card>;
   else if (articles.length === 0) {
@@ -47,7 +48,7 @@ export function ArticleList({ list, actions, feedName, openId, query, onOpen, on
       <Card>
         {list.error ? <Note tone="error" title="Could not load the articles." action={<Button onPress={onRefresh}>Try again</Button>}>{list.error}</Note>
           : query ? <Empty icon="search" title="Nothing found">{`No article matches "${query}".`}</Empty>
-          : <Empty icon="paper" title="Nothing to read">New articles show up here. Pull down to check again.</Empty>}
+          : <Empty icon="paper" title="Nothing to read" action={showReadButton}>New articles show up here. Pull down to check again.</Empty>}
       </Card>
     );
   }
@@ -82,7 +83,7 @@ export function ArticleList({ list, actions, feedName, openId, query, onOpen, on
             <View style={styles.footer}>
               {list.loadingMore ? <ActivityIndicator color={colors.textMuted} />
                 : list.error ? <Note tone="error" title="Could not load more." action={<Button onPress={list.loadMore}>Try again</Button>}>{list.error}</Note>
-                : list.atEnd ? <Text style={[type.phoneSmall, { color: colors.textMuted }]}>That is everything.</Text> : null}
+                : list.atEnd ? (showReadButton ?? <Text style={[type.phoneSmall, { color: colors.textMuted }]}>That is everything.</Text>) : null}
             </View>
           )
         }

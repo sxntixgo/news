@@ -90,7 +90,7 @@ async function open({ client = fakeClient(), me = ADMIN, size = [402, 874] as [n
 const tap = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 const answer = (alert: jest.SpyInstance, text: string) => act(async () => alert.mock.calls.at(-1)[2].find((b: { text: string }) => b.text === text).onPress());
 
-beforeEach(() => { jest.restoreAllMocks(); setPreference('theme', 'system'); setPreference('tags', 'off'); setPreference('score', 'on'); setPreference('textSize', 'normal'); });
+beforeEach(() => { jest.restoreAllMocks(); setPreference('theme', 'system'); setPreference('tags', 'off'); setPreference('score', 'on'); setPreference('textSize', 'normal'); setPreference('density', 'comfortable'); setPreference('photos', 'on'); });
 
 describe('the list on a phone', () => {
   it('names the list and its count, and says what the score is', async () => {
@@ -297,6 +297,57 @@ describe('getting around on a phone', () => {
     expect(await screen.findByRole('button', { name: 'Tech Daily, 16 unread' })).toBeOnTheScreen();
   });
 
+  it('puts the feed and the buttons beside the photo when compact with smaller text', async () => {
+    const client = fakeClient({ articles: jest.fn(async () => ({ articles: [article(1, 'A new park', { thumbnail_url: 'https://example.com/1.jpg' })], next_offset: null, diagnosis: null })) });
+    setPreference('density', 'compact');
+    setPreference('textSize', 'small');
+    await open({ client });
+    await screen.findByText('A new park');
+    expect(screen.getByTestId('row-tight')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'A new park, 93 match, Tech Daily' })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('row-photo', { includeHiddenElements: true }));
+    await waitFor(() => expect(client.article).toHaveBeenCalledWith(1));
+  });
+
+  it('keeps the feed and the buttons under the photo at Normal text', async () => {
+    const client = fakeClient({ articles: jest.fn(async () => ({ articles: [article(1, 'A new park', { thumbnail_url: 'https://example.com/1.jpg' })], next_offset: null, diagnosis: null })) });
+    setPreference('density', 'compact');
+    await open({ client });
+    await screen.findByText('A new park');
+    expect(screen.queryByTestId('row-tight')).toBeNull();
+  });
+
+  it('goes on with the read articles, ten at a time, after the unread ones', async () => {
+    const read = { ...state, read: true, dismissed: true };
+    const articles = jest.fn(async (q: Record<string, unknown>) => {
+      if (!q.dismissed) return { articles: ARTICLES, next_offset: null, diagnosis: null };
+      return q.offset === 0
+        ? { articles: [article(7, 'Read before', { state: read })], next_offset: 10, diagnosis: null }
+        : { articles: [article(8, 'Read long ago', { state: read })], next_offset: null, diagnosis: null };
+    });
+    const client = fakeClient({ articles });
+    await open({ client });
+    await screen.findByText('A new park');
+    await tap('Show read articles');
+    expect(await screen.findByText('Read before')).toBeOnTheScreen();
+    expect(articles).toHaveBeenLastCalledWith(expect.objectContaining({ dismissed: true, offset: 0, limit: 10 }));
+    await act(async () => { screen.getByTestId('article-list').props.onEndReached(); });
+    expect(await screen.findByText('Read long ago')).toBeOnTheScreen();
+    expect(screen.getByText('That is everything.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Show read articles' })).toBeNull();
+  });
+
+  it('offers the read articles of the folder when nothing is left to read there', async () => {
+    const articles = jest.fn(async (q: Record<string, unknown>) => ({ articles: q.dismissed ? [article(7, 'Read before', { state: { ...state, read: true } })] : [], next_offset: null, diagnosis: null }));
+    await open({ client: fakeClient({ articles }) });
+    await tap(/^All feeds, 19$/);
+    await fireEvent.press(await screen.findByRole('button', { name: /^Tech, / }));
+    expect(await screen.findByText('Nothing to read')).toBeOnTheScreen();
+    await tap('Show read articles');
+    expect(await screen.findByText('Read before')).toBeOnTheScreen();
+    expect(articles).toHaveBeenLastCalledWith(expect.objectContaining({ dismissed: true, folder: 5, limit: 10 }));
+  });
+
   it('sizes the list titles by Text size', async () => {
     setPreference('textSize', 'large');
     await open();
@@ -327,6 +378,9 @@ describe('getting around on a phone', () => {
     expect(screen.queryByRole('button', { name: 'Your stats' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Users' })).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('header', { name: 'You' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'App settings' })).toBeOnTheScreen();
+    expect(screen.queryByRole('header', { name: 'Admin settings' })).toBeNull();
     await tap('View');
     await fireEvent.press(screen.getByRole('radio', { name: 'Dark' }));
     expect(screen.getByText('Photo side')).toHaveStyle({ color: theme('news', 'dark').colors.text });

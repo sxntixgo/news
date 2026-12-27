@@ -9,6 +9,8 @@ import type { Sort } from '../preferences';
 import type { MergeArticle } from './useArticleActions';
 
 const PAGE_SIZE = 30;
+/** Read articles come after the unread ones, a few at a time: they are what you already saw. */
+export const READ_PAGE_SIZE = 10;
 
 export interface ArticleListState {
   articles: Article[];
@@ -24,6 +26,12 @@ export interface ArticleListState {
   /** Page one again in the background: no spinner, and a failure leaves the list as it is. */
   refreshQuietly: () => void;
   loadMore: () => void;
+  /** Whether this list can go on with what was read: all feeds, a feed or a folder, not a search. */
+  canShowRead: boolean;
+  /** The read articles are being shown under the unread ones. */
+  showingRead: boolean;
+  /** Go on under the unread articles with the read ones, newest first, page by page. */
+  showRead: () => void;
   merge: MergeArticle;
 }
 
@@ -51,30 +59,40 @@ export function useArticles(
   const [error, setError] = useState<string | null>(null);
 
   const [keptAt, setKeptAt] = useState<number | null>(null);
+  const [showingRead, setShowingRead] = useState(false);
+  const canShowRead = search === undefined && ['all', 'feed', 'folder'].includes(selection.base.kind);
 
   const nextOffset = useRef<number | null>(0);
+  /** Past the unread articles: `more` pages through the read ones (their own offsets). */
+  const inRead = useRef(false);
   // The newest load wins: picking another list while one still loads must show the picked one.
   const running = useRef<symbol | null>(null);
 
   const load = useCallback(
-    async (mode: 'first' | 'refresh' | 'more' | 'quiet') => {
-      if (running.current && (mode === 'more' || mode === 'quiet')) return;
-      const offset = mode === 'more' ? nextOffset.current : 0;
+    async (mode: 'first' | 'refresh' | 'more' | 'quiet' | 'read') => {
+      if (running.current && (mode === 'more' || mode === 'quiet' || mode === 'read')) return;
+      if (mode === 'read') { inRead.current = true; nextOffset.current = 0; }
+      const read = inRead.current && (mode === 'more' || mode === 'read');
+      const offset = mode === 'more' || mode === 'read' ? nextOffset.current : 0;
       if (offset === null) return; // already at the end
 
       /** The search's answer is capped by the server: there is no next page. */
       const ask = async (): Promise<{ articles: Article[]; next_offset: number | null }> => {
+        if (read) return client.articles(selectionQuery({ ...selection, base: { kind: 'read', ...(selection.base.kind === 'feed' ? { feed: selection.base.id } : {}) } },
+          { sort, offset, limit: READ_PAGE_SIZE, ...(selection.base.kind === 'folder' ? { folder: selection.base.id } : {}) }));
         if (search === undefined) return client.articles(selectionQuery(selection, { sort, offset, limit: PAGE_SIZE }));
         return { articles: search ? (await client.search(search)).articles : [], next_offset: null };
       };
 
       // The list the app opens with is the one worth keeping.
-      const home = search === undefined && mode !== 'more' && selection.base.kind === 'all' && !selection.topic;
+      const home = search === undefined && mode !== 'more' && mode !== 'read' && selection.base.kind === 'all' && !selection.topic;
+      if (mode !== 'more' && mode !== 'read') { inRead.current = false; setShowingRead(false); }
+      if (mode === 'read') setShowingRead(true);
 
       const me = Symbol(mode);
       running.current = me;
       if (mode !== 'quiet') {
-        setPhase(mode);
+        setPhase(mode === 'read' ? 'more' : mode);
         setError(null);
       }
       try {
@@ -84,7 +102,7 @@ export function useArticles(
         setAtEnd(page.next_offset === null);
         setKeptAt(null);
         if (home) void keepLast({ articles: page.articles, at: Date.now() });
-        setArticles((prev) => (mode === 'more' ? append(prev, page.articles) : page.articles));
+        setArticles((prev) => (mode === 'more' || mode === 'read' ? append(prev, page.articles) : page.articles));
       } catch (e: unknown) {
         if (running.current !== me || isAuthFailure(e) || mode === 'quiet') return;
         const last = home && isNetworkError(e) ? readLast() : null;
@@ -108,9 +126,10 @@ export function useArticles(
   const refresh = useCallback(() => { void load('refresh'); }, [load]);
   const refreshQuietly = useCallback(() => { void load('quiet'); }, [load]);
   const loadMore = useCallback(() => { void load('more'); }, [load]);
+  const showRead = useCallback(() => { void load('read'); }, [load]);
   const merge = useCallback<MergeArticle>((id, patch) => {
     setArticles((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   }, []);
 
-  return { articles, loading: phase === 'first', refreshing: phase === 'refresh', loadingMore: phase === 'more', atEnd, error, keptAt, refresh, refreshQuietly, loadMore, merge };
+  return { articles, loading: phase === 'first', refreshing: phase === 'refresh', loadingMore: phase === 'more', atEnd, error, keptAt, refresh, refreshQuietly, loadMore, canShowRead, showingRead, showRead, merge };
 }

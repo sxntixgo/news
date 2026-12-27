@@ -15,7 +15,7 @@ import { SingleSignOn } from './SingleSignOn';
 
 const SECTIONS = [
   { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false, you: true },
-  { value: 'view', label: 'View', sub: 'Photos, tags, sorting, theme', icon: 'eye', admin: false },
+  { value: 'view', label: 'View', sub: 'Photos, tags, sorting, text size, theme', icon: 'eye', admin: false },
   { value: 'feeds', label: 'Feeds', sub: 'Add, sort into folders, import', icon: 'feeds', admin: false },
   { value: 'stats', label: 'Your stats', sub: 'How well the scores match what you like', icon: 'bars', admin: true, you: true },
   { value: 'server', label: 'LLM server', sub: 'Model server and models', icon: 'server', admin: true },
@@ -27,6 +27,10 @@ const SECTIONS = [
 
 /** Yours (the account menu's Profile) or the app's (Settings): which group a section is in. */
 export const isYours = (section: string | undefined) => SECTIONS.some((s) => s.value === section && 'you' in s);
+
+/** The phone's list in three groups: yours, this app's for you, and what only an admin changes for everyone. */
+const GROUPS = ['You', 'App settings', 'Admin settings'] as const;
+const groupOf = (s: (typeof SECTIONS)[number]) => ('you' in s ? 'You' : s.admin ? 'Admin settings' : 'App settings');
 
 interface SettingsProps {
   section?: string;
@@ -53,11 +57,11 @@ export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcu
     return (
       <>
         <PageHead title="Settings" />
-        {([['You', true], ['App', false]] as const).map(([title, yours]) => (
+        {GROUPS.filter((title) => sections.some((s) => groupOf(s) === title)).map((title) => (
           <section key={title} aria-label={title}>
             <h2 className="dl-navhead">{title}</h2>
             <div className="dl-card settingslist">
-              {sections.filter((s) => isYours(s.value) === yours).map((s) => (
+              {sections.filter((s) => groupOf(s) === title).map((s) => (
                 <button type="button" className="dl-row" key={s.value} onClick={() => go('settings', s.value)}>
                   <Icon name={s.icon} />
                   <span className="grow"><b>{s.label}</b><small>{s.sub}</small></span>

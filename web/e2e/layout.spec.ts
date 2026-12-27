@@ -192,6 +192,9 @@ test.describe('on a phone', () => {
   test('settings are a list, and each section is a page', async ({ page }) => {
     await page.locator('.dl-phonebar').getByRole('link', { name: 'Settings' }).click();
     await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(page.locator('.dl-navhead')).toHaveText(['You', 'App settings', 'Admin settings']);
+    await expect(page.getByRole('region', { name: 'Admin settings' }).getByRole('button', { name: /^Users/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'App settings' }).getByRole('button', { name: /^Feeds/ })).toBeVisible();
     await page.getByRole('button', { name: /^Users/ }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Users');
     await page.getByRole('button', { name: 'Back to Settings' }).click();
