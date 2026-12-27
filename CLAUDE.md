@@ -123,6 +123,7 @@ See `.env.example`. Copy to `.env` before first run. Required vars:
 - `SCORING_MODEL` / `SUMMARY_MODEL` — default `llama3.2:3b`, overridable via Settings (per-job registry wins).
 - `SCORE_THRESHOLD` — float 0-1, default `0.35`
 - `ARCHIVE_URL` — default `https://web.archive.org`; `off` skips the archive rung of extraction.
+- `BLUESKY_API` — default `https://public.api.bsky.app`: a Bluesky post is read there, with the article it links to; `off` reads posts from the feed alone.
 - `POLL_INTERVAL_MINUTES` — default `30`. Also: `SCORING_SNIPPET_CHARS` (2000), `SCORING_BATCH_SIZE` (8), `LOG_FORMAT=json`, `WEB_DIR`, `STATIC_DIR` (default `static`).
 - `FLASK_SECRET_KEY` — set to a random string. The name is historical: sessions are server-side rows since 2026-12-23 (gokit); the key now seals the SSO client secret saved in the app and the short-lived SSO flow cookie (`news_oidc`, key HMAC-SHA256(secret, "news-oidc-flow")).
 

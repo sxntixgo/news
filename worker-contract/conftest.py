@@ -152,7 +152,7 @@ def run_worker(db_url, web):
         assert raw, "set NEWS_WORKER_CMD to a command that runs one worker cycle and exits"
         cmd = shlex.split(raw) + list(args or [])
         # ARCHIVE_URL: the fake site is the archive too, so no test ever reaches the real one.
-        env = {**os.environ, "DATABASE_URL": db_url, "OLLAMA_HOST": web.base, "ARCHIVE_URL": web.base,
+        env = {**os.environ, "DATABASE_URL": db_url, "OLLAMA_HOST": web.base, "ARCHIVE_URL": web.base, "BLUESKY_API": web.base,
                "FLASK_SECRET_KEY": "worker-contract", "OLLAMA_TIMEOUT": "10",
                **(extra_env or {})}
         proc = subprocess.run(cmd, cwd=REPO / "worker-go", env=env, capture_output=True, text=True, timeout=timeout)

@@ -46,6 +46,9 @@ type Config struct {
 	// ArchiveURL is where a page the site refuses to serve is looked up (the Wayback
 	// Machine); "off" never asks.
 	ArchiveURL string
+	// BlueskyAPI is where a Bluesky post, and the article it links to, is looked up (the
+	// public AppView); "off" reads posts from the feed alone.
+	BlueskyAPI string
 }
 
 // Load resolves a Config from an environment lookup (os.Getenv in FromEnv). An
@@ -58,9 +61,13 @@ func Load(getenv func(string) string) (Config, error) {
 		SummaryModel: str(getenv, "SUMMARY_MODEL", "llama3.2:3b"),
 		LogFormat:    str(getenv, "LOG_FORMAT", ""),
 		ArchiveURL:   str(getenv, "ARCHIVE_URL", "https://web.archive.org"),
+		BlueskyAPI:   str(getenv, "BLUESKY_API", "https://public.api.bsky.app"),
 	}
 	if cfg.ArchiveURL == "off" {
 		cfg.ArchiveURL = ""
+	}
+	if cfg.BlueskyAPI == "off" {
+		cfg.BlueskyAPI = ""
 	}
 
 	var err error

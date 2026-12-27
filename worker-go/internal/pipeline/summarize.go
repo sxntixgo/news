@@ -43,6 +43,7 @@ func (r *Runner) extractBody(ctx context.Context, a scoredArticle) (string, stri
 	if f == nil {
 		f = extract.NewFetcher(r.Log)
 		f.Archive = r.Cfg.ArchiveURL
+		f.Bluesky = r.Cfg.BlueskyAPI
 	}
 	return f.Extract(ctx, a.URL, deref(a.FeedContent), deref(a.Snippet))
 }

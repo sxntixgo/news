@@ -76,6 +76,7 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | `SCORE_THRESHOLD` | `0.35` | Articles below this score are hidden |
 | `POLL_INTERVAL_MINUTES` | `30` | How often feeds are polled |
 | `ARCHIVE_URL` | `https://web.archive.org` | Where a page the site refuses to serve the worker (a bot wall) is read from instead: the Wayback Machine's latest copy. `off` never asks |
+| `BLUESKY_API` | `https://public.api.bsky.app` | Where a Bluesky post is read (its page needs JavaScript), with the article it links to. `off` reads posts from the feed alone |
 | `FLASK_SECRET_KEY` | — | **Set this to a random string** (name kept for compatibility; it seals the SSO client secret saved in the app and the short-lived SSO flow cookie — sessions themselves are server-side rows) |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | — | Single sign-on, until an admin saves it in the app (Settings → Single sign-on) |
 | `FEEDBACK_URL`, `FEEDBACK_KEY` | — | The Feedback button: a todo app's `…/api/v1/feedback` and a todo API token with only *Feedback: Send*. What people write (with up to three screenshots) becomes a task in that todo app's Feedback list; the key stays on the server. Either empty hides the button |

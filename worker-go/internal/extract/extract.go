@@ -44,8 +44,8 @@ var (
 	blanksRE    = regexp.MustCompile(`[ \t]+`)
 	originRE    = regexp.MustCompile(`^(https?://[^/]+).*$`)
 	// A Bluesky post's page is an app that needs JavaScript: without it, all there is to read is
-	// the notice saying so. The post itself is the feed's text.
-	appOnlyRE = regexp.MustCompile(`^https://bsky\.app/profile/[^/]+/post/[^/?#]+`)
+	// the notice saying so. The post is read from the API (bluesky.go), else from the feed.
+	appOnlyRE = regexp.MustCompile(`^https://bsky\.app/profile/([^/]+)/post/([^/?#]+)`)
 )
 
 // Fetcher does the HTTP; a field so tests can count requests without a server.
@@ -55,6 +55,9 @@ type Fetcher struct {
 	// Archive is the Wayback Machine's base URL, asked for its latest copy of a page the
 	// site itself would not give (a bot wall answers 403 or a challenge page). "" skips it.
 	Archive string
+	// Bluesky is the AT Protocol API a Bluesky post is read through (the public AppView).
+	// "" reads posts from the feed alone.
+	Bluesky string
 }
 
 // archiveLatest is a Wayback timestamp past any capture: it redirects to the newest one,
@@ -178,6 +181,9 @@ func withEmbeds(text, html string) string {
 func (f *Fetcher) Extract(ctx context.Context, pageURL, feedContent, rawSnippet string) (string, string, string) {
 	og := ""
 	if appOnlyRE.MatchString(pageURL) {
+		if text, og, source, ok := f.blueskyExtract(ctx, pageURL); ok {
+			return text, og, source
+		}
 		return fromFeed(feedContent, rawSnippet, og)
 	}
 	html := f.fetch(ctx, pageURL, BotUA, "")

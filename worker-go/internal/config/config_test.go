@@ -27,6 +27,7 @@ func TestDefaultsMatchPython(t *testing.T) {
 		SummaryModel:        "llama3.2:3b",
 		LogFormat:           "",
 		ArchiveURL:          "https://web.archive.org",
+		BlueskyAPI:          "https://public.api.bsky.app",
 	}
 	if cfg != want {
 		t.Errorf("defaults:\n got %+v\nwant %+v", cfg, want)
@@ -112,11 +113,11 @@ func TestInvalidValueNamesTheVariable(t *testing.T) {
 }
 
 func TestArchiveOffAsksNoArchive(t *testing.T) {
-	cfg, err := Load(env(map[string]string{"ARCHIVE_URL": "off"}))
+	cfg, err := Load(env(map[string]string{"ARCHIVE_URL": "off", "BLUESKY_API": "off"}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.ArchiveURL != "" {
-		t.Errorf("ArchiveURL = %q, want none", cfg.ArchiveURL)
+	if cfg.ArchiveURL != "" || cfg.BlueskyAPI != "" {
+		t.Errorf("ArchiveURL, BlueskyAPI = %q, %q, want none", cfg.ArchiveURL, cfg.BlueskyAPI)
 	}
 }
