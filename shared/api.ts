@@ -105,6 +105,8 @@ export interface Feed {
   unread: number;
   hidden: number;
   saved: number;
+  /** Marked read (dismissed), in the Read list. Optional: a server before it says nothing. */
+  read?: number;
   paused: boolean;
   tags: string[];
   /** The folder it is filed in, or null. */
@@ -131,6 +133,8 @@ export interface FeedList {
   unread: number;
   saved: number;
   hidden: number;
+  /** Everything in Read. Optional: a server before it says nothing. */
+  read?: number;
 }
 
 export interface Topic {

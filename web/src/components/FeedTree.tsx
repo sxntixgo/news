@@ -109,6 +109,14 @@ export function KeptRows({ feeds, filter, onChoose }: TreeProps) {
               onClick={() => onChoose({ hidden: true })}>
         <Icon name="eyeoff" /><span>Hidden</span>{!!feeds?.hidden && <small>{feeds.hidden}</small>}
       </button>
+      <button type="button" className="dl-nav" aria-current={filter?.dismissed && filter.feed === undefined ? 'page' : undefined}
+              onClick={() => onChoose({ dismissed: true })}>
+        <Icon name="allread" /><span>Read</span>{!!feeds?.read && <small>{feeds.read}</small>}
+      </button>
+      {filter?.dismissed && (feeds?.feeds ?? []).filter((f) => (f.read ?? 1) > 0).map((f) => (
+        <FeedRow key={f.id} nested label={f.title} count={f.read ?? 0} current={filter.feed === f.id}
+                 onClick={() => onChoose({ dismissed: true, feed: f.id })} />
+      ))}
       {filter?.hidden && (feeds?.feeds ?? []).filter((f) => f.hidden > 0).map((f) => (
         <FeedRow key={f.id} nested label={f.title} count={f.hidden} current={filter.feed === f.id}
                  onClick={() => onChoose({ hidden: true, feed: f.id })} />

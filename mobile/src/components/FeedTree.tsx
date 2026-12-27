@@ -117,6 +117,10 @@ export function KeptRows({ feeds, base, onSelect }: TreeProps) {
       {base?.kind === 'hidden' && (feeds?.feeds ?? []).filter((f) => f.hidden > 0).map((f) => (
         <NavRow key={f.id} nested label={f.title} count={f.hidden} unit="hidden" selected={base.feed === f.id} onPress={() => onSelect({ kind: 'hidden', feed: f.id })} />
       ))}
+      <NavRow icon="allread" label="Read" count={feeds?.read} unit="read" selected={base?.kind === 'read' && base.feed === undefined} onPress={() => onSelect({ kind: 'read' })} />
+      {base?.kind === 'read' && (feeds?.feeds ?? []).filter((f) => (f.read ?? 1) > 0).map((f) => (
+        <NavRow key={f.id} nested label={f.title} count={f.read} unit="read" selected={base.feed === f.id} onPress={() => onSelect({ kind: 'read', feed: f.id })} />
+      ))}
     </View>
   );
 }

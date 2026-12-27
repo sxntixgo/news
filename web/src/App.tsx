@@ -116,8 +116,8 @@ export default function App() {
   const [online, setOnline] = useState(true);
   useEffect(() => watchConnectivity(setOnline), []);
 
-  const { feed, folder, saved, hidden, topic } = filter;
-  const query = { feed, folder, saved, hidden, topic, sort: prefs.sort, limit: 50, reloads } as ListQuery & { reloads: number };
+  const { feed, folder, saved, hidden, dismissed, topic } = filter;
+  const query = { feed, folder, saved, hidden, dismissed, topic, sort: prefs.sort, limit: 50, reloads } as ListQuery & { reloads: number };
   const { articles, diagnosis, loading, error, loadMore, refreshQuietly, hasMore, patch } = useArticles(query, signedIn === true, search);
 
   /**
@@ -127,7 +127,7 @@ export default function App() {
   const [showDismissed, setShowDismissed] = useState(false);
   const pile = useArticles({ ...query, dismissed: true }, signedIn === true && showDismissed, '');
   // Search, Hidden and Saved are each their own answer to what to look at; Saved already holds dismissed ones.
-  const offersDismissed = !search && !hidden && !saved;
+  const offersDismissed = !search && !hidden && !saved && !dismissed;
   const patchPile = pile.patch;
   // An article can be in either list, so both get the update: `patch` ignores ids it does not hold.
   const patchBoth = useCallback((a: Article) => { patch(a); patchPile(a); }, [patch, patchPile]);
@@ -269,6 +269,7 @@ export default function App() {
     { id: 'all', label: 'Go to all feeds', run: () => choose({}) },
     { id: 'saved', label: 'Go to saved articles', run: () => choose({ saved: true }) },
     { id: 'hidden', label: 'Go to hidden articles', run: () => choose({ hidden: true }) },
+    { id: 'read', label: 'Go to read articles', run: () => choose({ dismissed: true }) },
     { id: 'search', label: 'Search articles', run: openSearch },
     { id: 'sort-date', label: 'Sort by date', run: () => changePrefs({ sort: 'date' }) },
     { id: 'sort-score', label: 'Sort by score', run: () => changePrefs({ sort: 'score' }) },
@@ -358,7 +359,7 @@ export default function App() {
       </button>
       )}
       {/* It marks the open list, not the results of a search, so it rests while searching. */}
-      <button type="button" className="dl-iconbtn" aria-label="Mark all read" title="Mark all read" disabled={!!search} onClick={() => void markAllRead()}>
+      <button type="button" className="dl-iconbtn" aria-label="Mark all read" title="Mark all read" disabled={!!search || !!dismissed} onClick={() => void markAllRead()}>
         <Icon name="allread" />
       </button>
     </div>
@@ -401,12 +402,12 @@ export default function App() {
         {/* Only once the unread ones have run out: more of what you dealt with must not be in the way. */}
         {offersDismissed && !hasMore && !loading && !error && (showDismissed ? (
           <>
-            <h2 className="pile">Dismissed</h2>
+            <h2 className="pile">Read</h2>
             {pile.articles.map((a) => card(a))}
             {pile.loading && <Loading rows={1} height={96} />}
-            {!pile.loading && pile.articles.length === 0 && <p className="dl-muted pilenote">No dismissed articles.</p>}
+            {!pile.loading && pile.articles.length === 0 && <p className="dl-muted pilenote">No read articles.</p>}
           </>
-        ) : <button type="button" className="dl-btn pilebtn" onClick={() => setShowDismissed(true)}>Show dismissed articles</button>)}
+        ) : <button type="button" className="dl-btn pilebtn" onClick={() => setShowDismissed(true)}>Show read articles</button>)}
         <div ref={sentinel} />
       </div>
     </>

@@ -80,29 +80,30 @@ func (s *Server) sidebar(c *ctx) {
 	rows, err := s.DB.Query(ctx, `SELECT f.id, COALESCE(f.title, f.url), f.paused, f.tags, f.folder_id,
 		SUM(CASE WHEN a.status = 'summarized' AND s.read_at IS NULL AND s.dismissed_at IS NULL THEN 1 ELSE 0 END)::int,
 		SUM(CASE WHEN a.status = 'hidden' AND s.dismissed_at IS NULL THEN 1 ELSE 0 END)::int,
-		SUM(CASE WHEN s.saved_at IS NOT NULL THEN 1 ELSE 0 END)::int
+		SUM(CASE WHEN s.saved_at IS NOT NULL THEN 1 ELSE 0 END)::int,
+		SUM(CASE WHEN a.status = 'summarized' AND s.dismissed_at IS NOT NULL THEN 1 ELSE 0 END)::int
 		FROM feeds f LEFT JOIN articles a ON a.feed_id = f.id
 		LEFT JOIN user_article_state s ON s.article_id = a.id AND s.user_id = $1
 		GROUP BY f.id ORDER BY COALESCE(f.title, f.url)`, c.userID)
 	must(err)
 	feeds := []map[string]any{}
-	var unread, hidden, saved int64
+	var unread, hidden, saved, read int64
 	for rows.Next() {
 		var id int64
 		var title string
 		var paused *bool
 		var tags *string
 		var folder *int64
-		var u, h, sv *int64
-		must(rows.Scan(&id, &title, &paused, &tags, &folder, &u, &h, &sv))
+		var u, h, sv, rd *int64
+		must(rows.Scan(&id, &title, &paused, &tags, &folder, &u, &h, &sv, &rd))
 		n := func(p *int64) int64 {
 			if p == nil {
 				return 0
 			}
 			return *p
 		}
-		unread, hidden, saved = unread+n(u), hidden+n(h), saved+n(sv)
-		feeds = append(feeds, map[string]any{"id": id, "title": title, "unread": n(u), "hidden": n(h), "saved": n(sv),
+		unread, hidden, saved, read = unread+n(u), hidden+n(h), saved+n(sv), read+n(rd)
+		feeds = append(feeds, map[string]any{"id": id, "title": title, "unread": n(u), "hidden": n(h), "saved": n(sv), "read": n(rd),
 			"paused": paused != nil && *paused, "tags": splitTags(tags), "folder_id": ptr(folder)})
 	}
 	rows.Close()
@@ -111,7 +112,7 @@ func (s *Server) sidebar(c *ctx) {
 	for _, f := range s.folders(ctx) {
 		folders = append(folders, map[string]any{"id": f["id"], "name": f["name"]})
 	}
-	c.json(map[string]any{"feeds": feeds, "folders": folders, "unread": unread, "saved": saved, "hidden": hidden})
+	c.json(map[string]any{"feeds": feeds, "folders": folders, "unread": unread, "saved": saved, "hidden": hidden, "read": read})
 }
 
 // ── management ─────────────────────────────────────────────────────────────────

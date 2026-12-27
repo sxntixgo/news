@@ -14,6 +14,8 @@ export type BaseSelection =
   | { kind: 'all' }
   | { kind: 'saved' }
   | { kind: 'hidden'; feed?: number }
+  /** What was marked read (dismissed), one by one or with Mark all read: the web's Read. */
+  | { kind: 'read'; feed?: number }
   | { kind: 'feed'; id: number }
   | { kind: 'folder'; id: number };
 
@@ -50,6 +52,10 @@ export function selectionQuery(
       break;
     case 'hidden':
       q.hidden = true;
+      if (sel.base.feed !== undefined) q.feed = sel.base.feed;
+      break;
+    case 'read':
+      q.dismissed = true;
       if (sel.base.feed !== undefined) q.feed = sel.base.feed;
       break;
     case 'feed':
@@ -121,6 +127,8 @@ export function headerTitle(sel: Selection, source: TitleSource | null): string 
       return 'Saved';
     case 'hidden':
       return 'Hidden';
+    case 'read':
+      return 'Read';
     case 'feed':
       return source?.feeds.find((f) => f.id === base.id)?.title ?? 'Feed';
     case 'folder':
@@ -169,6 +177,8 @@ export function selectionCount(sel: Selection, list: FeedList | null): number | 
       return list.saved;
     case 'hidden':
       return base.feed === undefined ? list.hidden : (feed(base.feed)?.hidden ?? null);
+    case 'read':
+      return (base.feed === undefined ? list.read : feed(base.feed)?.read) ?? null;
     case 'feed':
       return feed(base.id)?.unread ?? null;
     case 'folder':

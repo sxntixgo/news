@@ -15,8 +15,10 @@ def test_sidebar_counts_are_per_reader(reader, admin, db):
     a1 = add_article(db, f, 1)
     add_article(db, f, 2)
     add_article(db, f, 3, status="hidden")
+    a4 = add_article(db, f, 4)
     reader.post(f"/api/v1/articles/{a1}/save")
     reader.post(f"/api/v1/articles/{a1}/read")
+    reader.post(f"/api/v1/articles/{a4}/dismiss")  # marked read: in Read, not unread
     body = reader.get("/api/v1/feeds").json()
     assert_shape(body, "FeedList")
     for x in body["feeds"]:
@@ -24,9 +26,11 @@ def test_sidebar_counts_are_per_reader(reader, admin, db):
     by_id = {x["id"]: x for x in body["feeds"]}
     assert [x["id"] for x in body["feeds"]] == [g, f]  # ordered by title, URL standing in
     assert by_id[g]["title"] == "https://b.test/f"
-    assert (by_id[f]["unread"], by_id[f]["hidden"], by_id[f]["saved"]) == (1, 1, 1)
-    assert (body["unread"], body["hidden"], body["saved"]) == (1, 1, 1)
-    assert admin.get("/api/v1/feeds").json()["unread"] == 2
+    assert (by_id[f]["unread"], by_id[f]["hidden"], by_id[f]["saved"], by_id[f]["read"]) == (1, 1, 1, 1)
+    assert (body["unread"], body["hidden"], body["saved"], body["read"]) == (1, 1, 1, 1)
+    assert by_id[g]["read"] == 0
+    assert admin.get("/api/v1/feeds").json()["unread"] == 3
+    assert admin.get("/api/v1/feeds").json()["read"] == 0
 
 
 # ── management (admin) ─────────────────────────────────────────────────────────

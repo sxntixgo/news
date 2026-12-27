@@ -44,11 +44,37 @@ test('dismiss-all clears the list, and the pile is one press away', async ({ pag
   await expect(page.getByText('Marked 10 articles read.')).toBeVisible();
 
   // Reachable, just not in the way. Nothing is fetched until it is asked for.
-  const toggle = page.getByRole('button', { name: 'Show dismissed articles' });
+  const toggle = page.getByRole('button', { name: 'Show read articles' });
   await expect(toggle).toBeVisible();
   await toggle.click();
   await expect(page.locator('.article-row.dismissed').first()).toBeVisible();
-  await expect(page.locator('h2.pile')).toHaveText('Dismissed');
+  await expect(page.locator('h2.pile')).toHaveText('Read');
+});
+
+test('what was marked read is its own list beside Saved and Hidden, however long the list is', async ({ page }) => {
+  await page.getByRole('button', { name: 'Mark all read' }).click();
+  await expect(page.locator('.article-row')).toHaveCount(0);
+  await openFeedTree(page);
+  await page.getByRole('button', { name: /^Read/ }).click();
+  await expect(page.locator('.article-row.dismissed').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Read' }).first()).toBeVisible();
+  // Nothing left to mark: these are the marked ones.
+  await expect(page.getByRole('button', { name: 'Mark all read' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Show read articles' })).toHaveCount(0);
+});
+
+test('Read narrows to one feed, listing only the feeds with something read', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/api/v1/articles?')) asked.push(r.url()); });
+  await openFeedTree(page);
+  await page.getByRole('button', { name: /^Read/ }).click();
+  await openFeedTree(page); // a phone goes to the list on a choice; the feeds' page has Read's rows
+  const tree = page.locator('.feedtree.is-kept');
+  await expect(tree.getByRole('button', { name: /^The Verge/ })).toBeVisible();
+  await expect(tree.getByRole('button', { name: /^LA NACION/ })).toHaveCount(0);
+  await tree.getByRole('button', { name: /^The Verge/ }).click();
+  await expect.poll(() => asked.some((u) => u.includes('dismissed=1') && u.includes('feed=7'))).toBe(true);
+  await expect(page.getByRole('heading', { name: /Read in The Verge/ }).first()).toBeVisible();
 });
 
 test('the dismissed pile is not fetched until it is asked for', async ({ page }) => {
@@ -57,10 +83,10 @@ test('the dismissed pile is not fetched until it is asked for', async ({ page })
     if (r.url().includes('/api/v1/articles?')) asked.push(r.url());
   });
   await page.getByRole('button', { name: 'Mark all read' }).click();
-  await expect(page.getByRole('button', { name: 'Show dismissed articles' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show read articles' })).toBeVisible();
   expect(asked.some((u) => u.includes('dismissed=1'))).toBe(false);
 
-  await page.getByRole('button', { name: 'Show dismissed articles' }).click();
+  await page.getByRole('button', { name: 'Show read articles' }).click();
   await expect.poll(() => asked.some((u) => u.includes('dismissed=1'))).toBe(true);
 });
 
@@ -78,7 +104,7 @@ test('scrolling keeps paging the pile once it is open', async ({ page }) => {
   });
 
   await page.getByRole('button', { name: 'Mark all read' }).click();
-  await page.getByRole('button', { name: 'Show dismissed articles' }).click();
+  await page.getByRole('button', { name: 'Show read articles' }).click();
   await expect(page.locator('.article-row').first()).toBeVisible();
   expect(offsets).toEqual(['0']);
 

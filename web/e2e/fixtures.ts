@@ -9,9 +9,9 @@ export const ME: Me = {
 
 export const FEEDS: FeedList = {
   feeds: [
-    { id: 7, title: 'The Verge', unread: 16, hidden: 4, saved: 0, paused: false, tags: ['tech'],
+    { id: 7, title: 'The Verge', unread: 16, hidden: 4, saved: 0, read: 5, paused: false, tags: ['tech'],
       folder_id: 2 },
-    { id: 8, title: 'LA NACION', unread: 120, hidden: 9, saved: 1, paused: false,
+    { id: 8, title: 'LA NACION', unread: 120, hidden: 9, saved: 1, read: 0, paused: false,
       tags: ['argentina'], folder_id: 1 },
     { id: 9, title: 'Untagged Blog', unread: 3, hidden: 0, saved: 0, paused: false, tags: [],
       folder_id: null },
@@ -19,7 +19,7 @@ export const FEEDS: FeedList = {
   // Folders are the reader's own, not the tags: "Empty" has nothing filed in it
   // yet and still shows, so a folder just made is visible before it is used.
   folders: [{ id: 1, name: 'Argentina' }, { id: 3, name: 'Empty' }, { id: 2, name: 'Tech' }],
-  unread: 139, saved: 1, hidden: 13,
+  unread: 139, saved: 1, hidden: 13, read: 5,
 };
 
 export function article(id: number, over: Partial<Article> = {}): Article {

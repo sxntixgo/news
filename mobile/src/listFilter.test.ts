@@ -69,7 +69,8 @@ describe('selectionQuery — the query for what is selected', () => {
     });
   });
 
-  it('never sends dismissed=1: the phone has no dismissed pile', () => {
+  it('asks for the dismissed articles in Read, and only there', () => {
+    expect(selectionQuery({ base: { kind: 'read' } }, {})).toEqual({ dismissed: true });
     const sels: Selection[] = [
       ALL_FEEDS,
       { base: { kind: 'feed', id: 3 } },
@@ -188,7 +189,7 @@ describe('collapsed groups — the sidebar-collapsed storage', () => {
 
   it('shares the storage key with no other preference', () => {
     // A collapsed group must not overwrite theme/density/photos/etc.
-    const preferenceKeys = ['theme', 'density', 'photos', 'photo-side', 'tags'];
+    const preferenceKeys = ['theme', 'density', 'photos', 'photo-side', 'tags', 'score'];
     expect(preferenceKeys).not.toContain(COLLAPSED_KEY);
   });
 });
