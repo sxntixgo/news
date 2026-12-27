@@ -11,7 +11,7 @@ export function FeedbackSettings({ onChanged }: { onChanged?: () => void }) {
   const changed = useRef(onChanged);
   changed.current = onChanged;
   useEffect(() => feedbackSettingsScreen(root.current!, {
-    sub: 'What people send with the Feedback button becomes a task in your todo list named Feedback, with their screenshots.',
+    sub: "What people send with the Feedback button becomes a task in the key owner's todo list named below, with their screenshots.",
     load: async () => viewOf(await api.feedbackSettings()),
     save: async (patch) => {
       const view = viewOf(await api.saveFeedbackSettings(patch));

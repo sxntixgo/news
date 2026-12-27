@@ -7,6 +7,7 @@ import { useNews } from '../news';
 import { setPreference, usePreferences } from '../preferences';
 import { useSession } from '../session';
 import { Feedback } from './settings/Feedback';
+import { FeedbackSettings } from './settings/FeedbackSettings';
 import { Feeds } from './settings/Feeds';
 import { LlmServer } from './settings/LlmServer';
 import { ModelLog } from './settings/ModelLog';
@@ -27,6 +28,7 @@ const SECTIONS = [
   { value: 'retention', label: 'Retention', sub: 'How long articles are kept', icon: 'archive', admin: true, group: 'admin' },
   { value: 'users', label: 'Users', sub: 'People who can sign in', icon: 'share', admin: true, group: 'admin' },
   { value: 'activity', label: 'Activity', sub: 'Who signed in, and what changed', icon: 'clock', admin: true, group: 'admin' },
+  { value: 'feedback-settings', label: 'Feedback', sub: 'Where the Feedback button sends', icon: 'chat', admin: true, group: 'admin' },
 ] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean; group: 'you' | 'app' | 'admin' }[];
 
 /** The phone's list in three groups: yours, this app's for you, and what only an admin changes for everyone. */
@@ -44,7 +46,8 @@ export function SettingsScreen() {
   const { colors, radius, type } = useDs();
   const { me, signOut, client } = useSession();
   // Shown only when the server has it set up; an older server without the route hides it too.
-  const feedback = useLoad(() => client.feedbackEnabled().catch(() => false)).data === true;
+  const feedbackOn = useLoad(() => client.feedbackEnabled().catch(() => false));
+  const feedback = feedbackOn.data === true;
   // Hiding a section is not a permission: every endpoint behind these checks again.
   const sections = SECTIONS.filter((s) => !s.admin || me.role === 'admin');
   const askSignOut = () => confirm('Sign out of Better News?', 'You need your password or SSO to come back.', 'Sign out', signOut);
@@ -111,6 +114,7 @@ export function SettingsScreen() {
       {current === 'retention' && <Retention onChanged={reload} />}
       {current === 'users' && <Users />}
       {current === 'activity' && <Activity />}
+      {current === 'feedback-settings' && <FeedbackSettings onChanged={() => void feedbackOn.reload()} />}
       {!phone && current === 'profile' && feedbackRow}
     </Page>
   );

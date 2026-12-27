@@ -71,6 +71,8 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/sxntixgo/gokit v0.4.1-0.20261227195516-a5543a272c91 h1:E7wrgG5d7Me7T7OJ83kpFECSBm6Y3BTaUj4S+FZ7OBE=
 github.com/sxntixgo/gokit v0.4.1-0.20261227195516-a5543a272c91/go.mod h1:vh+rQiIY4YVnwmhk5ZMFiNIla5EKVrkG3JYavr5RGeU=
+github.com/sxntixgo/gokit v0.4.1-0.20261227215331-0af772220c4b h1:FYoOw6UntCyJo8M5jHjChgMv1F57gzawx0CLeQPXJuI=
+github.com/sxntixgo/gokit v0.4.1-0.20261227215331-0af772220c4b/go.mod h1:vh+rQiIY4YVnwmhk5ZMFiNIla5EKVrkG3JYavr5RGeU=
 github.com/tetratelabs/wazero v1.8.1 h1:NrcgVbWfkWvVc4UtT4LRLDf91PsOzDzefMdwhLfA550=
 github.com/tetratelabs/wazero v1.8.1/go.mod h1:yAI0XTsMBhREkM/YDAK/zNou3GoiAce1P6+rp/wQhjs=
 github.com/wasilibs/go-re2 v1.7.0 h1:bYhl8gn+a9h01dxwotNycxkiFPTiSgwUrIz8KZJ90Lc=

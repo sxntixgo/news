@@ -107,17 +107,17 @@ func TestFeedback(t *testing.T) {
 }
 
 func TestFeedbackSettings(t *testing.T) {
-	var auth string
+	var auth, list string
 	todo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseMultipartForm(1 << 20)
-		auth = r.Header.Get("Authorization")
+		auth, list = r.Header.Get("Authorization"), r.FormValue("list")
 		w.WriteHeader(http.StatusCreated)
 	}))
 	defer todo.Close()
 	const secret = "0123456789abcdef0123456789abcdef-news" // sensitive-ok: test-only app secret
 	const pw = "correct horse battery"
 	db := migratedDB(t)
-	env := map[string]string{"FEEDBACK_URL": todo.URL + "/api/v1/feedback", "FEEDBACK_KEY": "todo_pat_env"}
+	env := map[string]string{"FEEDBACK_URL": todo.URL + "/api/v1/feedback", "FEEDBACK_KEY": "todo_pat_env", "FEEDBACK_LIST": "From news"}
 	start := func(secret string) *Server {
 		s := New(db, secret, discardLogger())
 		s.Getenv = func(k string) string { return env[k] }
@@ -155,7 +155,7 @@ func TestFeedbackSettings(t *testing.T) {
 	if d := doc(s); d["source"] != "env" || d["enabled"] != true || d["key_set"] != true || d["available"] != true || d["key"] != nil {
 		t.Fatalf("from the environment: %v", d)
 	}
-	if code := send(s); code != http.StatusCreated || auth != "Bearer todo_pat_env" {
+	if code := send(s); code != http.StatusCreated || auth != "Bearer todo_pat_env" || list != "From news" {
 		t.Fatalf("env send: %d %q", code, auth)
 	}
 
@@ -178,10 +178,11 @@ func TestFeedbackSettings(t *testing.T) {
 	if code, _ := save(s, `{"colour":"red"}`); code != 400 {
 		t.Fatalf("unknown field: %d", code)
 	}
-	if code, body := save(s, `{"enabled":true,"key":"todo_pat_app"}`); code != 200 || strings.Contains(body, "todo_pat_app") {
-		t.Fatalf("switch on with a new key: %d %s", code, body)
+	if code, body := save(s, `{"enabled":true,"key":"todo_pat_app","list":" News bugs "}`); code != 200 || strings.Contains(body, "todo_pat_app") ||
+		!strings.Contains(body, `"list":"News bugs"`) {
+		t.Fatalf("switch on with a new key and a list: %d %s", code, body)
 	}
-	if code := send(s); code != http.StatusCreated || auth != "Bearer todo_pat_app" {
+	if code := send(s); code != http.StatusCreated || auth != "Bearer todo_pat_app" || list != "News bugs" {
 		t.Fatalf("app send: %d %q", code, auth)
 	}
 	var sealed string

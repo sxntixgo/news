@@ -42,7 +42,7 @@ func newFeedbackStore(db *sql.DB, secret string) *sqlfeedback.Store {
 // cap holds across requests; it also loads the saved settings.
 func (s *Server) feedbackHandler() http.Handler {
 	s.feedbackOnce.Do(func() {
-		env := feedback.Settings{URL: s.Getenv("FEEDBACK_URL"), Key: s.Getenv("FEEDBACK_KEY")}
+		env := feedback.Settings{URL: s.Getenv("FEEDBACK_URL"), Key: s.Getenv("FEEDBACK_KEY"), List: s.Getenv("FEEDBACK_LIST")}
 		cfg := feedback.Config{
 			URL: strings.TrimSpace(env.URL), Key: strings.TrimSpace(env.Key), App: "news",
 			Who: func(r *http.Request) (string, bool) {

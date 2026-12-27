@@ -770,6 +770,67 @@ describe('Feedback', () => {
   });
 });
 
+describe('Feedback settings', () => {
+  const VIEW = { source: 'env' as const, enabled: false, url: 'https://todo.example/api/v1/feedback', key_set: true, list: '', available: true, unavailable_reason: '' };
+  const client = (over: Record<string, unknown> = {}) => {
+    let enabled = false;
+    return fakeClient({
+      feedbackEnabled: jest.fn(async () => enabled),
+      feedbackSettings: jest.fn(async () => VIEW),
+      saveFeedbackSettings: jest.fn(async (patch: Record<string, unknown>) => {
+        if (patch.url === 'nope') throw new ApiError(400, 'Enter the full address, such as https://todo.example.com/api/v1/feedback.');
+        enabled = patch.enabled as boolean;
+        return { ...VIEW, ...patch, key: undefined, key_set: patch.key === undefined ? VIEW.key_set : patch.key !== '', source: 'app' };
+      }),
+      ...over,
+    });
+  };
+
+  it('is an admin setting only', async () => {
+    await open({ me: { ...ADMIN, role: 'user' }, at: '/settings' });
+    await screen.findByRole('button', { name: /^Profile/ });
+    expect(screen.queryByRole('button', { name: /^Feedback/ })).toBeNull();
+  });
+
+  it('turns feedback on with a list, and Send feedback appears; the key stays unless typed or removed', async () => {
+    const c = client();
+    await open({ client: c, at: '/settings' });
+    await fireEvent.press(await screen.findByRole('button', { name: /^Feedback/ }));
+    expect(screen).toHavePathname('/settings/feedback-settings');
+    expect(await screen.findByText(/come from the server's environment/)).toBeOnTheScreen();
+    expect(screen.getByLabelText('API key')).toHaveProp('placeholder', 'Saved');
+    await fireEvent(screen.getByLabelText('Send feedback'), 'valueChange', true);
+    await fireEvent.changeText(screen.getByLabelText('List'), ' News bugs ');
+    const asked = c.feedbackEnabled.mock.calls.length;
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Saved. The Feedback button is on.')).toBeOnTheScreen();
+    expect(c.saveFeedbackSettings).toHaveBeenLastCalledWith({ enabled: true, url: VIEW.url, list: 'News bugs' });
+    await waitFor(() => expect(c.feedbackEnabled.mock.calls.length).toBeGreaterThan(asked)); // Send feedback shows at once
+
+    await fireEvent(screen.getByLabelText('Send feedback'), 'valueChange', false);
+    await fireEvent(screen.getByLabelText('Remove the saved key'), 'valueChange', true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(c.saveFeedbackSettings).toHaveBeenLastCalledWith({ enabled: false, url: VIEW.url, list: 'News bugs', key: '' }));
+
+    await fireEvent.changeText(screen.getByLabelText('API key'), ' news_key ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(c.saveFeedbackSettings).toHaveBeenLastCalledWith({ enabled: false, url: VIEW.url, list: 'News bugs', key: 'news_key' }));
+
+    await fireEvent.changeText(screen.getByLabelText('Feedback server'), 'nope');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/Enter the full address/)).toBeOnTheScreen();
+  });
+
+  it("is read-only with the server's reason when it can't save", async () => {
+    const c = client({ feedbackSettings: jest.fn(async () => ({ ...VIEW, available: false, unavailable_reason: 'No FLASK_SECRET_KEY here.', key_unreadable: true })) });
+    await open({ client: c, at: '/settings/feedback-settings' });
+    expect(await screen.findByText('No FLASK_SECRET_KEY here.')).toBeOnTheScreen();
+    expect(screen.getByText('The API key has to be entered again')).toBeOnTheScreen();
+    expect(screen.getByLabelText('List')).toHaveProp('editable', false);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+});
+
 describe('new articles', () => {
   const FRESH = article(9, 'A story that just came in');
   /** A server whose pipeline has run once; `newRun` makes it run again with one more article. */

@@ -288,6 +288,8 @@ export interface FeedbackSettings {
   enabled: boolean;
   url: string;
   key_set: boolean;
+  /** The todo list that receives feedback; "" is the list named Feedback. */
+  list?: string;
   /** The stored key no longer opens (FLASK_SECRET_KEY changed): enter it again. */
   key_unreadable?: boolean;
   updated_at?: string;
@@ -300,6 +302,7 @@ export interface FeedbackSettings {
 export interface FeedbackSettingsPatch {
   enabled?: boolean;
   url?: string;
+  list?: string;
   /** Omit to keep the stored one; "" removes it. */
   key?: string;
 }
