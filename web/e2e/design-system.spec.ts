@@ -53,7 +53,7 @@ test.describe('nothing needs the command palette', () => {
     await visit(page, 'settings');
     // Two groups: yours (the account menu's "Your account") and the app's (Settings).
     const yours = ['Profile', 'Your stats'];
-    const app = ['View', 'Feeds', 'LLM server', 'Retention', 'Users', 'Single sign-on', 'Activity'];
+    const app = ['View', 'Feeds', 'LLM server', 'Retention', 'Users', 'Feedback', 'Single sign-on', 'Activity'];
     if (isMobile) {
       await expect(page.locator('.settingslist b')).toHaveText([...yours, ...app, 'Sign out']);
     } else {
