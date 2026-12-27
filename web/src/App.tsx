@@ -25,6 +25,7 @@ import { ForcedPasswordChange } from './screens/ForcedPasswordChange';
 import { isYours, Settings } from './screens/Settings';
 import { SignIn } from './screens/SignIn';
 import { applyTags, loadTags, setTags, type Tags } from './tags';
+import { applyTextSize, loadTextSize, setTextSize, type TextSize } from './textSize';
 import { applyTheme, loadTheme, setTheme, watchSystemTheme, type ThemePreference } from './theme';
 import { useRefresh } from './useRefresh';
 import { useSwipe } from './useSwipe';
@@ -36,6 +37,7 @@ export interface ViewPrefs {
   photoSide: PhotoSide;
   density: Density;
   tags: Tags;
+  textSize: TextSize;
   sort: 'date' | 'score';
   theme: ThemePreference;
 }
@@ -71,13 +73,14 @@ export default function App() {
   const isAdmin = me?.role === 'admin';
 
   const [prefs, setPrefs] = useState<ViewPrefs>(() => ({
-    photos: loadPhotos(), photoSide: loadPhotoSide(), density: loadDensity(), tags: loadTags(), sort: 'date', theme: loadTheme(),
+    photos: loadPhotos(), photoSide: loadPhotoSide(), density: loadDensity(), tags: loadTags(), textSize: loadTextSize(), sort: 'date', theme: loadTheme(),
   }));
   const changePrefs = useCallback((patch: Partial<ViewPrefs>) => {
     if (patch.photos) setPhotos(patch.photos);
     if (patch.photoSide) setPhotoSide(patch.photoSide);
     if (patch.density) setDensity(patch.density);
     if (patch.tags) setTags(patch.tags);
+    if (patch.textSize) setTextSize(patch.textSize);
     if (patch.theme) setTheme(patch.theme);
     setPrefs((p) => ({ ...p, ...patch }));
   }, []);
@@ -86,6 +89,7 @@ export default function App() {
     applyPhotoSide(prefs.photoSide);
     applyDensity(prefs.density);
     applyTags(prefs.tags);
+    applyTextSize(prefs.textSize);
   }, [prefs]);
   useEffect(() => {
     applyTheme(prefs.theme);

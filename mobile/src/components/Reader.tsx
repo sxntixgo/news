@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Article, ArticleDetail } from '@shared/api';
 
 import { factsOf, matchOf } from '../article';
-import { Button, cardShadow, floatShadow, IconButton, Loading, Note, useDs } from '../ds';
+import { Button, cardShadow, floatShadow, IconButton, Loading, Note, useDs, useReadingType } from '../ds';
 import { describeError, isAuthFailure } from '../errors';
 import { useArticleActions, type MergeArticle } from '../hooks/useArticleActions';
 import { useNews } from '../news';
@@ -41,6 +41,7 @@ export function Reader({ articleId, sheet, onClose, onPrevious, onNext }: {
   onNext?: () => void;
 }) {
   const ds = useDs();
+  const reading = useReadingType();
   const { colors, radius, type } = ds;
   const insets = useSafeAreaInsets();
   const { client } = useSession();
@@ -85,7 +86,7 @@ export function Reader({ articleId, sheet, onClose, onPrevious, onNext }: {
       {article && (
         <>
           <StoryFacts article={article} feedName={feedName(article)} />
-          <Text accessibilityRole="header" selectable style={[type.phoneTitle, { color: colors.text }]}
+          <Text accessibilityRole="header" selectable style={[reading.headline, { color: colors.text }]}
                 accessibilityActions={steps} onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'next' ? onNext : onPrevious)?.()}>{article.title}</Text>
         </>
       )}
@@ -95,7 +96,7 @@ export function Reader({ articleId, sheet, onClose, onPrevious, onNext }: {
       {detail && (
         <>
           {detail.original_title && <Text style={[type.phoneSmall, { color: colors.textMuted }]}>{`Originally: ${detail.original_title}`}</Text>}
-          {detail.description ? <Text selectable style={[type.reading, { color: colors.textMuted }]}>{detail.description}</Text> : null}
+          {detail.description ? <Text selectable style={[reading.reading, { color: colors.textMuted }]}>{detail.description}</Text> : null}
           {!sheet && photo && <Image source={{ uri: photo }} resizeMode="cover" accessibilityIgnoresInvertColors style={[styles.lead, { borderRadius: radius.control, backgroundColor: colors.raised }]} />}
           {detail.blocks.length > 0 ? <Blocks groups={detail.blocks} />
             : !detail.description && <Note action={<Button icon="open" onPress={() => void Linking.openURL(detail.url)}>Open in browser</Button>}>The full text is not available here.</Note>}

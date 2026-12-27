@@ -29,6 +29,7 @@ const path = jest.requireActual('path') as { join(...parts: string[]): string };
 import * as SecureStore from 'expo-secure-store';
 
 import {
+  scaled,
   cardLayout,
   DEFAULT_PREFERENCES,
   getPreferences,
@@ -83,6 +84,7 @@ describe('stored words', () => {
       photoSide: 'right',
       tags: 'off',
       score: 'on',
+      textSize: 'normal',
     });
   });
 });
@@ -97,6 +99,7 @@ describe('the store as the source of truth', () => {
       photoSide: 'right',
       tags: 'off',
       score: 'on',
+      textSize: 'normal',
     });
   });
 
@@ -133,6 +136,7 @@ describe('the store as the source of truth', () => {
       photoSide: 'right',
       tags: 'on',
       score: 'on',
+      textSize: 'normal',
     });
   });
 
@@ -174,5 +178,23 @@ describe('no emoji in components', () => {
     expect(files.length).toBeGreaterThan(0);
     const offenders = files.filter((file) => pictographic.test(fs.readFileSync(file, 'utf8')));
     expect(offenders.map((f) => f.slice(__dirname.length + 1))).toEqual([]);
+  });
+});
+
+describe('text size', () => {
+  it('scales font and line height to whole points, and leaves normal alone', () => {
+    const style = { fontSize: 17, lineHeight: 24, fontWeight: '600' as const };
+    expect(scaled(style, 'normal')).toBe(style);
+    expect(scaled(style, 'small')).toEqual({ fontSize: 15, lineHeight: 21, fontWeight: '600' });
+    expect(scaled(style, 'large')).toEqual({ fontSize: 20, lineHeight: 28, fontWeight: '600' });
+    const weightOnly: { fontSize?: number; fontWeight: '400' } = { fontWeight: '400' };
+    expect(scaled(weightOnly, 'large')).toEqual({ fontWeight: '400' });
+  });
+
+  it('is read back, and an unknown size is normal', async () => {
+    await stored({ 'text-size': 'small' });
+    expect((await readPreferences()).textSize).toBe('small');
+    await stored({ 'text-size': 'huge' });
+    expect((await readPreferences()).textSize).toBe('normal');
   });
 });

@@ -119,7 +119,7 @@ code { font-size: 15px; overflow-wrap: anywhere; }
 .article-head { display: flex; gap: 14px; padding-right: 8px; }
 [data-photo-side="left"] .article-head { flex-direction: row-reverse; }
 .article-text { flex: 1; min-width: 0; }
-.article-row h2 { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -.005em; }
+.article-row h2 { margin: 0; font-size: calc(17px * var(--text-scale)); line-height: calc(22px * var(--text-scale)); font-weight: 600; letter-spacing: -.005em; }
 .article-title { display: inline; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-align: left; color: inherit; overflow-wrap: anywhere; cursor: pointer; }
 .article-row.read .article-title { font-weight: 500; color: var(--text-muted); }
 .article-summary, .hidden-reason { margin: 4px 0 0; font-size: 15px; line-height: 20px; color: var(--text-muted); overflow-wrap: anywhere; }
@@ -151,15 +151,15 @@ code { font-size: 15px; overflow-wrap: anywhere; }
 .readerfacts { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; line-height: 20px; color: var(--text-muted); }
 .readerfacts > .dl-tag { flex: none; min-height: 30px; padding: 0 10px; border-radius: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
 .readerbody { width: 100%; max-width: 620px; margin: 0 auto; padding-bottom: 32px; }
-.readertitle { margin: 6px 0 10px; font-size: 32px; line-height: 1.14; letter-spacing: -.022em; text-wrap: balance; overflow-wrap: anywhere; }
+.readertitle { margin: 6px 0 10px; font-size: calc(32px * var(--text-scale)); line-height: 1.14; letter-spacing: -.022em; text-wrap: balance; overflow-wrap: anywhere; }
 .came-next { animation: came-next 200ms ease-out; }
 .came-previous { animation: came-previous 200ms ease-out; }
 @keyframes came-next { from { transform: translateX(48px); opacity: 0; } }
 @keyframes came-previous { from { transform: translateX(-48px); opacity: 0; } }
 .nextbtn { display: flex; margin: 24px auto 0; }
-.lede { margin: 0 0 16px; font-size: 18px; line-height: 1.45; color: var(--text-muted); }
+.lede { margin: 0 0 16px; font-size: calc(18px * var(--text-scale)); line-height: 1.45; color: var(--text-muted); }
 .lead { display: block; width: 100%; max-height: 360px; border-radius: 20px; object-fit: cover; }
-.prose { margin-top: 18px; font-size: 17px; line-height: 1.6; overflow-wrap: anywhere; }
+.prose { margin-top: 18px; font-size: calc(17px * var(--text-scale)); line-height: 1.6; overflow-wrap: anywhere; }
 .prose p, .prose ul { margin: 0 0 14px; }
 .prose ul { padding-left: 22px; }
 .aside-group { margin: 0 0 14px; padding: 0 16px; border-radius: var(--radius-control); background: var(--raised); }
@@ -173,8 +173,8 @@ code { font-size: 15px; overflow-wrap: anywhere; }
 .cover { display: block; width: 100%; height: 272px; object-fit: cover; }
 .readerpage .sheet { position: relative; padding: calc(max(12px, env(safe-area-inset-top)) + 64px) 22px calc(100px + env(safe-area-inset-bottom)); background: var(--surface); }
 :root:not([data-photos="off"]) .cover + .sheet { margin-top: -28px; padding-top: 24px; border-radius: 28px 28px 0 0; }
-.readerpage .readertitle { margin-top: 14px; font-size: 29px; line-height: 1.16; }
-.readerpage .prose { font-size: 18px; }
+.readerpage .readertitle { margin-top: 14px; font-size: calc(29px * var(--text-scale)); line-height: 1.16; }
+.readerpage .prose { font-size: calc(18px * var(--text-scale)); }
 .ratebar { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); gap: 2px; padding: 4px; border-radius: var(--radius-round); background: var(--surface); box-shadow: var(--shadow-float); }
 .ratebar > .dl-iconbtn { width: 64px; height: 54px; border-radius: var(--radius-round); color: var(--text); }
 .ratebar > [aria-pressed="true"] { background: var(--accent-fill); color: var(--accent-on); }
@@ -269,3 +269,8 @@ dl.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
   .calls summary { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .is-turning, .came-next, .came-previous { animation: none; } }
+
+/* Text size (Settings, View): the list's titles and the reader, scaled together. */
+:root { --text-scale: 1; }
+:root[data-text-size="small"] { --text-scale: .88; }
+:root[data-text-size="large"] { --text-scale: 1.15; }

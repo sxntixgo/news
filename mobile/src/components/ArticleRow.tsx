@@ -3,7 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Article } from '@shared/api';
 
 import { factsOf, matchOf } from '../article';
-import { useDs } from '../ds';
+import { useDs, useReadingType } from '../ds';
 import type { ArticleActions } from '../hooks/useArticleActions';
 import { cardLayout, usePreferences } from '../preferences';
 import { VoteButtons } from './VoteButtons';
@@ -22,6 +22,7 @@ export function ArticleRow({ article, actions, onOpen, onDismiss, feedName, onTo
   last?: boolean;
 }) {
   const { colors, radius, type } = useDs();
+  const reading = useReadingType();
   const layout = cardLayout(usePreferences());
   const { read } = article.state;
   const match = layout.showScore ? matchOf(article) : undefined;
@@ -50,7 +51,7 @@ export function ArticleRow({ article, actions, onOpen, onDismiss, feedName, onTo
       >
         {layout.photoOnLeft && photo}
         <View style={styles.text}>
-          <Text numberOfLines={3} style={[type.titleItem, { color: read ? colors.textMuted : colors.text }]}>{article.title}</Text>
+          <Text numberOfLines={3} style={[reading.listTitle, { color: read ? colors.textMuted : colors.text }]}>{article.title}</Text>
           {layout.showSummary && article.summary ? (
             <Text numberOfLines={2} style={[type.phoneSmall, { color: colors.textMuted }]}>{article.summary}</Text>
           ) : null}

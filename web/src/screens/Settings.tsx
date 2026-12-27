@@ -114,6 +114,9 @@ function ViewSettings({ prefs, onPrefs, onShortcuts }: Pick<SettingsProps, 'pref
         </Row>
       </Panel>
       <Panel title="This app">
+        <Row as="div" label="Text size">
+          <Seg label="Text size" value={prefs.textSize} options={[{ value: 'small', label: 'Smaller' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Larger' }]} onChange={(textSize) => onPrefs({ textSize })} />
+        </Row>
         <Row as="div" label="Theme">
           <Seg label="Theme" value={prefs.theme} options={[{ value: 'system', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} onChange={(theme) => onPrefs({ theme })} />
         </Row>

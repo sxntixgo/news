@@ -27,6 +27,8 @@ export type PhotoSide = 'left' | 'right';
 export type Tags = 'on' | 'off';
 /** The "93 match" beside each row: the relevance score. */
 export type Score = 'on' | 'off';
+/** How big the article titles in the list and the reader's text are. */
+export type TextSize = 'small' | 'normal' | 'large';
 
 /** What the list is ordered by. The web keeps this in component state, not in
  *  storage — it is a view of today's pile, not a preference to remember — and
@@ -40,6 +42,7 @@ export interface Preferences {
   photoSide: PhotoSide;
   tags: Tags;
   score: Score;
+  textSize: TextSize;
 }
 
 /** Store keys, verbatim from the web modules (`photo-side`, not `photoSide`). */
@@ -49,6 +52,7 @@ export const PHOTOS_KEY = 'photos';
 export const PHOTO_SIDE_KEY = 'photo-side';
 export const TAGS_KEY = 'tags';
 export const SCORE_KEY = 'score';
+export const TEXT_SIZE_KEY = 'text-size';
 
 export const PREFERENCE_KEYS = [
   THEME_KEY,
@@ -57,12 +61,14 @@ export const PREFERENCE_KEYS = [
   PHOTO_SIDE_KEY,
   TAGS_KEY,
   SCORE_KEY,
+  TEXT_SIZE_KEY,
 ] as const;
 
 const THEMES: readonly ThemePreference[] = ['light', 'dark', 'system'];
 const DENSITIES: readonly Density[] = ['comfortable', 'compact'];
 const SWITCHES: readonly ('on' | 'off')[] = ['on', 'off'];
 const SIDES: readonly PhotoSide[] = ['left', 'right'];
+const TEXT_SIZES: readonly TextSize[] = ['small', 'normal', 'large'];
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'system',
@@ -71,6 +77,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   photoSide: 'right',
   tags: 'off',
   score: 'on',
+  textSize: 'normal',
 };
 
 /**
@@ -90,13 +97,14 @@ export function parseStored<T extends string>(
 
 /** Every stored word for one preference, or the defaults when any read fails. */
 export async function readPreferences(): Promise<Preferences> {
-  const [theme, density, photos, photoSide, tags, score] = await Promise.all([
+  const [theme, density, photos, photoSide, tags, score, textSize] = await Promise.all([
     read(THEME_KEY),
     read(DENSITY_KEY),
     read(PHOTOS_KEY),
     read(PHOTO_SIDE_KEY),
     read(TAGS_KEY),
     read(SCORE_KEY),
+    read(TEXT_SIZE_KEY),
   ]);
   return {
     theme: parseStored(theme, THEMES, DEFAULT_PREFERENCES.theme),
@@ -105,6 +113,7 @@ export async function readPreferences(): Promise<Preferences> {
     photoSide: parseStored(photoSide, SIDES, DEFAULT_PREFERENCES.photoSide),
     tags: parseStored(tags, SWITCHES, DEFAULT_PREFERENCES.tags),
     score: parseStored(score, SWITCHES, DEFAULT_PREFERENCES.score),
+    textSize: parseStored(textSize, TEXT_SIZES, DEFAULT_PREFERENCES.textSize),
   };
 }
 
@@ -146,7 +155,8 @@ export async function hydratePreferences(): Promise<void> {
     || next.photos !== current.photos
     || next.photoSide !== current.photoSide
     || next.tags !== current.tags
-    || next.score !== current.score) {
+    || next.score !== current.score
+    || next.textSize !== current.textSize) {
     current = next;
     emit();
   }
@@ -177,6 +187,8 @@ function keyOf(key: keyof Preferences): string {
       return TAGS_KEY;
     case 'score':
       return SCORE_KEY;
+    case 'textSize':
+      return TEXT_SIZE_KEY;
   }
 }
 
@@ -205,5 +217,21 @@ export function cardLayout(prefs: Preferences): CardLayout {
     showSummary: prefs.density !== 'compact',
     showTag: prefs.tags === 'on',
     showScore: prefs.score === 'on',
+  };
+}
+
+/* -------------------------------------------------------------- text size */
+
+/** How much Text size scales the article titles and the reader. */
+export const TEXT_SCALE: Record<TextSize, number> = { small: 0.88, normal: 1, large: 1.15 };
+
+/** A type style at the chosen size: font and line height scaled, rounded to whole points. */
+export function scaled<T extends { fontSize?: number; lineHeight?: number }>(style: T, size: TextSize): T {
+  const k = TEXT_SCALE[size];
+  if (k === 1) return style;
+  return {
+    ...style,
+    ...(style.fontSize !== undefined && { fontSize: Math.round(style.fontSize * k) }),
+    ...(style.lineHeight !== undefined && { lineHeight: Math.round(style.lineHeight * k) }),
   };
 }

@@ -90,7 +90,7 @@ async function open({ client = fakeClient(), me = ADMIN, size = [402, 874] as [n
 const tap = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 const answer = (alert: jest.SpyInstance, text: string) => act(async () => alert.mock.calls.at(-1)[2].find((b: { text: string }) => b.text === text).onPress());
 
-beforeEach(() => { jest.restoreAllMocks(); setPreference('theme', 'system'); setPreference('tags', 'off'); setPreference('score', 'on'); });
+beforeEach(() => { jest.restoreAllMocks(); setPreference('theme', 'system'); setPreference('tags', 'off'); setPreference('score', 'on'); setPreference('textSize', 'normal'); });
 
 describe('the list on a phone', () => {
   it('names the list and its count, and says what the score is', async () => {
@@ -295,6 +295,21 @@ describe('getting around on a phone', () => {
     await screen.findByText('A new park');
     await tap(/^All feeds, 19$/);
     expect(await screen.findByRole('button', { name: 'Tech Daily, 16 unread' })).toBeOnTheScreen();
+  });
+
+  it('sizes the list titles by Text size', async () => {
+    setPreference('textSize', 'large');
+    await open();
+    const title = await screen.findByText('A new park');
+    expect(StyleSheet.flatten(title.props.style).fontSize).toBe(20); // 17 at Normal
+  });
+
+  it('has Text size with the other view settings', async () => {
+    await open();
+    await tap('Settings');
+    await tap(/^View/);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Smaller' }));
+    expect(getPreferences().textSize).toBe('small');
   });
 
   it('has the match score switch with the other view settings', async () => {

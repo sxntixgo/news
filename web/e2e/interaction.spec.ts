@@ -68,6 +68,26 @@ test.describe('discoverability', () => {
   });
 });
 
+test.describe('text size', () => {
+  test('scales the list titles and the reader, and survives a reload', async ({ page }) => {
+    await visit(page, 'settings/view');
+    await page.getByRole('group', { name: 'Text size' }).getByRole('button', { name: 'Larger' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');
+    await page.reload();
+    await page.getByRole('group', { name: 'Text size' }).waitFor();
+    await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');
+    await visit(page, '');
+    await page.locator('.article-row h2').first().waitFor();
+    const size = async () => parseFloat(await page.locator('.article-row h2').first().evaluate((el) => getComputedStyle(el).fontSize));
+    expect(await size()).toBeCloseTo(19.55, 1); // 17px at Normal
+    await visit(page, 'settings/view');
+    await page.getByRole('group', { name: 'Text size' }).getByRole('button', { name: 'Smaller' }).click();
+    await visit(page, '');
+    await page.locator('.article-row h2').first().waitFor();
+    expect(await size()).toBeCloseTo(14.96, 1);
+  });
+});
+
 test.describe('theme', () => {
   async function pick(page: import('@playwright/test').Page, name: string) {
     await visit(page, 'settings/view');
@@ -89,7 +109,7 @@ test.describe('theme', () => {
     // Only UI preferences in localStorage, never a credential. This list is
     // the allowlist: anything new here should be a display choice with no auth
     // meaning, and adding to it should feel like a decision.
-    const ALLOWED = ['theme', 'sidebar-collapsed', 'density', 'photos', 'photo-side', 'tags'];
+    const ALLOWED = ['theme', 'sidebar-collapsed', 'density', 'photos', 'photo-side', 'tags', 'text-size'];
     const keys = await page.evaluate(() => Object.keys(localStorage).sort());
     expect(keys).toContain('theme');
     const unexpected = keys.filter((k) => !ALLOWED.includes(k));

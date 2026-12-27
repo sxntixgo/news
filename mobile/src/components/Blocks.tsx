@@ -4,11 +4,11 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Block, BlockGroup } from '@shared/api';
 
 import { plural } from '../article';
-import { Icon, useDs } from '../ds';
+import { Icon, useDs, useReadingType } from '../ds';
 
 function BlockView({ block }: { block: Block }) {
   const { colors, radius, type } = useDs();
-  const prose = [type.reading, { color: colors.text }];
+  const prose = [useReadingType().reading, { color: colors.text }];
   switch (block.type) {
     case 'p':
       return <Text selectable style={prose}>{block.text}</Text>;

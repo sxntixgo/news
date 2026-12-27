@@ -14,7 +14,8 @@ test('every token news.css uses is defined', () => {
   // A typo in var() is silent: the property does not apply and the result looks plausible.
   const theme = ['theme.css', 'daylight.css', 'shell.css']
     .map((f) => readFileSync(new URL(`../src/daylight/${f}`, import.meta.url), 'utf8')).join('\n');
-  const defined = new Set(theme.match(/--[a-z0-9-]+(?=\s*:)/g) ?? []);
+  // news.css may define tokens of its own (--text-scale, the Text size setting).
+  const defined = new Set([theme, css].flatMap((src) => src.match(/--[a-z0-9-]+(?=\s*:)/g) ?? []));
   const used = [...css.matchAll(/var\(\s*(--[a-z0-9-]+)/g)].map((m) => m[1]!);
   expect(used.filter((t) => !defined.has(t))).toEqual([]);
 });

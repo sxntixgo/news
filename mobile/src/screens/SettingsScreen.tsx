@@ -19,7 +19,7 @@ import { Users } from './settings/Users';
 
 const SECTIONS = [
   { value: 'profile', label: 'Profile', sub: 'What you like, devices, password', icon: 'person', admin: false },
-  { value: 'view', label: 'View', sub: 'Photos, tags, score, sorting, theme', icon: 'eye', admin: false },
+  { value: 'view', label: 'View', sub: 'Photos, tags, score, sorting, text size, theme', icon: 'eye', admin: false },
   { value: 'feeds', label: 'Feeds', sub: 'Add them, sort into folders', icon: 'feeds', admin: false },
   { value: 'server', label: 'Server', sub: 'Where this app gets the news', icon: 'open', admin: false },
   { value: 'stats', label: 'Your stats', sub: 'How well the scores match what you like', icon: 'bars', admin: true },
@@ -131,6 +131,9 @@ function ViewSettings() {
       <SwitchRow label="Match score" hint="How well each article fits your interests" value={prefs.score === 'on'} onChange={(on) => setPreference('score', on ? 'on' : 'off')} />
       <Row label="Sort by">
         <Segments label="Sort by" value={sort} options={[{ value: 'score', label: 'Score' }, { value: 'date', label: 'Date' }]} onChange={setSort} />
+      </Row>
+      <Row label="Text size">
+        <Segments label="Text size" value={prefs.textSize} options={[{ value: 'small', label: 'Smaller' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Larger' }]} onChange={(v) => setPreference('textSize', v)} />
       </Row>
       <Row label="Theme">
         <Segments label="Theme" value={prefs.theme} options={[{ value: 'system', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} onChange={(v) => setPreference('theme', v)} />

@@ -2,7 +2,7 @@ import { useColorScheme, useWindowDimensions, type ViewStyle } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { theme, type Theme } from '../daylight/theme.native';
-import { usePreferences } from '../preferences';
+import { scaled, usePreferences } from '../preferences';
 
 /** Light or dark: the reader's choice in View settings, else the phone's. */
 export function useScheme(): 'light' | 'dark' {
@@ -15,6 +15,17 @@ export function useScheme(): 'light' | 'dark' {
 /** The Daylight colours, type and sizes for Better News. */
 export function useDs(): Theme {
   return theme('news', useScheme());
+}
+
+/** The type of what is read — list titles, the reader's headline and text — at the reader's Text size. */
+export function useReadingType() {
+  const { type } = useDs();
+  const { textSize } = usePreferences();
+  return {
+    listTitle: scaled(type.titleItem, textSize),
+    headline: scaled(type.phoneTitle, textSize),
+    reading: scaled(type.reading, textSize),
+  };
 }
 
 /** Cards float: a soft shadow in light; in dark the lighter surface does the work. */
