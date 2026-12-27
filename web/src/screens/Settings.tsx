@@ -35,10 +35,12 @@ interface SettingsProps {
   onShortcuts: () => void;
   /** Feeds or reading options changed, so the list has to load again. */
   onChanged: () => void;
+  /** Opens the Feedback dialog; absent while the server has no feedback set up. */
+  onFeedback?: () => void;
 }
 
 /** Tabs on wide screens; on phones a list, and each section is a page. */
-export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcuts, onChanged }: SettingsProps) {
+export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcuts, onChanged, onFeedback }: SettingsProps) {
   const phone = useShell().mode === 'phone';
   // Hiding a section is not a permission: every endpoint behind these checks again.
   const sections = SECTIONS.filter((s) => !s.admin || me.role === 'admin');
@@ -58,6 +60,9 @@ export function Settings({ section, me, prefs, onPrefs, go, onSignOut, onShortcu
           ))}
         </div>
         <div className="dl-card settingslist">
+          {onFeedback && (
+            <button type="button" className="dl-row" onClick={onFeedback}><Icon name="chat" /><span className="grow"><b>Send feedback</b></span></button>
+          )}
           <button type="button" className="dl-row" onClick={onSignOut}><Icon name="exit" /><span className="grow"><b>Sign out</b></span></button>
         </div>
       </>

@@ -11,6 +11,7 @@ import { ShortcutsOverlay } from './components/ShortcutsOverlay';
 import { useToast } from './components/Toast';
 import { cx, Empty, Icon, Loading, Note, useMedia } from './daylight/ui';
 import { PageHead, Shell, useShell, useShellMode } from './daylight/Shell';
+import { useFeedback } from './useFeedback';
 import { applyDensity, loadDensity, setDensity, type Density } from './density';
 import { askForNotificationsOnce, drawFavicon, notifyHighScores } from './favicon';
 import { filterCount, filterTitle, type Filter } from './filter';
@@ -110,6 +111,7 @@ export default function App() {
   const [came, setCame] = useState<1 | -1 | null>(null);
   const open = useCallback((id: number) => { setCame(null); setReading(id); }, []);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const feedback = useFeedback();
   const [showPalette, setShowPalette] = useState(false);
   const [online, setOnline] = useState(true);
   useEffect(() => watchConnectivity(setOnline), []);
@@ -397,7 +399,7 @@ export default function App() {
   } else if (view === 'log' && isAdmin) page = <CallLog onBack={() => go2('settings', 'server')} />;
   else if (view === 'settings' && me) {
     page = <Settings section={section} me={me} prefs={prefs} onPrefs={changePrefs} go={go2} onSignOut={signOut}
-                     onShortcuts={() => setShowShortcuts(true)} onChanged={reload} />;
+                     onShortcuts={() => setShowShortcuts(true)} onChanged={reload} onFeedback={feedback.enabled ? feedback.open : undefined} />;
   } else if (twoPanes) {
     page = (
       <div className="panes">
@@ -434,6 +436,7 @@ export default function App() {
           { label: 'Settings', icon: 'settings', href: '#settings', current: view === 'settings' || view === 'log', onClick: () => go2('settings') },
         ]}
         iconsOnly
+        aside={feedback.enabled ? <button type="button" className="dl-nav" onClick={feedback.open}><Icon name="chat" />Feedback</button> : undefined}
       >
         {!online && <Note tone="warn" role="status">You are offline. You see what was already loaded; votes and saves need a connection.</Note>}
         {page}

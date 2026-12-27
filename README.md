@@ -77,6 +77,7 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | `POLL_INTERVAL_MINUTES` | `30` | How often feeds are polled |
 | `FLASK_SECRET_KEY` | — | **Set this to a random string** (name kept for compatibility; it seals the SSO client secret saved in the app and the short-lived SSO flow cookie — sessions themselves are server-side rows) |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | — | Single sign-on, until an admin saves it in the app (Settings → Single sign-on) |
+| `FEEDBACK_URL`, `FEEDBACK_KEY` | — | The Feedback button: a todo app's `…/api/v1/feedback` and a todo API token with only *Feedback: Send*. What people write (with up to three screenshots) becomes a task in that todo app's Feedback list; the key stays on the server. Either empty hides the button |
 | `OIDC_NAME` | `SSO` | What the sign-in button calls it |
 | `PUBLIC_URL` | — | The app's address; with it, `OIDC_REDIRECT_URI` can be left out (`PUBLIC_URL/login/sso/callback`) |
 

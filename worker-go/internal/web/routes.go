@@ -47,6 +47,10 @@ func (s *Server) routes() {
 	a(post, "/me/preferences", authed, s.savePreferences)
 	a(post, "/me/preferences/regenerate", authed, s.regeneratePreferences)
 
+	// the Feedback button: public, because the handler itself says who may send
+	a(get, "/feedback", public, s.sendFeedback)
+	a(post, "/feedback", public, s.sendFeedback)
+
 	s.articleRoutes(a)
 	s.feedRoutes(a)
 	s.settingsRoutes(a)

@@ -72,6 +72,8 @@ export const ARTICLES: Article[] = Array.from({ length: 25 }, (_, i) => article(
  * is exactly what it always was: 25 stories, ten to a page.
  */
 export async function mockApi(page: Page, articles: Article[] = ARTICLES) {
+  // The Feedback button stays hidden unless a test sets it up (feedback.spec.ts).
+  await page.route('**/api/v1/feedback', (r) => r.fulfill({ json: { enabled: false } }));
   await page.route('**/api/v1/feeds/manage', (r) => r.fulfill({
     json: { feeds: [
       { id: 7, url: 'https://verge.example/rss', title: 'The Verge', paused: false,

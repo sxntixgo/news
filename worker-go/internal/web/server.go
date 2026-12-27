@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -47,7 +48,10 @@ type Server struct {
 	flowKey    []byte           // sealing key for the pending-SSO cookie (deriveFlowKey)
 	handler    http.Handler     // router, wrapped in session + audit middleware when there is a pool
 	router     *router
-	oidc       *oidcState
+	// feedback is the Feedback button's handler (gokit), made once by feedbackHandler.
+	feedback     http.Handler
+	feedbackOnce sync.Once
+	oidc         *oidcState
 	// ssoMgr holds the SSO settings an admin saves in the app (gokit ssoconfig);
 	// nil without a pool or without a usable FLASK_SECRET_KEY (ssoUnavailable
 	// says why). OIDC_ISSUER in the environment wins over it, per request.
