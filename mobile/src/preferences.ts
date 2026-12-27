@@ -25,6 +25,8 @@ export type Density = 'comfortable' | 'compact';
 export type Photos = 'on' | 'off';
 export type PhotoSide = 'left' | 'right';
 export type Tags = 'on' | 'off';
+/** The "93 match" beside each row: the relevance score. */
+export type Score = 'on' | 'off';
 
 /** What the list is ordered by. The web keeps this in component state, not in
  *  storage — it is a view of today's pile, not a preference to remember — and
@@ -37,6 +39,7 @@ export interface Preferences {
   photos: Photos;
   photoSide: PhotoSide;
   tags: Tags;
+  score: Score;
 }
 
 /** Store keys, verbatim from the web modules (`photo-side`, not `photoSide`). */
@@ -45,6 +48,7 @@ export const DENSITY_KEY = 'density';
 export const PHOTOS_KEY = 'photos';
 export const PHOTO_SIDE_KEY = 'photo-side';
 export const TAGS_KEY = 'tags';
+export const SCORE_KEY = 'score';
 
 export const PREFERENCE_KEYS = [
   THEME_KEY,
@@ -52,6 +56,7 @@ export const PREFERENCE_KEYS = [
   PHOTOS_KEY,
   PHOTO_SIDE_KEY,
   TAGS_KEY,
+  SCORE_KEY,
 ] as const;
 
 const THEMES: readonly ThemePreference[] = ['light', 'dark', 'system'];
@@ -65,6 +70,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   photos: 'on',
   photoSide: 'right',
   tags: 'off',
+  score: 'on',
 };
 
 /**
@@ -84,12 +90,13 @@ export function parseStored<T extends string>(
 
 /** Every stored word for one preference, or the defaults when any read fails. */
 export async function readPreferences(): Promise<Preferences> {
-  const [theme, density, photos, photoSide, tags] = await Promise.all([
+  const [theme, density, photos, photoSide, tags, score] = await Promise.all([
     read(THEME_KEY),
     read(DENSITY_KEY),
     read(PHOTOS_KEY),
     read(PHOTO_SIDE_KEY),
     read(TAGS_KEY),
+    read(SCORE_KEY),
   ]);
   return {
     theme: parseStored(theme, THEMES, DEFAULT_PREFERENCES.theme),
@@ -97,6 +104,7 @@ export async function readPreferences(): Promise<Preferences> {
     photos: parseStored(photos, SWITCHES, DEFAULT_PREFERENCES.photos),
     photoSide: parseStored(photoSide, SIDES, DEFAULT_PREFERENCES.photoSide),
     tags: parseStored(tags, SWITCHES, DEFAULT_PREFERENCES.tags),
+    score: parseStored(score, SWITCHES, DEFAULT_PREFERENCES.score),
   };
 }
 
@@ -137,7 +145,8 @@ export async function hydratePreferences(): Promise<void> {
     || next.density !== current.density
     || next.photos !== current.photos
     || next.photoSide !== current.photoSide
-    || next.tags !== current.tags) {
+    || next.tags !== current.tags
+    || next.score !== current.score) {
     current = next;
     emit();
   }
@@ -166,6 +175,8 @@ function keyOf(key: keyof Preferences): string {
       return PHOTO_SIDE_KEY;
     case 'tags':
       return TAGS_KEY;
+    case 'score':
+      return SCORE_KEY;
   }
 }
 
@@ -184,6 +195,7 @@ export interface CardLayout {
   photoOnLeft: boolean;
   showSummary: boolean;
   showTag: boolean;
+  showScore: boolean;
 }
 
 export function cardLayout(prefs: Preferences): CardLayout {
@@ -192,5 +204,6 @@ export function cardLayout(prefs: Preferences): CardLayout {
     photoOnLeft: prefs.photoSide === 'left',
     showSummary: prefs.density !== 'compact',
     showTag: prefs.tags === 'on',
+    showScore: prefs.score === 'on',
   };
 }

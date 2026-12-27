@@ -1,6 +1,7 @@
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { Stack } from 'expo-router';
 import { renderRouter, screen, within } from 'expo-router/testing-library';
+import { TAB_BAR } from '../ds/theme';
 import { ActionSheetIOS, Alert, AppState, FlatList, StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
@@ -8,7 +9,7 @@ import type { Account, AccountList, Article, ArticleDetail, BetterNewsClient, Fe
 
 import { ApiError } from '@shared/api';
 import { theme } from '../daylight/theme.native';
-import { setPreference } from '../preferences';
+import { getPreferences, setPreference } from '../preferences';
 import { SessionProvider } from '../session';
 import { Shell } from '../shell/Shell';
 
@@ -89,7 +90,7 @@ async function open({ client = fakeClient(), me = ADMIN, size = [402, 874] as [n
 const tap = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 const answer = (alert: jest.SpyInstance, text: string) => act(async () => alert.mock.calls.at(-1)[2].find((b: { text: string }) => b.text === text).onPress());
 
-beforeEach(() => { jest.restoreAllMocks(); setPreference('theme', 'system'); setPreference('tags', 'off'); });
+beforeEach(() => { jest.restoreAllMocks(); setPreference('theme', 'system'); setPreference('tags', 'off'); setPreference('score', 'on'); });
 
 describe('the list on a phone', () => {
   it('names the list and its count, and says what the score is', async () => {
@@ -154,6 +155,15 @@ describe('the list on a phone', () => {
     expect(await screen.findByText('Fresh story')).toBeOnTheScreen();
     expect(screen.queryByText("Can't reach your server")).toBeNull();
   });
+
+  it('leaves out the match score when Settings says so', async () => {
+    setPreference('score', 'off');
+    await open();
+    await screen.findByText('A new park');
+    expect(screen.queryByText('93 match')).toBeNull();
+    expect(screen.getByRole('button', { name: 'A new park, Tech Daily' })).toBeOnTheScreen();
+  });
+
 
   it('shows only a topic, and everything again', async () => {
     setPreference('tags', 'on');
@@ -234,6 +244,43 @@ describe('getting around on a phone', () => {
     await tap('Tech Daily, 16 unread');
     await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.objectContaining({ feed: 1 })));
     expect(screen.getByRole('header', { name: /Tech Daily\s+16/ })).toBeOnTheScreen();
+  });
+
+  it('shows what was marked read in Read, where there is nothing left to mark', async () => {
+    const { client } = await open();
+    await screen.findByText('A new park');
+    await tap('Feeds');
+    await tap('Read');
+    await waitFor(() => expect(client.articles).toHaveBeenLastCalledWith(expect.objectContaining({ dismissed: true })));
+    expect(screen.getByRole('header', { name: 'Read' })).toBeOnTheScreen();
+    expect(await screen.findByText('A new park')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Mark all read' })).toBeDisabled();
+  });
+
+  it('lets the end of Feeds, with Read, scroll clear of the tab bar', async () => {
+    await open();
+    await tap('Feeds');
+    const read = await screen.findByRole('button', { name: /^Read/ });
+    type Node = { props: { contentContainerStyle?: unknown }; parent: Node | null };
+    let page = read.parent as unknown as Node | null;
+    while (page && !page.props.contentContainerStyle) page = page.parent;
+    const pad = StyleSheet.flatten(page!.props.contentContainerStyle as never) as { paddingBottom: number };
+    expect(pad.paddingBottom).toBeGreaterThanOrEqual(TAB_BAR + 16);
+  });
+
+  it('opens the feeds from the title of the list too', async () => {
+    await open();
+    await screen.findByText('A new park');
+    await tap(/^All feeds, 19$/);
+    expect(await screen.findByRole('button', { name: 'Tech Daily, 16 unread' })).toBeOnTheScreen();
+  });
+
+  it('has the match score switch with the other view settings', async () => {
+    await open();
+    await tap('Settings');
+    await tap(/^View/);
+    fireEvent(screen.getByLabelText('Match score'), 'valueChange', false);
+    expect(getPreferences().score).toBe('off');
   });
 
   it('has settings as a list of pages, without the admin ones for a reader', async () => {

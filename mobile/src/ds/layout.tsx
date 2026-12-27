@@ -21,7 +21,7 @@ export function Card({ children, style, label }: { children?: ReactNode; style?:
 export const MenuContext = createContext<(() => void) | null>(null);
 
 /** A page's title, with the way back to the page before it. */
-export function PageHead({ title, note, count, back, lead, children }: { title: string; note?: string; count?: number | null; lead?: ReactNode; back?: { label: string; href: Href }; children?: ReactNode }) {
+export function PageHead({ title, note, count, back, lead, onTitlePress, titleHint, children }: { title: string; note?: string; count?: number | null; lead?: ReactNode; back?: { label: string; href: Href }; /** The title as a button (the list's title opens the feeds). */ onTitlePress?: () => void; titleHint?: string; children?: ReactNode }) {
   const { colors, type } = useDs();
   const router = useRouter();
   const openMenu = useContext(MenuContext);
@@ -36,13 +36,15 @@ export function PageHead({ title, note, count, back, lead, children }: { title: 
       <View style={styles.head}>
         {openMenu && !back && <IconButton icon="contents" label="Show sidebar" onPress={openMenu} />}
         {lead}
-        <View style={styles.headText}>
+        <Pressable disabled={!onTitlePress} onPress={onTitlePress} accessible={!!onTitlePress} accessibilityRole={onTitlePress ? 'button' : undefined}
+                   accessibilityLabel={onTitlePress ? (count ? `${title}, ${count}` : title) : undefined} accessibilityHint={titleHint}
+                   style={({ pressed }) => [styles.headText, pressed && { opacity: 0.6 }]}>
           <Text accessibilityRole="header" numberOfLines={2} style={[type.phoneTitle, { color: colors.text }]}>
             {title}
             {!!count && <Text style={[type.phoneBody, { color: colors.textMuted }]}>{`  ${count}`}</Text>}
           </Text>
           {!!note && <Text style={[type.phoneSmall, { color: colors.textMuted }]}>{note}</Text>}
-        </View>
+        </Pressable>
         {children}
       </View>
     </View>

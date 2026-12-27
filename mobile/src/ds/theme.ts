@@ -33,8 +33,11 @@ export const tintOf = ({ mode, colors }: Theme) => (mode === 'dark' ? colors.acc
 /** Below this width the app is one column with the tab bar, on an iPad in Split View too. */
 const TWO_COLUMNS = 700;
 const SIDEBAR = 1000;
-/** The system tab bar's height above the home indicator. */
-const TAB_BAR = 56;
+/**
+ * Room for the system tab bar above the home indicator: iOS 26's floating bar is 62pt with a
+ * gap under it, so the last row of a page (Read, at the end of Feeds) scrolls clear of it.
+ */
+export const TAB_BAR = 64;
 
 /** Which of the three layouts this window has, and what the system covers of it. */
 export function useLayout() {

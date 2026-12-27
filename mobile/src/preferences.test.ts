@@ -82,6 +82,7 @@ describe('stored words', () => {
       photos: 'on',
       photoSide: 'right',
       tags: 'off',
+      score: 'on',
     });
   });
 });
@@ -95,6 +96,7 @@ describe('the store as the source of truth', () => {
       photos: 'off',
       photoSide: 'right',
       tags: 'off',
+      score: 'on',
     });
   });
 
@@ -130,6 +132,7 @@ describe('the store as the source of truth', () => {
       photos: 'off',
       photoSide: 'right',
       tags: 'on',
+      score: 'on',
     });
   });
 
@@ -146,7 +149,7 @@ describe('the store as the source of truth', () => {
 
 describe('what the choices leave of a row', () => {
   it('shows the photo at the right and the summary, and no tag, unless asked', () => {
-    expect(cardLayout(DEFAULT_PREFERENCES)).toEqual({ showPhoto: true, photoOnLeft: false, showSummary: true, showTag: false });
+    expect(cardLayout(DEFAULT_PREFERENCES)).toEqual({ showPhoto: true, photoOnLeft: false, showSummary: true, showTag: false, showScore: true });
   });
 
   it.each([

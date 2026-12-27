@@ -24,7 +24,7 @@ export function ArticleRow({ article, actions, onOpen, onDismiss, feedName, onTo
   const { colors, radius, type } = useDs();
   const layout = cardLayout(usePreferences());
   const { read } = article.state;
-  const match = matchOf(article);
+  const match = layout.showScore ? matchOf(article) : undefined;
   const facts = factsOf(article, feedName);
   const topic = layout.showTag ? article.topics[0] : undefined;
   const photo = layout.showPhoto && article.thumbnail_url && (

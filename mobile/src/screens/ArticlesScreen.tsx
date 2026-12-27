@@ -45,14 +45,15 @@ function Column() {
     <>
       <IconButton icon="search" label="Search" selected={searching} onPress={toggleSearch} />
       {admin && <IconButton icon="refresh" label={refreshing ? 'Getting new articles' : 'Get new articles'} busy={refreshing} disabled={refreshing} onPress={() => void news.refresh()} />}
-      <IconButton icon="allread" label="Mark all read" disabled={answer || list.articles.length === 0} onPress={() => void news.markAllRead()} />
+      <IconButton icon="allread" label="Mark all read" disabled={answer || selection.base.kind === 'read' || list.articles.length === 0} onPress={() => void news.markAllRead()} />
     </>
   );
   return (
     <View style={[styles.column, { paddingTop: top + 8 }]}>
       <View style={styles.head}>
         <PageHead title={answer ? 'Search' : headerTitle(selection, feeds)} count={answer ? null : selectionCount(selection, feeds)}
-                  lead={phone && <Image source={require('../../assets/mark.png')} style={styles.mark} accessible={false} />}>
+                  lead={phone && <Image source={require('../../assets/mark.png')} style={styles.mark} accessible={false} />}
+                  onTitlePress={phone && !answer ? () => router.navigate('/feeds') : undefined} titleHint="Shows the feeds">
           {phone && buttons}
         </PageHead>
         {!phone && <View style={styles.buttons}>{buttons}</View>}
