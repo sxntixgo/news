@@ -7,6 +7,7 @@ const ICONS = {
   back: require('./icons/back.png'),
   bars: require('./icons/bars.png'),
   cards: require('./icons/cards.png'),
+  chat: require('./icons/chat.png'),
   check: require('./icons/check.png'),
   clock: require('./icons/clock.png'),
   close: require('./icons/close.png'),

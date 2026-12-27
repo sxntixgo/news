@@ -1044,6 +1044,19 @@ export class BetterNewsClient {
     return this.request<RetentionSettings>('/settings/retention');
   }
 
+  /** Whether the server has the Feedback button set up (FEEDBACK_URL and FEEDBACK_KEY). */
+  async feedbackEnabled() {
+    return (await this.request<{ enabled: boolean }>('/feedback')).enabled === true;
+  }
+
+  /** Words for whoever runs the server; it adds who sent them and passes them to the todo app. */
+  sendFeedback(message: string, page: string) {
+    const form = new FormData();
+    form.append('message', message);
+    form.append('page', page);
+    return this.request<unknown>('/feedback', { method: 'POST', body: form });
+  }
+
   saveRetention(patch: { days?: number; confirmed?: boolean }) {
     return this.request<RetentionSettings>('/settings/retention', {
       method: 'POST', body: JSON.stringify(patch),

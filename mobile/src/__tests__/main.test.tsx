@@ -6,6 +6,7 @@ import * as Reanimated from 'react-native-reanimated';
 
 import type { Account, AccountList, Article, ArticleDetail, BetterNewsClient, FeedList, Me } from '@shared/api';
 
+import { ApiError } from '@shared/api';
 import { theme } from '../daylight/theme.native';
 import { setPreference } from '../preferences';
 import { SessionProvider } from '../session';
@@ -51,6 +52,8 @@ const ADMIN: Me = { id: 1, username: 'alex', role: 'admin', must_change_password
 
 function fakeClient(over: Record<string, unknown> = {}) {
   const base = {
+    feedbackEnabled: jest.fn(async () => false),
+    sendFeedback: jest.fn(async () => ({ ok: true })),
     articles: jest.fn(async () => ({ articles: ARTICLES, next_offset: null, diagnosis: null })),
     search: jest.fn(async () => ({ articles: [] })),
     feeds: jest.fn(async () => FEEDS),
@@ -596,4 +599,35 @@ it('every control is at least 44 points high', async () => {
     const style = StyleSheet.flatten(screen.getAllByRole('button', { name })[0]!.props.style);
     expect(style.height).toBeGreaterThanOrEqual(44);
   }
+});
+
+describe('Feedback', () => {
+  it('has no row while the server has none set up', async () => {
+    await open({ at: '/settings' });
+    await screen.findByRole('button', { name: /^Profile/ });
+    expect(screen.queryByRole('button', { name: /^Send feedback/ })).toBeNull();
+  });
+
+  it('sends what was written from its own page, then goes back to Settings', async () => {
+    const client = fakeClient({ feedbackEnabled: jest.fn(async () => true) });
+    await open({ client, at: '/settings' });
+    await fireEvent.press(await screen.findByRole('button', { name: /^Send feedback/ }));
+    expect(screen).toHavePathname('/settings/feedback');
+    await fireEvent.changeText(screen.getByLabelText('Your feedback'), '  Scores feel random  ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('Your feedback was sent.')).toBeOnTheScreen();
+    expect(client.sendFeedback).toHaveBeenCalledWith('Scores feel random', 'phone app');
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(screen).toHavePathname('/settings');
+  });
+
+  it("shows the server's sentence when it refuses", async () => {
+    const client = fakeClient({
+      sendFeedback: jest.fn(async () => { throw new ApiError(429, "That's a lot of feedback for one hour. Try again later."); }),
+    });
+    await open({ client, at: '/settings/feedback' });
+    await fireEvent.changeText(await screen.findByLabelText('Your feedback'), 'again');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText("That's a lot of feedback for one hour. Try again later.")).toBeOnTheScreen();
+  });
 });

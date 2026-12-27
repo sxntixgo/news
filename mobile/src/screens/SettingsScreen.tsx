@@ -2,9 +2,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Card, confirm, LinkRow, Page, PageHead, Row, Segments, SwitchRow, useDs, useLayout, type IconName } from '../ds';
+import { useLoad } from '../hooks/useLoad';
 import { useNews } from '../news';
 import { setPreference, usePreferences } from '../preferences';
 import { useSession } from '../session';
+import { Feedback } from './settings/Feedback';
 import { Feeds } from './settings/Feeds';
 import { LlmServer } from './settings/LlmServer';
 import { ModelLog } from './settings/ModelLog';
@@ -27,8 +29,8 @@ const SECTIONS = [
   { value: 'activity', label: 'Activity', sub: 'Who signed in, and what changed', icon: 'clock', admin: true },
 ] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean }[];
 
-/** The model log is a page of its own, behind LLM server. */
-type SettingsPage = (typeof SECTIONS)[number]['value'] | 'log';
+/** The model log is a page of its own, behind LLM server; so is Feedback, below the sections. */
+type SettingsPage = (typeof SECTIONS)[number]['value'] | 'log' | 'feedback';
 
 /** Boxed tabs on an iPad; on phones a list, and each section is a page. */
 export function SettingsScreen() {
@@ -37,7 +39,9 @@ export function SettingsScreen() {
   const { phone } = useLayout();
   const { reload } = useNews();
   const { colors, radius, type } = useDs();
-  const { me, signOut } = useSession();
+  const { me, signOut, client } = useSession();
+  // Shown only when the server has it set up; an older server without the route hides it too.
+  const feedback = useLoad(() => client.feedbackEnabled().catch(() => false)).data === true;
   // Hiding a section is not a permission: every endpoint behind these checks again.
   const sections = SECTIONS.filter((s) => !s.admin || me.role === 'admin');
   const askSignOut = () => confirm('Sign out of Better News?', 'You need your password or SSO to come back.', 'Sign out', signOut);
@@ -45,6 +49,17 @@ export function SettingsScreen() {
   if (page === 'log' && me.role === 'admin') {
     return <Page><ModelLog /></Page>;
   }
+  if (page === 'feedback') {
+    return (
+      <Page>
+        <PageHead title="Feedback" back={{ label: 'Settings', href: '/settings' }} />
+        <Feedback onDone={() => router.replace('/settings')} />
+      </Page>
+    );
+  }
+  const feedbackRow = feedback && (
+    <Card style={styles.list}><LinkRow icon="chat" label="Send feedback" hint="What works, what doesn't" first onPress={() => router.push('/settings/feedback')} /></Card>
+  );
   const open = sections.find((s) => s.value === page);
   if (phone && !open) {
     return (
@@ -53,6 +68,7 @@ export function SettingsScreen() {
         <Card style={styles.list}>
           {sections.map((s, i) => <LinkRow key={s.value} icon={s.icon} label={s.label} hint={s.sub} first={i === 0} onPress={() => router.push(`/settings/${s.value}`)} />)}
         </Card>
+        {feedbackRow}
         <Card style={styles.list}><LinkRow icon="exit" label="Sign out" hint={`You are ${me.username}`} first onPress={askSignOut} /></Card>
       </Page>
     );
@@ -85,6 +101,7 @@ export function SettingsScreen() {
       {current === 'retention' && <Retention onChanged={reload} />}
       {current === 'users' && <Users />}
       {current === 'activity' && <Activity />}
+      {!phone && current === 'profile' && feedbackRow}
     </Page>
   );
 }
