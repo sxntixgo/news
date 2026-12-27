@@ -122,6 +122,7 @@ See `.env.example`. Copy to `.env` before first run. Required vars:
 - `OLLAMA_TIMEOUT` — seconds per Ollama call, default `180`. Bump for 8b+ models on remote/slower hardware.
 - `SCORING_MODEL` / `SUMMARY_MODEL` — default `llama3.2:3b`, overridable via Settings (per-job registry wins).
 - `SCORE_THRESHOLD` — float 0-1, default `0.35`
+- `ARCHIVE_URL` — default `https://web.archive.org`; `off` skips the archive rung of extraction.
 - `POLL_INTERVAL_MINUTES` — default `30`. Also: `SCORING_SNIPPET_CHARS` (2000), `SCORING_BATCH_SIZE` (8), `LOG_FORMAT=json`, `WEB_DIR`, `STATIC_DIR` (default `static`).
 - `FLASK_SECRET_KEY` — set to a random string. The name is historical: sessions are server-side rows since 2026-12-23 (gokit); the key now seals the SSO client secret saved in the app and the short-lived SSO flow cookie (`news_oidc`, key HMAC-SHA256(secret, "news-oidc-flow")).
 

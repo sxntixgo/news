@@ -238,6 +238,35 @@ def test_a_page_with_too_little_text_and_no_feed_body_falls_back_to_the_snippet(
     assert "Nothing has been published here yet" not in row["full_text"]
 
 
+def test_a_page_the_site_refuses_is_read_from_the_archive(db, web, run_worker):
+    """A bot wall (403) on the page: the archive's latest copy is the body, before the feed's."""
+    answer(web)
+    seed_story(db, web, status=403, feed_content=FEED_BODY)
+    url = sql(db, "SELECT url FROM articles")[0]["url"]
+    web.serve("/web/29991231000000id_/" + url, ARTICLE_PAGE)
+
+    run_worker()
+
+    row = sql(db, "SELECT extract_source, full_text FROM articles")[0]
+    assert row["extract_source"] == "archive"
+    assert BODY_SENTENCES[0] in row["full_text"]
+
+
+def test_an_aggregator_stub_is_never_the_body(db, web, run_worker):
+    """hnrss.org's "Article URL / Comments URL / Points" is not the article: with no page
+    and no archived copy there is no body, rather than two bare links."""
+    answer(web)
+    stub = ("Article URL: https://example.invalid/pill Comments URL: "
+            "https://news.ycombinator.com/item?id=1 Points: 203 # Comments: 47")
+    seed_story(db, web, status=403, feed_content=stub, snippet=stub)
+
+    run_worker()
+
+    row = sql(db, "SELECT extract_source, full_text FROM articles")[0]
+    assert row["extract_source"] == "none"
+    assert "Comments URL" not in (row["full_text"] or "")
+
+
 def test_a_thin_page_is_refetched_with_a_browser_ua_and_a_referer(db, web, run_worker):
     """The chain retries a stub page as a browser, referring to the site's origin.
 

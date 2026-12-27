@@ -15,6 +15,8 @@ import (
 	"unicode"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/sxntixgo/news/worker-go/internal/extract"
 )
 
 func (s *Server) articleRoutes(a func(string, string, int, func(*ctx))) {
@@ -314,10 +316,11 @@ func (s *Server) getArticle(c *ctx) {
 	var asides []byte
 	must(s.DB.QueryRow(ctx, "SELECT title, full_text, raw_snippet, feed_content, aside_spans FROM articles WHERE id = $1", id).
 		Scan(&title, &fullText, &rawSnippet, &feedContent, &asides))
-	description := strip(deref(rawSnippet))
-	body := deref(fullText)
+	// WithoutStub: articles stored before aggregator stubs were dropped at the source.
+	description := strip(extract.WithoutStub(deref(rawSnippet)))
+	body := extract.WithoutStub(deref(fullText))
 	if body == "" {
-		body = deref(feedContent)
+		body = extract.WithoutStub(deref(feedContent))
 	}
 	content := cleanContent(body, deref(title), description)
 	blocks, n := contentBlocks(content, s.contentFilterMode(ctx), asides)

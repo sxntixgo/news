@@ -121,3 +121,20 @@ func TestExtractThumbnail(t *testing.T) {
 		}
 	}
 }
+
+// hnrss.org's description is a stub, not a body: it must not become the snippet or the text.
+func TestExtractItemDropsAnAggregatorStub(t *testing.T) {
+	a := parseFirstItem(t, `<rss version="2.0"><channel><title>HN</title><item>
+	<title>Pill designed to remove radioactive metals</title><link>https://example.org/pill</link>
+	<description><![CDATA[
+<p>Article URL: <a href="https://example.org/pill">https://example.org/pill</a></p>
+<hr>
+<p>Comments URL: <a href="https://news.ycombinator.com/item?id=51055663">https://news.ycombinator.com/item?id=51055663</a></p>
+<p>Points: 203</p>
+<p># Comments: 47</p>
+]]></description>
+</item></channel></rss>`)
+	if a.snippet != "" || a.body != nil {
+		t.Errorf("snippet %q, body %v: want neither", a.snippet, a.body)
+	}
+}

@@ -28,6 +28,7 @@ const (
 	SourceHTTP        = "http"
 	SourceBrowserUA   = "http_browser_ua"
 	SourceReadability = "readability"
+	SourceArchive     = "archive"
 	SourceFeedContent = "feed_content"
 	SourceSnippet     = "snippet"
 	SourceYouTube     = "youtube_transcript"
@@ -48,7 +49,14 @@ var (
 type Fetcher struct {
 	Client *http.Client
 	Log    *slog.Logger
+	// Archive is the Wayback Machine's base URL, asked for its latest copy of a page the
+	// site itself would not give (a bot wall answers 403 or a challenge page). "" skips it.
+	Archive string
 }
+
+// archiveLatest is a Wayback timestamp past any capture: it redirects to the newest one,
+// and id_ asks for the page as the site served it, without the archive's toolbar.
+const archiveLatest = "29991231000000id_"
 
 // NewFetcher is httpx.get(timeout=10, follow_redirects=True).
 func NewFetcher(log *slog.Logger) *Fetcher {
@@ -191,10 +199,21 @@ func (f *Fetcher) Extract(ctx context.Context, pageURL, feedContent, rawSnippet 
 			}
 		}
 	}
-	if fc := clean(feedContent); fc != "" {
+	if f.Archive != "" {
+		u := strings.TrimRight(f.Archive, "/") + "/web/" + archiveLatest + "/" + pageURL
+		if a := f.fetch(ctx, u, BrowserUA, ""); a != "" {
+			if og == "" {
+				og = ogImage(a)
+			}
+			if t, _ := FromHTML(a, pageURL); t != "" {
+				return t, og, SourceArchive
+			}
+		}
+	}
+	if fc := clean(WithoutStub(feedContent)); fc != "" {
 		return fc, og, SourceFeedContent
 	}
-	if sn := clean(rawSnippet); sn != "" {
+	if sn := clean(WithoutStub(rawSnippet)); sn != "" {
 		return sn, og, SourceSnippet
 	}
 	return "", og, SourceNone

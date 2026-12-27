@@ -26,6 +26,7 @@ func TestDefaultsMatchPython(t *testing.T) {
 		ScoringModel:        "llama3.2:3b",
 		SummaryModel:        "llama3.2:3b",
 		LogFormat:           "",
+		ArchiveURL:          "https://web.archive.org",
 	}
 	if cfg != want {
 		t.Errorf("defaults:\n got %+v\nwant %+v", cfg, want)
@@ -107,5 +108,15 @@ func TestInvalidValueNamesTheVariable(t *testing.T) {
 		if !strings.Contains(err.Error(), key) {
 			t.Errorf("error %q does not name %s", err, key)
 		}
+	}
+}
+
+func TestArchiveOffAsksNoArchive(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"ARCHIVE_URL": "off"}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ArchiveURL != "" {
+		t.Errorf("ArchiveURL = %q, want none", cfg.ArchiveURL)
 	}
 }

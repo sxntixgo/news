@@ -43,6 +43,9 @@ type Config struct {
 	ScoringModel        string
 	SummaryModel        string
 	LogFormat           string // "json" for structured logs, anything else for text
+	// ArchiveURL is where a page the site refuses to serve is looked up (the Wayback
+	// Machine); "off" never asks.
+	ArchiveURL string
 }
 
 // Load resolves a Config from an environment lookup (os.Getenv in FromEnv). An
@@ -54,6 +57,10 @@ func Load(getenv func(string) string) (Config, error) {
 		ScoringModel: str(getenv, "SCORING_MODEL", "llama3.2:3b"),
 		SummaryModel: str(getenv, "SUMMARY_MODEL", "llama3.2:3b"),
 		LogFormat:    str(getenv, "LOG_FORMAT", ""),
+		ArchiveURL:   str(getenv, "ARCHIVE_URL", "https://web.archive.org"),
+	}
+	if cfg.ArchiveURL == "off" {
+		cfg.ArchiveURL = ""
 	}
 
 	var err error

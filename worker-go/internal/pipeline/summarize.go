@@ -42,6 +42,7 @@ func (r *Runner) extractBody(ctx context.Context, a scoredArticle) (string, stri
 	f := r.Fetcher
 	if f == nil {
 		f = extract.NewFetcher(r.Log)
+		f.Archive = r.Cfg.ArchiveURL
 	}
 	return f.Extract(ctx, a.URL, deref(a.FeedContent), deref(a.Snippet))
 }
@@ -79,6 +80,12 @@ func (r *Runner) SummarizeScored(ctx context.Context) (int, error) {
 	done := 0
 	for _, a := range arts {
 		fullText, og, source := r.extractBody(ctx, a)
+		// Nothing to read (a walled page with no archived copy): the summary works from the
+		// headline rather than from an empty prompt the model would fill in by itself.
+		text := fullText
+		if strings.TrimSpace(text) == "" {
+			text = a.Title
+		}
 		summary, haveSummary := "", false
 		cleanTitle, wasClickbait := "", 0
 
@@ -86,7 +93,7 @@ func (r *Runner) SummarizeScored(ctx context.Context) (int, error) {
 			summary, _, haveSummary = r.LLM.Generate(ctx, prompts.TranscriptSummarization(fullText, a.Title),
 				transcriptModel, false, base, "summary")
 		} else if declickbait {
-			_, res, ok := r.LLM.Generate(ctx, prompts.SummarizationWithTitle(fullText, a.Title), model, true, base, "")
+			_, res, ok := r.LLM.Generate(ctx, prompts.SummarizationWithTitle(text, a.Title), model, true, base, "")
 			if s := strings.TrimSpace(pyStrOr(res["summary"])); ok && res != nil && s != "" {
 				summary, haveSummary = s, true
 				cleanTitle, wasClickbait = CleanTitleFrom(res, a.Title)
@@ -95,7 +102,7 @@ func (r *Runner) SummarizeScored(ctx context.Context) (int, error) {
 			}
 		}
 		if !haveSummary {
-			summary, _, haveSummary = r.LLM.Generate(ctx, prompts.Summarization(fullText), model, false, base, "")
+			summary, _, haveSummary = r.LLM.Generate(ctx, prompts.Summarization(text), model, false, base, "")
 		}
 		if !haveSummary || strings.TrimSpace(summary) == "" {
 			r.Log.Warn(fmt.Sprintf("Summarization produced nothing for article id=%d; leaving it scored so the next run retries it", a.ID))

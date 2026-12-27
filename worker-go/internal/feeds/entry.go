@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/mmcdole/gofeed"
+
+	"github.com/sxntixgo/news/worker-go/internal/extract"
 )
 
 // snippetChars is the [:500] feeds.py applies after HTML-stripping the summary.
@@ -46,10 +48,10 @@ func extractItem(item *gofeed.Item) article {
 		a.title = "(no title)"
 	}
 
-	desc := stripHTML(item.Description)
+	desc := extract.WithoutStub(stripHTML(item.Description))
 	a.snippet = truncateRunes(desc, snippetChars)
 	a.body = nil
-	if body := stripHTML(item.Content); body != "" { // content:encoded / atom:content wins
+	if body := extract.WithoutStub(stripHTML(item.Content)); body != "" { // content:encoded / atom:content wins
 		a.body = &body
 	} else if desc != "" { // else the summary *is* the body, like _extract_full_content
 		a.body = &desc
