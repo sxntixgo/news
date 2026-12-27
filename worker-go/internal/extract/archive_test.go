@@ -76,3 +76,19 @@ func TestNoArchiveConfiguredAsksNoArchive(t *testing.T) {
 		}
 	}
 }
+
+// A Bluesky post's page needs JavaScript; its text comes from the feed, and the page is never asked for.
+func TestABlueskyPostIsReadFromTheFeed(t *testing.T) {
+	f, _, asked := walledSite(t, true)
+	post := "https://bsky.app/profile/someone.bsky.social/post/3abc"
+	text, _, source := f.Extract(context.Background(), post, "The night buses run every fifteen minutes now.", "")
+	if source != SourceFeedContent || text != "The night buses run every fifteen minutes now." {
+		t.Fatalf("source %q, text %q", source, text)
+	}
+	if len(*asked) != 0 {
+		t.Errorf("asked %v, want nothing", *asked)
+	}
+	if _, _, source := f.Extract(context.Background(), post, "", ""); source != SourceNone {
+		t.Errorf("an empty post: source %q, want none", source)
+	}
+}

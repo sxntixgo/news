@@ -43,6 +43,9 @@ var (
 	tagsRE      = regexp.MustCompile(`<[^>]+>`)
 	blanksRE    = regexp.MustCompile(`[ \t]+`)
 	originRE    = regexp.MustCompile(`^(https?://[^/]+).*$`)
+	// A Bluesky post's page is an app that needs JavaScript: without it, all there is to read is
+	// the notice saying so. The post itself is the feed's text.
+	appOnlyRE = regexp.MustCompile(`^https://bsky\.app/profile/[^/]+/post/[^/?#]+`)
 )
 
 // Fetcher does the HTTP; a field so tests can count requests without a server.
@@ -174,6 +177,9 @@ func withEmbeds(text, html string) string {
 // degrades to the feed's own body, then its snippet.
 func (f *Fetcher) Extract(ctx context.Context, pageURL, feedContent, rawSnippet string) (string, string, string) {
 	og := ""
+	if appOnlyRE.MatchString(pageURL) {
+		return fromFeed(feedContent, rawSnippet, og)
+	}
 	html := f.fetch(ctx, pageURL, BotUA, "")
 	if html != "" {
 		og = ogImage(html)
@@ -210,6 +216,11 @@ func (f *Fetcher) Extract(ctx context.Context, pageURL, feedContent, rawSnippet 
 			}
 		}
 	}
+	return fromFeed(feedContent, rawSnippet, og)
+}
+
+// fromFeed is the last rungs: the feed's own body, then its snippet.
+func fromFeed(feedContent, rawSnippet, og string) (string, string, string) {
 	if fc := clean(WithoutStub(feedContent)); fc != "" {
 		return fc, og, SourceFeedContent
 	}

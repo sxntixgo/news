@@ -54,8 +54,8 @@ func TestExtractItemFallbacks(t *testing.T) {
 	if a.guid != "http://example.invalid/a" { // guid falls back to the link
 		t.Errorf("guid = %q, want the link", a.guid)
 	}
-	if a.title != "(no title)" {
-		t.Errorf("title = %q, want (no title)", a.title)
+	if a.title != "Plain description." { // no <title>: the text's first words stand in
+		t.Errorf("title = %q, want the description", a.title)
 	}
 	if a.snippet != "Plain description." || a.body == nil || *a.body != "Plain description." {
 		t.Errorf("snippet/body = %q / %+v", a.snippet, a.body) // no content:encoded -> description is the body
@@ -136,5 +136,47 @@ func TestExtractItemDropsAnAggregatorStub(t *testing.T) {
 </item></channel></rss>`)
 	if a.snippet != "" || a.body != nil {
 		t.Errorf("snippet %q, body %v: want neither", a.snippet, a.body)
+	}
+}
+
+// A Bluesky feed (bsky.app/profile/<handle>/rss) gives each post its text and no title.
+func TestABlueskyPostIsTitledByItsFirstWords(t *testing.T) {
+	a := parseFirstItem(t, `<rss version="2.0"><channel><title>@someone.bsky.social - Someone</title><item>
+	<link>https://bsky.app/profile/someone.bsky.social/post/3abc</link>
+	<description>The new transit map is out, and the night buses finally run every fifteen minutes across the whole city, even on Sundays.
+
+More in the thread.</description>
+	<pubDate>Sat, 27 Dec 2026 10:00:00 +0000</pubDate>
+	<guid isPermaLink="false">at://did:plc:abc/app.bsky.feed.post/3abc</guid>
+</item></channel></rss>`)
+	want := "The new transit map is out, and the night buses finally run every fifteen minutes across…"
+	if a.title != want {
+		t.Errorf("title = %q, want %q", a.title, want)
+	}
+	if a.body == nil || !strings.Contains(*a.body, "More in the thread.") {
+		t.Errorf("body = %+v, want the whole post", a.body)
+	}
+	short := parseFirstItem(t, `<rss version="2.0"><channel><title>f</title><item>
+	<link>https://bsky.app/profile/a/post/1</link><description>Good morning</description></item></channel></rss>`)
+	if short.title != "Good morning" {
+		t.Errorf("short title = %q", short.title)
+	}
+	content := parseFirstItem(t, `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>f</title><item>
+	<link>http://e/c</link><content:encoded><![CDATA[<p>Only a body here</p>]]></content:encoded></item></channel></rss>`)
+	if content.title != "Only a body here" {
+		t.Errorf("content title = %q", content.title)
+	}
+}
+
+func TestTitleFromText(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                        "",
+		"  One line  ":            "One line",
+		"First line\nsecond line": "First line",
+		strings.Repeat("a", 120):  strings.Repeat("a", titleChars) + "…", // one long word is cut where it must be
+	} {
+		if got := titleFromText(in); got != want {
+			t.Errorf("titleFromText(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

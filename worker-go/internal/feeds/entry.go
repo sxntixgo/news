@@ -17,6 +17,10 @@ import (
 // snippetChars is the [:500] feeds.py applies after HTML-stripping the summary.
 const snippetChars = 500
 
+// titleChars is how much of a post's text stands in for the title it doesn't have
+// (Bluesky and Mastodon feeds have none).
+const titleChars = 90
+
 // imgSrc finds the first <img> in an HTML blob — the same regex feeds.py uses
 // for its last-resort thumbnail.
 var imgSrc = regexp.MustCompile(`(?i)<img[^>]+src=["']([^"']+)["']`)
@@ -34,8 +38,8 @@ type article struct {
 
 // extractItem maps one parsed entry to its row. The guid falls back to the
 // link (feedparser fills id from link when an item has no <guid>), an empty
-// title becomes "(no title)", and the snippet is the HTML-stripped summary
-// cut at 500 characters.
+// title becomes the text's first words (or "(no title)" without text), and the
+// snippet is the HTML-stripped summary cut at 500 characters.
 func extractItem(item *gofeed.Item) article {
 	a := article{url: item.Link}
 	a.guid = item.GUID
@@ -43,15 +47,22 @@ func extractItem(item *gofeed.Item) article {
 		a.guid = item.Link
 	}
 
+	desc := extract.WithoutStub(stripHTML(item.Description))
+	content := extract.WithoutStub(stripHTML(item.Content))
 	a.title = decodeEntities(item.Title)
+	if a.title == "" {
+		a.title = titleFromText(desc)
+	}
+	if a.title == "" {
+		a.title = titleFromText(content)
+	}
 	if a.title == "" {
 		a.title = "(no title)"
 	}
 
-	desc := extract.WithoutStub(stripHTML(item.Description))
 	a.snippet = truncateRunes(desc, snippetChars)
 	a.body = nil
-	if body := extract.WithoutStub(stripHTML(item.Content)); body != "" { // content:encoded / atom:content wins
+	if body := content; body != "" { // content:encoded / atom:content wins
 		a.body = &body
 	} else if desc != "" { // else the summary *is* the body, like _extract_full_content
 		a.body = &desc
@@ -99,4 +110,20 @@ func extractThumbnail(item *gofeed.Item) *string {
 		return &u
 	}
 	return nil
+}
+
+// titleFromText makes a title of a post that has none: its first line, cut after a whole word
+// near titleChars, with an ellipsis when it goes on.
+func titleFromText(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	line = strings.TrimSpace(line)
+	r := []rune(line)
+	if len(r) <= titleChars {
+		return line
+	}
+	cut := string(r[:titleChars])
+	if i := strings.LastIndexAny(cut, " \t"); i > titleChars/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,;:.-") + "…"
 }
