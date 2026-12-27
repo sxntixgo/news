@@ -277,6 +277,9 @@ test.describe('reading on', () => {
   test('the next page of the list is there before the last article', async ({ page }) => {
     await page.locator('.article-title').first().click();
     for (let i = 2; i <= 12; i++) {
+      // Reading on asks for page two three articles before the end; it has to be in by the one
+      // before the last (a person reads for seconds, this test for milliseconds).
+      if (i === 10) await expect(page.locator('.article-title', { hasText: article(11).title })).toBeAttached();
       await page.keyboard.press('ArrowRight');
       await expect(open(page).getByRole('heading', { level: 1 })).toHaveText(article(i).title);
     }
