@@ -50,14 +50,23 @@ test.describe('nothing needs the command palette', () => {
 
   test('an admin reaches every section', async ({ page, isMobile }) => {
     await visit(page, 'settings');
-    const names = ['Profile', 'View', 'Feeds', 'Your stats', 'LLM server', 'Retention', 'Users', 'Single sign-on', 'Activity'];
-    await expect(isMobile ? page.locator('.settingslist b') : page.getByRole('tab')).toHaveText(isMobile ? [...names, 'Sign out'] : names);
+    // Two groups: yours (the account menu's "Your account") and the app's (Settings).
+    const yours = ['Profile', 'Your stats'];
+    const app = ['View', 'Feeds', 'LLM server', 'Retention', 'Users', 'Single sign-on', 'Activity'];
+    if (isMobile) {
+      await expect(page.locator('.settingslist b')).toHaveText([...yours, ...app, 'Sign out']);
+    } else {
+      await expect(page.getByRole('tab')).toHaveText(app);
+      await visit(page, 'settings/profile');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
+      await expect(page.getByRole('tab')).toHaveText(yours);
+    }
     await visit(page, 'settings/server');
     await expect(page.getByRole('button', { name: 'Open log' })).toBeVisible();
     await visit(page, 'settings/view');
     await expect(page.getByRole('button', { name: 'Show shortcuts' })).toBeVisible();
     await visit(page, 'settings/profile');
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(page.locator('main').getByRole('button', { name: 'Sign out' })).toBeVisible();
   });
 
   test('the password form is for people who signed in with one', async ({ page }) => {
@@ -66,7 +75,7 @@ test.describe('nothing needs the command palette', () => {
 
     await page.route('**/api/v1/me', (r) => r.fulfill({ json: { ...ME, can_change_password: false } }));
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(page.locator('main').getByRole('button', { name: 'Sign out' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Password' })).toHaveCount(0);
   });
 
@@ -84,7 +93,7 @@ test.describe('nothing needs the command palette', () => {
       await expect(page.getByText(/guest|Model server|Score limit|Record calls/)).toHaveCount(0);
     }
     await visit(page, 'settings/profile');
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(page.locator('main').getByRole('button', { name: 'Sign out' })).toBeVisible();
   });
 
   test('every button has a name', async ({ page }) => {

@@ -170,7 +170,7 @@ test('signing out goes back to sign-in', async ({ page }) => {
   const posted = page.waitForRequest((r) => r.url().includes('/auth/logout') && r.method() === 'POST');
   await page.route('**/api/v1/auth/logout', (r) => r.fulfill({ json: { ok: true } }));
   await page.route('**/api/v1/me', (r) => r.fulfill({ status: 401, json: { error: 'Not signed in.', status: 401 } }));
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.locator('main').getByRole('button', { name: 'Sign out' }).click();
   await posted;
   await expect(page.locator('input[name=password]')).toBeVisible();
 });

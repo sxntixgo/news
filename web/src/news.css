@@ -81,6 +81,10 @@ code { font-size: 15px; overflow-wrap: anywhere; }
 .feedtree .is-nested { padding-left: 38px; }
 .is-kept { margin-top: 14px; }
 .folderrow { display: flex; align-items: center; }
+/* All feeds, Hidden and Read end in a caret that opens or closes what is under them; Saved keeps its place. */
+.toprow { display: flex; align-items: center; }
+.toprow > .dl-nav { flex: 1; min-width: 0; }
+.toprow > .caret { flex: none; width: 32px; height: 44px; }
 .folderrow > .dl-iconbtn { width: 36px; margin-right: -6px; }
 .folderrow > .dl-nav { flex: 1; min-width: 0; padding-left: 8px; font-weight: 600; }
 .treecard { padding: 8px; }

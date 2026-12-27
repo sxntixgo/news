@@ -29,6 +29,9 @@ const SECTIONS = [
   { value: 'activity', label: 'Activity', sub: 'Who signed in, and what changed', icon: 'clock', admin: true },
 ] as const satisfies readonly { value: string; label: string; sub: string; icon: IconName; admin: boolean }[];
 
+/** Yours (profile, password, devices, your stats) apart from the app's: the two groups of the list. */
+const YOURS: ReadonlySet<string> = new Set(['profile', 'stats']);
+
 /** The model log is a page of its own, behind LLM server; so is Feedback, below the sections. */
 type SettingsPage = (typeof SECTIONS)[number]['value'] | 'log' | 'feedback';
 
@@ -65,9 +68,16 @@ export function SettingsScreen() {
     return (
       <Page>
         <PageHead title="Settings" />
-        <Card style={styles.list}>
-          {sections.map((s, i) => <LinkRow key={s.value} icon={s.icon} label={s.label} hint={s.sub} first={i === 0} onPress={() => router.push(`/settings/${s.value}`)} />)}
-        </Card>
+        {([['You', true], ['App', false]] as const).map(([title, yours]) => (
+          <View key={title} style={styles.group}>
+            <Text accessibilityRole="header" style={[type.phoneSmall, styles.groupTitle, { color: colors.textMuted }]}>{title}</Text>
+            <Card style={styles.list}>
+              {sections.filter((s) => YOURS.has(s.value) === yours).map((s, i) => (
+                <LinkRow key={s.value} icon={s.icon} label={s.label} hint={s.sub} first={i === 0} onPress={() => router.push(`/settings/${s.value}`)} />
+              ))}
+            </Card>
+          </View>
+        ))}
         {feedbackRow}
         <Card style={styles.list}><LinkRow icon="exit" label="Sign out" hint={`You are ${me.username}`} first onPress={askSignOut} /></Card>
       </Page>
@@ -131,6 +141,8 @@ function ViewSettings() {
 
 const styles = StyleSheet.create({
   list: { paddingVertical: 4 },
+  group: { gap: 6 },
+  groupTitle: { paddingHorizontal: 16, fontWeight: '600' },
   tabScroll: { flexGrow: 0 },
   tabs: { flexDirection: 'row', padding: 4 },
   tab: { minHeight: 44, paddingHorizontal: 18, justifyContent: 'center' },

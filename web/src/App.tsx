@@ -10,7 +10,7 @@ import { Reader } from './components/Reader';
 import { ShortcutsOverlay } from './components/ShortcutsOverlay';
 import { useToast } from './components/Toast';
 import { cx, Empty, Icon, Loading, Note, useMedia } from './daylight/ui';
-import { PageHead, Shell, useShell, useShellMode } from './daylight/Shell';
+import { PageHead, Shell, SidebarButton, useShell, useShellMode } from './daylight/Shell';
 import { useFeedback } from './useFeedback';
 import { applyDensity, loadDensity, setDensity, type Density } from './density';
 import { askForNotificationsOnce, drawFavicon, notifyHighScores } from './favicon';
@@ -22,7 +22,7 @@ import { watchConnectivity } from './pwa';
 import { CallLog } from './screens/CallLog';
 import { FeedsPage } from './screens/FeedsPage';
 import { ForcedPasswordChange } from './screens/ForcedPasswordChange';
-import { Settings } from './screens/Settings';
+import { isYours, Settings } from './screens/Settings';
 import { SignIn } from './screens/SignIn';
 import { applyTags, loadTags, setTags, type Tags } from './tags';
 import { applyTheme, loadTheme, setTheme, watchSystemTheme, type ThemePreference } from './theme';
@@ -423,7 +423,7 @@ export default function App() {
     page = (
       <div className="panes">
         <section className="listpane" aria-label="Articles">
-          <header className="listhead"><div><h1>{heading}</h1>{tools}</div>{searchBox}</header>
+          <header className="listhead"><div><SidebarButton /><h1>{heading}</h1>{tools}</div>{searchBox}</header>
           <div className="scroll">{list}</div>
         </section>
         {reader || <section className="readerpane is-empty" aria-label="Article">{articles.length > 0 && <Empty icon="paper" title="Pick an article">It opens here.</Empty>}</section>}
@@ -448,7 +448,8 @@ export default function App() {
           { key: 'feeds', node: <InSidebar>{(close) => <FeedTree feeds={feeds} filter={shown} onChoose={(f) => { close(); choose(f); }} />}</InSidebar> },
           { key: 'kept', node: <InSidebar>{(close) => <KeptRows feeds={feeds} filter={shown} onChoose={(f) => { close(); choose(f); }} />}</InSidebar> },
         ]}
-        settings={{ label: 'Settings', icon: 'settings', href: '#settings', current: view === 'settings' || view === 'log', onClick: () => go2('settings') }}
+        account={me ? { name: me.username, signOut, profile: { label: 'Your account', href: '#settings/profile', current: view === 'settings' && isYours(section), onClick: () => go2('settings', 'profile') } } : undefined}
+        settings={{ label: 'Settings', icon: 'settings', href: '#settings', current: (view === 'settings' && !isYours(section)) || view === 'log', onClick: () => go2('settings') }}
         bar={[
           { label: 'Feeds', icon: 'feeds', href: '#feeds', current: view === 'feeds', onClick: () => go2('feeds') },
           { label: 'Articles', icon: 'paper', href: '#', current: onList, onClick: () => { closeSearch(); go2('list'); } },

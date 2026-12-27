@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
@@ -35,24 +35,45 @@ export function NavRow({ icon, label, count, unit = 'unread', selected, nested, 
   );
 }
 
-/** Which folders are folded, remembered on this device under the web's own key. Not a secret, but there is no other store here. */
-function useCollapsed(): [ReadonlySet<string>, (key: string) => void] {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+/**
+ * A remembered set of names on this device, under the web's own keys: the folded folders
+ * (and "all"), and which of Hidden and Read list their feeds. Not a secret, but there is no other store here.
+ */
+function useStoredSet(storeKey: string): [ReadonlySet<string>, (key: string, on?: boolean) => void] {
+  const [set, setSet] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     let live = true;
-    SecureStore.getItemAsync(COLLAPSED_KEY)
-      .then((raw) => { if (live && raw) setCollapsed(new Set(parseCollapsed(raw))); })
+    SecureStore.getItemAsync(storeKey)
+      .then((raw) => { if (live && raw) setSet(new Set(parseCollapsed(raw))); })
       .catch(() => undefined);
     return () => { live = false; };
-  }, []);
-  const toggle = useCallback((key: string) => {
-    setCollapsed((prev) => {
+  }, [storeKey]);
+  const toggle = useCallback((key: string, on?: boolean) => {
+    setSet((prev) => {
+      if (on !== undefined && prev.has(key) === on) return prev;
       const next = toggleCollapsed([...prev], key);
-      void SecureStore.setItemAsync(COLLAPSED_KEY, encodeCollapsed([...next])).catch(() => undefined);
+      void SecureStore.setItemAsync(storeKey, encodeCollapsed([...next])).catch(() => undefined);
       return next;
     });
-  }, []);
-  return [collapsed, toggle];
+  }, [storeKey]);
+  return [set, toggle];
+}
+const OPEN_KEY = 'sidebar-open';
+
+/** The caret at the end of a row with rows under it. */
+function Caret({ label, open, onToggle }: { label: string; open: boolean; onToggle: () => void }) {
+  const { colors } = useDs();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${open ? 'Close' : 'Open'} ${label}`} accessibilityState={{ expanded: open }}
+               onPress={onToggle} style={styles.caret}>
+      <Icon name={open ? 'down' : 'right'} color={colors.textMuted} size={20} />
+    </Pressable>
+  );
+}
+
+/** A top row: the place, then its caret, or the caret's room so the counts line up. */
+function TopRow({ children, caret }: { children: ReactNode; caret?: ReactNode }) {
+  return <View style={styles.folder}><View style={styles.label}>{children}</View>{caret ?? <View style={styles.caret} />}</View>;
 }
 
 interface TreeProps {
@@ -65,7 +86,8 @@ interface TreeProps {
 /** All feeds, the folders, and the feeds in them. */
 export function FeedTree({ feeds, base, onSelect }: TreeProps) {
   const { colors, type } = useDs();
-  const [collapsed, toggle] = useCollapsed();
+  const [collapsed, toggle] = useStoredSet(COLLAPSED_KEY);
+  const allOpen = !collapsed.has('all');
   const folders = feeds?.folders ?? [];
   const { byFolder, unfiled } = useMemo(() => groupByFolder(feeds?.folders ?? [], feeds?.feeds ?? []), [feeds]);
 
@@ -97,8 +119,10 @@ export function FeedTree({ feeds, base, onSelect }: TreeProps) {
 
   return (
     <View>
-      <NavRow icon="paper" label="All feeds" count={feeds?.unread} selected={base?.kind === 'all'} onPress={() => onSelect({ kind: 'all' })} />
-      {folders.length === 0 ? rows(unfiled) : (
+      <TopRow caret={<Caret label="All feeds" open={allOpen} onToggle={() => toggle('all')} />}>
+        <NavRow icon="paper" label="All feeds" count={feeds?.unread} selected={base?.kind === 'all'} onPress={() => onSelect({ kind: 'all' })} />
+      </TopRow>
+      {!allOpen ? null : folders.length === 0 ? rows(unfiled) : (
         <>
           {folders.map((d) => folder(`folder-${d.id}`, d.name, byFolder.get(d.id) ?? [], d.id))}
           {unfiled.length > 0 && folder('unfiled', 'No folder', unfiled)}
@@ -108,18 +132,28 @@ export function FeedTree({ feeds, base, onSelect }: TreeProps) {
   );
 }
 
-/** Saved and Hidden. While Hidden is open, the feeds that hide something are listed under it. */
+/** Saved, Hidden and Read. Hidden and Read list their feeds when opened, by the caret or by choosing them. */
 export function KeptRows({ feeds, base, onSelect }: TreeProps) {
+  const [open, toggle] = useStoredSet(OPEN_KEY);
+  const pick = (key: string, next: BaseSelection) => { toggle(key, true); onSelect(next); };
+  const hiddenOpen = open.has('hidden');
+  const readOpen = open.has('read');
   return (
     <View>
-      <NavRow icon="save" label="Saved" count={feeds?.saved} unit="saved" selected={base?.kind === 'saved'} onPress={() => onSelect({ kind: 'saved' })} />
-      <NavRow icon="eyeoff" label="Hidden" count={feeds?.hidden} unit="hidden" selected={base?.kind === 'hidden' && base.feed === undefined} onPress={() => onSelect({ kind: 'hidden' })} />
-      {base?.kind === 'hidden' && (feeds?.feeds ?? []).filter((f) => f.hidden > 0).map((f) => (
-        <NavRow key={f.id} nested label={f.title} count={f.hidden} unit="hidden" selected={base.feed === f.id} onPress={() => onSelect({ kind: 'hidden', feed: f.id })} />
+      <TopRow>
+        <NavRow icon="save" label="Saved" count={feeds?.saved} unit="saved" selected={base?.kind === 'saved'} onPress={() => onSelect({ kind: 'saved' })} />
+      </TopRow>
+      <TopRow caret={<Caret label="Hidden" open={hiddenOpen} onToggle={() => toggle('hidden')} />}>
+        <NavRow icon="eyeoff" label="Hidden" count={feeds?.hidden} unit="hidden" selected={base?.kind === 'hidden' && base.feed === undefined} onPress={() => pick('hidden', { kind: 'hidden' })} />
+      </TopRow>
+      {hiddenOpen && (feeds?.feeds ?? []).filter((f) => f.hidden > 0).map((f) => (
+        <NavRow key={f.id} nested label={f.title} count={f.hidden} unit="hidden" selected={base?.kind === 'hidden' && base.feed === f.id} onPress={() => onSelect({ kind: 'hidden', feed: f.id })} />
       ))}
-      <NavRow icon="allread" label="Read" count={feeds?.read} unit="read" selected={base?.kind === 'read' && base.feed === undefined} onPress={() => onSelect({ kind: 'read' })} />
-      {base?.kind === 'read' && (feeds?.feeds ?? []).filter((f) => (f.read ?? 1) > 0).map((f) => (
-        <NavRow key={f.id} nested label={f.title} count={f.read} unit="read" selected={base.feed === f.id} onPress={() => onSelect({ kind: 'read', feed: f.id })} />
+      <TopRow caret={<Caret label="Read" open={readOpen} onToggle={() => toggle('read')} />}>
+        <NavRow icon="allread" label="Read" count={feeds?.read} unit="read" selected={base?.kind === 'read' && base.feed === undefined} onPress={() => pick('read', { kind: 'read' })} />
+      </TopRow>
+      {readOpen && (feeds?.feeds ?? []).filter((f) => (f.read ?? 1) > 0).map((f) => (
+        <NavRow key={f.id} nested label={f.title} count={f.read} unit="read" selected={base?.kind === 'read' && base.feed === f.id} onPress={() => onSelect({ kind: 'read', feed: f.id })} />
       ))}
     </View>
   );

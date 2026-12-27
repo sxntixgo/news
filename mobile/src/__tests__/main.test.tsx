@@ -268,6 +268,28 @@ describe('getting around on a phone', () => {
     expect(pad.paddingBottom).toBeGreaterThanOrEqual(TAB_BAR + 16);
   });
 
+  it('folds everything under All feeds, and opens the feeds under Hidden and Read', async () => {
+    await open();
+    await tap('Feeds');
+    expect(await screen.findByRole('button', { name: 'Tech Daily, 16 unread' })).toBeOnTheScreen();
+    await tap('Close All feeds');
+    expect(screen.queryByRole('button', { name: 'Tech Daily, 16 unread' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close Tech' })).toBeNull();
+    await tap('Open All feeds');
+    expect(screen.getByRole('button', { name: 'Tech Daily, 16 unread' })).toBeOnTheScreen();
+
+    expect(screen.queryByRole('button', { name: 'Tech Daily, 2 hidden' })).toBeNull();
+    await tap('Open Hidden');
+    expect(screen.getByRole('button', { name: 'Tech Daily, 2 hidden' })).toBeOnTheScreen();
+    await tap('Close Hidden');
+    expect(screen.queryByRole('button', { name: 'Tech Daily, 2 hidden' })).toBeNull();
+    // Choosing Read in an earlier test opened it, and the phone remembers.
+    if (screen.queryByRole('button', { name: 'Close Read' })) await tap('Close Read');
+    const unread = screen.getAllByRole('button', { name: /^Tech Daily/ }).length;
+    await tap('Open Read');
+    expect(screen.getAllByRole('button', { name: /^Tech Daily/ }).length).toBe(unread + 1);
+  });
+
   it('opens the feeds from the title of the list too', async () => {
     await open();
     await screen.findByText('A new park');
