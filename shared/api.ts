@@ -191,6 +191,23 @@ export interface Status {
   article_counts: Record<string, number>;
 }
 
+/**
+ * Watches `Status.last_pipeline_run_at` for the list's background refresh: true when a pipeline
+ * run has finished since the last answer seen, so there may be new articles. The first answer
+ * only sets the mark (the list was just loaded), and a server that has never run says nothing.
+ */
+export function newArticlesWatch(): (status: Pick<Status, 'last_pipeline_run_at'>) => boolean {
+  let seen: string | null | undefined;
+  return ({ last_pipeline_run_at: at }) => {
+    const fresh = seen !== undefined && at !== null && at !== seen;
+    seen = at;
+    return fresh;
+  };
+}
+
+/** How often an open list asks whether there are new articles; also at once when it comes back into view. */
+export const NEW_ARTICLES_EVERY_MS = 120_000;
+
 /** A device that can reach the API. Never carries the token itself. */
 export interface TokenSummary {
   id: number;

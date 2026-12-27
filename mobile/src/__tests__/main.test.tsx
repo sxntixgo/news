@@ -1,7 +1,7 @@
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { Stack } from 'expo-router';
 import { renderRouter, screen, within } from 'expo-router/testing-library';
-import { ActionSheetIOS, Alert, StyleSheet } from 'react-native';
+import { ActionSheetIOS, Alert, AppState, FlatList, StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import type { Account, AccountList, Article, ArticleDetail, BetterNewsClient, FeedList, Me } from '@shared/api';
@@ -630,4 +630,80 @@ describe('Feedback', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText("That's a lot of feedback for one hour. Try again later.")).toBeOnTheScreen();
   });
+});
+
+describe('new articles', () => {
+  const FRESH = article(9, 'A story that just came in');
+  /** A server whose pipeline has run once; `newRun` makes it run again with one more article. */
+  function server() {
+    const now = { run: '2026-08-01T10:00:00Z', articles: ARTICLES };
+    const client = fakeClient({
+      status: jest.fn(async () => ({ high_score: [], last_poll_at: null, last_pipeline_run_at: now.run, feed_count: 2, article_counts: {} })),
+      articles: jest.fn(async () => ({ articles: now.articles, next_offset: null, diagnosis: null })),
+    });
+    const newRun = () => { now.run = '2026-08-01T10:30:00Z'; now.articles = [FRESH, ...ARTICLES]; };
+    return { client, newRun };
+  }
+  /** Two minutes on this suite's fake clock: the app's own check runs. */
+  const tick = () => act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
+  /** The app going away and coming back to the front, which checks at once. */
+  function appState() {
+    const listeners: ((s: string) => void)[] = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, fn: (s: string) => void) => {
+      listeners.push(fn);
+      return { remove: () => undefined };
+    }) as typeof AppState.addEventListener);
+    return (to: 'active' | 'background') => act(async () => listeners.forEach((fn) => fn(to)));
+  }
+
+  it('come into the list by themselves when it is at its top', async () => {
+    const { client, newRun } = server();
+    await open({ client });
+    await screen.findByText('A new park');
+    await waitFor(() => expect(client.status).toHaveBeenCalledTimes(1));
+    await tick();
+    expect(screen.queryByText(FRESH.title)).toBeNull(); // nothing ran
+    newRun();
+    await tick();
+    expect(await screen.findByText(FRESH.title)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'New articles' })).toBeNull();
+  });
+
+  it('are offered when the list is scrolled down, and come with the button', async () => {
+    const goTo = appState();
+    const { client, newRun } = server();
+    await open({ client });
+    await screen.findByText('A new park');
+    await waitFor(() => expect(client.status).toHaveBeenCalledTimes(1));
+    // Scrolled down, as the list reports it (its onScroll; the test renderer has no native scroll view).
+    const list = screen.getByTestId('article-list');
+    await act(async () => list.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 600 }, contentSize: { height: 2000, width: 400 }, layoutMeasurement: { height: 800, width: 400 }, zoomScale: 1 } }));
+    newRun();
+    await goTo('background');
+    await goTo('active');
+    const offer = await screen.findByRole('button', { name: 'New articles' });
+    expect(screen.queryByText(FRESH.title)).toBeNull(); // offered, not pushed in
+    const toTop = jest.spyOn(FlatList.prototype, 'scrollToOffset');
+    await fireEvent.press(offer);
+    expect(toTop).toHaveBeenCalledWith({ offset: 0, animated: false });
+    expect(await screen.findByText(FRESH.title)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'New articles' })).toBeNull();
+  });
+
+  it('are asked for at once when the app comes back to the front, and not while it is away', async () => {
+    const goTo = appState();
+    const { client, newRun } = server();
+    await open({ client });
+    await screen.findByText('A new park');
+    await waitFor(() => expect(client.status).toHaveBeenCalledTimes(1));
+    await goTo('background');
+    await tick();
+    expect(client.status).toHaveBeenCalledTimes(1);
+    newRun();
+    await goTo('active');
+    expect(await screen.findByText(FRESH.title)).toBeOnTheScreen();
+  });
+
+
+
 });

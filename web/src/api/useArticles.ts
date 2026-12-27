@@ -43,12 +43,16 @@ export function useArticles(query: ListQuery, enabled = true, search = '') {
   const requested = useRef<number | null>(null);
 
   const loadPage = useCallback(
-    async (offset: number, replace: boolean) => {
+    async (offset: number, replace: boolean, quiet = false) => {
       const mine = active.current;
       requested.current = offset;
       inFlight.current = true;
-      setLoading(true);
-      setError(null);
+      // Quiet: the background refresh. The list stays on screen, with no loading row, until
+      // page one comes back in its place; a failure leaves it as it was.
+      if (!quiet) {
+        setLoading(true);
+        setError(null);
+      }
       try {
         // Search is a different endpoint with no paging: it returns the best
         // matches and stops. Treating it as page one keeps one code path.
@@ -66,10 +70,10 @@ export function useArticles(query: ListQuery, enabled = true, search = '') {
         setNextOffset(page.next_offset);
         if (replace) setDiagnosis(page.diagnosis);
       } catch (e) {
-        if (active.current === mine) setError((e as Error).message);
+        if (active.current === mine && !quiet) setError((e as Error).message);
       } finally {
         inFlight.current = false;
-        if (active.current === mine) setLoading(false);
+        if (active.current === mine && !quiet) setLoading(false);
       }
     },
     [key],  // eslint-disable-line react-hooks/exhaustive-deps
@@ -100,11 +104,17 @@ export function useArticles(query: ListQuery, enabled = true, search = '') {
     void loadPage(nextOffset, false);
   }, [nextOffset, loadPage]);
 
+  /** Page one again, in place: new articles appear without the list blanking out first. */
+  const refreshQuietly = useCallback(() => {
+    if (!enabled || search || inFlight.current) return;
+    void loadPage(0, true, true);
+  }, [enabled, search, loadPage]);
+
   /** Replace one article in place, for optimistic vote/save updates. */
   const patch = useCallback((updated: Article) => {
     setArticles((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
   }, []);
 
-  return { articles, diagnosis, loading, error, loadMore,
+  return { articles, diagnosis, loading, error, loadMore, refreshQuietly,
            hasMore: nextOffset !== null, patch };
 }

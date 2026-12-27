@@ -1,7 +1,8 @@
-import { useRouter } from 'expo-router';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'expo-router';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 
-import type { Article, FeedList } from '@shared/api';
+import { NEW_ARTICLES_EVERY_MS, newArticlesWatch, type Article, type FeedList } from '@shared/api';
 
 import { plural } from './article';
 import { useToast } from './ds';
@@ -46,7 +47,32 @@ function useNewsState() {
   const names = useMemo(() => new Map((feeds?.feeds ?? []).map((f) => [f.id, f.title])), [feeds]);
   const feedName = useCallback((a: Article) => (a.feed_id === null ? undefined : names.get(a.feed_id)), [names]);
 
-  const reload = useCallback(() => { reloadList(); loadFeeds(); }, [reloadList, loadFeeds]);
+  const [newArticles, setNewArticles] = useState(false);
+  const reload = useCallback(() => { setNewArticles(false); reloadList(); loadFeeds(); }, [reloadList, loadFeeds]);
+
+  // New articles arrive by themselves: when a pipeline run has finished, the list at rest (on screen,
+  // at its top, nothing open, no search) gets page one again in place; otherwise "New articles" is
+  // offered above it, so nothing moves under someone reading. Asked every two minutes while the app
+  // is in front, and at once when it comes back.
+  const pathname = usePathname();
+  const scrolledDown = useRef(false);
+  const listScrolled = useCallback((y: number) => { scrolledDown.current = y > 80; }, []);
+  const onNewArticles = useRef(() => {});
+  onNewArticles.current = () => {
+    loadFeeds();
+    if (pathname === '/' && openId === null && !query && !scrolledDown.current) list.refreshQuietly();
+    else setNewArticles(true);
+  };
+  useEffect(() => {
+    const fresh = newArticlesWatch();
+    const tick = () => { Promise.resolve().then(() => client.status()).then((st) => { if (fresh(st)) onNewArticles.current(); }).catch(() => undefined); };
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => { if (!timer) { tick(); timer = setInterval(tick, NEW_ARTICLES_EVERY_MS); } };
+    const stop = () => { if (timer) clearInterval(timer); timer = null; };
+    if (AppState.currentState !== 'background') start();
+    const sub = AppState.addEventListener('change', (s) => (s === 'active' ? start() : stop()));
+    return () => { stop(); sub.remove(); };
+  }, [client]);
   // A 401 has already gone back to sign-in.
   const fail = useCallback((e: unknown) => { if (!isAuthFailure(e)) toast(describeError(e), 'error'); }, [toast]);
   const { refreshing, refresh } = useRefresh(client, reload, fail);
@@ -79,7 +105,7 @@ function useNewsState() {
 
   return {
     admin: me.role === 'admin', list, found, query, searchText, setSearchText, sort, setSort, selection, choose, openId, setOpenId,
-    feeds, feedName, actions, merge, dismiss, markAllRead, refreshing, refresh, reload,
+    feeds, feedName, actions, merge, dismiss, markAllRead, refreshing, refresh, reload, newArticles, listScrolled,
   };
 }
 

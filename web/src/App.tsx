@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { isNetworkError } from '@shared/api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isNetworkError, NEW_ARTICLES_EVERY_MS, newArticlesWatch } from '@shared/api';
 import type { Article, FeedList, ListQuery, Me } from '@shared/api';
 import { api, setAuthFailureHandler } from './api/client';
 import { useArticles } from './api/useArticles';
@@ -118,7 +118,7 @@ export default function App() {
 
   const { feed, folder, saved, hidden, topic } = filter;
   const query = { feed, folder, saved, hidden, topic, sort: prefs.sort, limit: 50, reloads } as ListQuery & { reloads: number };
-  const { articles, diagnosis, loading, error, loadMore, hasMore, patch } = useArticles(query, signedIn === true, search);
+  const { articles, diagnosis, loading, error, loadMore, refreshQuietly, hasMore, patch } = useArticles(query, signedIn === true, search);
 
   /**
    * The dismissed articles are the same list, asked for separately: the two page on their own, and
@@ -150,14 +150,32 @@ export default function App() {
     if (signedIn) void api.feeds().then(setFeeds).catch(() => {});
   }, [signedIn, articles.length, reloads]);
   useEffect(() => { if (feeds) drawFavicon(feeds.unread); }, [feeds]);
+  // New articles arrive by themselves: when a pipeline run has finished, a reader at rest (the list
+  // in view and scrolled to its top, nothing open, no search) gets page one again in place; anyone
+  // else is offered it, so the list never moves under someone reading it.
+  const onNewArticles = useRef(() => {});
+  onNewArticles.current = () => {
+    void api.feeds().then(setFeeds).catch(() => {});
+    const scroller = document.querySelector('.listpane > .scroll');
+    const atTop = window.scrollY < 80 && (scroller?.scrollTop ?? 0) < 80;
+    if (view === 'list' && reading === null && !search && !searchOpen && atTop) refreshQuietly();
+    else toast('There are new articles.', { action: { label: 'Show them', onClick: reload } });
+  };
   useEffect(() => {
     if (signedIn !== true) return;
     askForNotificationsOnce();
+    const fresh = newArticlesWatch();
     // The server names each high scorer once per reader, so there is nothing to remember here.
-    const tick = () => api.status().then((st) => notifyHighScores(st.high_score)).catch(() => {});
+    const tick = () => api.status().then((st) => {
+      notifyHighScores(st.high_score);
+      if (fresh(st)) onNewArticles.current();
+    }).catch(() => {});
     void tick();
-    const id = window.setInterval(tick, 120_000);
-    return () => window.clearInterval(id);
+    const id = window.setInterval(tick, NEW_ARTICLES_EVERY_MS);
+    // A tab in the background for an hour asks once when it is looked at again, not an hour later.
+    const back = () => { if (document.visibilityState === 'visible') void tick(); };
+    document.addEventListener('visibilitychange', back);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', back); };
   }, [signedIn]);
 
   const closeSearch = useCallback(() => { setSearchOpen(false); setText(''); setSearch(''); }, []);

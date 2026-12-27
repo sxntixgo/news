@@ -69,7 +69,8 @@ function Column() {
         )}
       </View>
       <ArticleList list={answer ? found : list} actions={news.actions} feedName={news.feedName} openId={phone ? null : openId} query={answer ? query : ''}
-                   onOpen={open} onDismiss={news.dismiss} onTopic={(topic) => news.choose(selection.base, topic)} onRefresh={answer ? found.refresh : news.reload} />
+                   onOpen={open} onDismiss={news.dismiss} onTopic={(topic) => news.choose(selection.base, topic)} onRefresh={answer ? found.refresh : news.reload}
+                   onScrolled={answer ? undefined : news.listScrolled} onNewArticles={news.newArticles && !answer ? news.reload : undefined} />
     </View>
   );
 }

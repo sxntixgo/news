@@ -21,6 +21,8 @@ export interface ArticleListState {
   /** The server does not answer: these are the articles it sent at this time (milliseconds). */
   keptAt: number | null;
   refresh: () => void;
+  /** Page one again in the background: no spinner, and a failure leaves the list as it is. */
+  refreshQuietly: () => void;
   loadMore: () => void;
   merge: MergeArticle;
 }
@@ -55,8 +57,8 @@ export function useArticles(
   const running = useRef<symbol | null>(null);
 
   const load = useCallback(
-    async (mode: 'first' | 'refresh' | 'more') => {
-      if (running.current && mode === 'more') return;
+    async (mode: 'first' | 'refresh' | 'more' | 'quiet') => {
+      if (running.current && (mode === 'more' || mode === 'quiet')) return;
       const offset = mode === 'more' ? nextOffset.current : 0;
       if (offset === null) return; // already at the end
 
@@ -71,8 +73,10 @@ export function useArticles(
 
       const me = Symbol(mode);
       running.current = me;
-      setPhase(mode);
-      setError(null);
+      if (mode !== 'quiet') {
+        setPhase(mode);
+        setError(null);
+      }
       try {
         const page = await ask();
         if (running.current !== me) return;
@@ -82,7 +86,7 @@ export function useArticles(
         if (home) void keepLast({ articles: page.articles, at: Date.now() });
         setArticles((prev) => (mode === 'more' ? append(prev, page.articles) : page.articles));
       } catch (e: unknown) {
-        if (running.current !== me || isAuthFailure(e)) return;
+        if (running.current !== me || isAuthFailure(e) || mode === 'quiet') return;
         const last = home && isNetworkError(e) ? readLast() : null;
         if (last?.articles.length) {
           nextOffset.current = null;
@@ -102,10 +106,11 @@ export function useArticles(
 
   useEffect(() => { void load('first'); }, [load]);
   const refresh = useCallback(() => { void load('refresh'); }, [load]);
+  const refreshQuietly = useCallback(() => { void load('quiet'); }, [load]);
   const loadMore = useCallback(() => { void load('more'); }, [load]);
   const merge = useCallback<MergeArticle>((id, patch) => {
     setArticles((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   }, []);
 
-  return { articles, loading: phase === 'first', refreshing: phase === 'refresh', loadingMore: phase === 'more', atEnd, error, keptAt, refresh, loadMore, merge };
+  return { articles, loading: phase === 'first', refreshing: phase === 'refresh', loadingMore: phase === 'more', atEnd, error, keptAt, refresh, refreshQuietly, loadMore, merge };
 }
