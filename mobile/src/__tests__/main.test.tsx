@@ -788,7 +788,7 @@ describe('Feedback', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Remove picture 1' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('Your feedback was sent.')).toBeOnTheScreen();
-    const sent = client.sendFeedback.mock.calls[0][2] as { uri: string; name: string; type: string }[];
+    const sent = (client.sendFeedback.mock.calls[0] as unknown[])[2] as { uri: string; name: string; type: string }[];
     expect(sent.map((p) => [p.uri, p.type])).toEqual([['file:///tmp/shot2.jpg', 'image/png'], ['file:///tmp/shot3.jpg', 'image/jpeg']]);
     expect(sent[0].name).toMatch(/\.png$/);
   });
