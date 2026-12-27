@@ -204,12 +204,15 @@ func cookieOf(t *testing.T, s *Server, username, password string) string {
 // ── mobile SSO ────────────────────────────────────────────────────────────────
 
 // mobileIdP is oidc_test.go's fake issuer plus the userinfo endpoint a signed-in
-// identity actually needs: discovery, tokens and one preferred_username.
-type mobileIdP struct{ srv *httptest.Server }
+// identity actually needs: discovery, tokens and userinfo (info; alice by default).
+type mobileIdP struct {
+	srv  *httptest.Server
+	info map[string]any
+}
 
 func newMobileIdP(t *testing.T) *mobileIdP {
 	t.Helper()
-	m := &mobileIdP{}
+	m := &mobileIdP{info: map[string]any{"sub": "sub-alice", "preferred_username": "alice", "groups": []string{"news-users"}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/realms/news/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{
@@ -223,7 +226,7 @@ func newMobileIdP(t *testing.T) *mobileIdP {
 		json.NewEncoder(w).Encode(map[string]any{"access_token": "tok", "token_type": "Bearer"})
 	})
 	mux.HandleFunc("/idp/userinfo", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"preferred_username": "alice", "groups": []string{"news-users"}})
+		json.NewEncoder(w).Encode(m.info)
 	})
 	m.srv = httptest.NewServer(mux)
 	t.Cleanup(m.srv.Close)
@@ -428,5 +431,58 @@ func TestMobileSSOCodeRefusals(t *testing.T) {
 	// Missing fields are the same refusal, with nothing to attribute.
 	if rec, _ := exchange(t, s, `{"code":"","code_verifier":""}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("empty exchange: %d, want 400", rec.Code)
+	}
+}
+
+// The subject and the verified e-mail find people; a user name only bridges an account that was
+// never linked, once.
+func TestSSOLinksBySubjectAndVerifiedEmail(t *testing.T) {
+	idp := newMobileIdP(t)
+	s := mobileSSOServer(t, idp)
+	ctx := context.Background()
+	signIn := func(info map[string]any) string {
+		t.Helper()
+		info["groups"] = []string{"news-users"}
+		idp.info = info
+		flow, state, _ := startMobileFlow(t, s)
+		return callback(t, s, flow, state)
+	}
+	owner := func(subject string) (name, email string) {
+		t.Helper()
+		err := s.DB.QueryRow(ctx, `SELECT u.username, u.email FROM user_sso l JOIN users u ON u.id = l.user_id
+			WHERE l.subject = $1`, subject).Scan(&name, &email)
+		if err != nil {
+			t.Fatalf("subject %s: %v", subject, err)
+		}
+		return name, email
+	}
+	if _, err := s.DB.Exec(ctx, "INSERT INTO users (username, password_hash, role) VALUES ('erin', 'x', 'user')"); err != nil {
+		t.Fatal(err)
+	}
+
+	// An account from before links were kept: its name bridges it once, and the link and the
+	// e-mail are recorded.
+	signIn(map[string]any{"sub": "authentik-1", "preferred_username": "erin", "email": "Erin@Example.com", "email_verified": true})
+	if name, email := owner("authentik-1"); name != "erin" || email != "erin@example.com" {
+		t.Fatalf("first sign-in linked %q <%s>, want erin <erin@example.com>", name, email)
+	}
+	// A new provider: another subject and user name, the same verified e-mail.
+	signIn(map[string]any{"sub": "authelia-1", "preferred_username": "erin.w", "email": "erin@example.com", "email_verified": true})
+	if name, _ := owner("authelia-1"); name != "erin" {
+		t.Fatalf("new provider linked %q, want erin", name)
+	}
+	// An unverified e-mail finds nobody, and a stranger with a linked account's name gets an
+	// account named by the subject.
+	signIn(map[string]any{"sub": "someone-else", "preferred_username": "erin", "email": "erin@example.com", "email_verified": false})
+	if name, email := owner("someone-else"); name != "someone-else" || email != "" {
+		t.Fatalf("stranger linked to %q <%s>, want a new account someone-else", name, email)
+	}
+	var n int
+	if err := s.DB.QueryRow(ctx, "SELECT count(*) FROM users").Scan(&n); err != nil || n != 2 {
+		t.Fatalf("users = %d (%v), want erin and someone-else", n, err)
+	}
+	// No subject: refused.
+	if loc := signIn(map[string]any{"preferred_username": "gina"}); !strings.HasSuffix(loc, "error=sso_no_account") {
+		t.Fatalf("no subject: %q, want sso_no_account", loc)
 	}
 }

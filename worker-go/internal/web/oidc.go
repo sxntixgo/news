@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/sxntixgo/gokit/accounts"
 	gokitoidc "github.com/sxntixgo/gokit/oidc"
 	"github.com/sxntixgo/gokit/ssoconfig"
@@ -226,12 +227,14 @@ func (s *Server) ssoCallback(c *ctx) {
 		s.ssoRefused(c, mobile, "sso_no_group", "Your sign-in account is not in a group that may use news.", 403)
 		return
 	}
-	if username == "" {
-		s.auditSignInFailed(c, "", "", "sso_no_account")
-		s.ssoRefused(c, mobile, "sso_no_account", "The sign-in provider sent no username.", 403)
+	subject, _ := claims["sub"].(string)
+	if subject == "" {
+		s.auditSignInFailed(c, username, "", "sso_no_account")
+		s.ssoRefused(c, mobile, "sso_no_account", "The sign-in provider sent no subject.", 403)
 		return
 	}
-	u := s.ssoAccount(c.Context(), username, role)
+	email, _ := gokitoidc.VerifiedEmail(claims) // "" unless the provider verified it
+	u := s.ssoAccount(c.Context(), ssoIdentity{subject: subject, email: email, username: username}, role)
 	if err := accounts.MaySignIn(u.Status); err != nil {
 		s.auditSignInFailed(c, username, userIDString(u.ID), "sso_off")
 		s.ssoRefused(c, mobile, "sso_off", accountOff, 403)
@@ -261,28 +264,50 @@ func (s *Server) exchange(ctx context.Context, code, verifier string) (map[strin
 	return p.Userinfo(ctx, tok.AccessToken)
 }
 
-// ssoAccount returns the account an SSO sign-in lands on: the existing one with that username,
-// or a new one (no usable password, sso_managed). For sso_managed accounts the role follows the
-// groups, except that the last admin is never demoted — someone must be able to fix settings.
 func countAdmins(ctx context.Context, q querier) int64 {
 	var n int64
 	must(q.QueryRow(ctx, "SELECT count(*) FROM users WHERE role = 'admin' AND status = 'active'").Scan(&n))
 	return n
 }
 
-func (s *Server) ssoAccount(ctx context.Context, username, role string) *user {
+// ssoIdentity is who the provider says signed in: its subject, the e-mail it verified ("" when
+// none) and the user name it suggests ("" when none).
+type ssoIdentity struct{ subject, email, username string }
+
+// ssoAccount returns the account an SSO sign-in lands on: the one the subject is linked to; else
+// the one with the verified e-mail; else, once, an account from before links were kept (no link,
+// no e-mail) by its user name; else a new one (no usable password, sso_managed), named by the
+// provider's user name unless a linked account has it, then by the subject. The subject and the
+// e-mail are linked to the account every time. For sso_managed accounts the role follows the
+// groups, except that the last admin is never demoted — someone must be able to fix settings.
+func (s *Server) ssoAccount(ctx context.Context, id ssoIdentity, role string) *user {
 	tx, err := s.DB.Begin(ctx)
 	must(err)
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
 	must(err)
-	u := s.userByName(ctx, tx, username)
-	if u != nil && u.Status == accounts.Waiting {
-		// Somebody registered this name and nobody accepted it. The group decides now, and that
-		// password must not open the account made for this person.
-		_, err = tx.Exec(ctx, "DELETE FROM users WHERE id = $1", u.ID)
-		must(err)
-		u = nil
+	username := id.username
+	u := s.userWhere(ctx, tx, "id = (SELECT user_id FROM user_sso WHERE subject = $1)", id.subject)
+	if u == nil && id.email != "" {
+		if u = s.userWhere(ctx, tx, "email = $1", id.email); u != nil && u.Status == accounts.Waiting {
+			u = nil // nobody accepted that registration: an e-mail typed there opens nothing
+		}
+	}
+	if u == nil && username != "" {
+		u = s.userByName(ctx, tx, username)
+		switch {
+		case u != nil && u.Status == accounts.Waiting:
+			// Somebody registered this name and nobody accepted it. The group decides now, and that
+			// password must not open the account made for this person.
+			_, err = tx.Exec(ctx, "DELETE FROM users WHERE id = $1", u.ID)
+			must(err)
+			u = nil
+		case u != nil && linked(ctx, tx, u.ID):
+			u, username = nil, id.subject // a user name never opens an account that is linked already
+		}
+	}
+	if username == "" {
+		username = id.subject
 	}
 	if u == nil {
 		var id int64
@@ -299,6 +324,33 @@ func (s *Server) ssoAccount(ctx context.Context, username, role string) *user {
 			u.Role = role
 		}
 	}
+	_, err = tx.Exec(ctx, `INSERT INTO user_sso (subject, user_id) VALUES ($1, $2)
+		ON CONFLICT (subject) DO UPDATE SET user_id = excluded.user_id`, id.subject, u.ID)
+	must(err)
+	if id.email != "" {
+		_, err = tx.Exec(ctx, "UPDATE users SET email = '' WHERE email = $1 AND id <> $2", id.email, u.ID)
+		must(err)
+		_, err = tx.Exec(ctx, "UPDATE users SET email = $1 WHERE id = $2", id.email, u.ID)
+		must(err)
+	}
 	must(tx.Commit(ctx))
 	return u
+}
+
+// userWhere returns the one user matching the condition, or nil.
+func (s *Server) userWhere(ctx context.Context, q querier, cond string, args ...any) *user {
+	u, err := scanUser(q.QueryRow(ctx, "SELECT "+userCols+" FROM users WHERE "+cond, args...))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	must(err)
+	return u
+}
+
+// linked reports whether a subject or a verified e-mail was ever recorded for the account.
+func linked(ctx context.Context, q querier, id int64) bool {
+	var yes bool
+	must(q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_sso WHERE user_id = $1)
+		OR EXISTS (SELECT 1 FROM users WHERE id = $1 AND email <> '')`, id).Scan(&yes))
+	return yes
 }

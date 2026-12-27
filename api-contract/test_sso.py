@@ -1,7 +1,8 @@
 """Single sign-on: authorization code + PKCE against a fake OpenID provider on the fake web.
 
 The groups claim is the invitation (news-admins → admin, news-users → user): SSO signs in the
-account matched case-insensitively on preferred_username, creating it on the first sign-in, and
+account the provider's subject is linked to, else the one with its verified e-mail, else, once, an
+account never linked matched case-insensitively on preferred_username, else a new one; and
 accounts SSO created take their role from the groups at every sign-in."""
 
 import base64
@@ -23,6 +24,8 @@ class Provider:
     def __init__(self, web):
         self.web = web
         self.username = "Admin"
+        self.sub = None  # None: "sub-" + the lower-case username
+        self.email = None  # a verified e-mail, or None
         self.groups = ["news-users"]
         self.codes: dict[str, dict] = {}
         self.token_requests: list = []
@@ -57,8 +60,11 @@ class Provider:
     def _userinfo(self, r):
         if not r.headers.get("Authorization", "").startswith("Bearer at-code-"):
             return 401, {}, ""
-        return 200, {"Content-Type": "application/json"}, json.dumps(
-            {"preferred_username": self.username, "groups": self.groups})
+        info = {"sub": self.sub or "sub-" + self.username.lower(),
+                "preferred_username": self.username, "groups": self.groups}
+        if self.email:
+            info |= {"email": self.email, "email_verified": True}
+        return 200, {"Content-Type": "application/json"}, json.dumps(info)
 
 
 @pytest.fixture
@@ -127,6 +133,18 @@ def test_group_membership_creates_the_account_and_sets_its_role(admin, new_clien
     provider.groups = ["news-users"]
     assert sso_sign_in(new_client, provider).get("/api/v1/me").json()["role"] == "user"
     assert sql(db, "SELECT count(*) AS n FROM users")[0]["n"] == 2
+
+
+def test_a_new_provider_finds_the_account_by_its_verified_email(admin, new_client, provider, db):
+    provider.username, provider.sub, provider.email = "Erin", "old-provider-1", "erin@example.com"
+    assert sso_sign_in(new_client, provider).get("/api/v1/me").json()["username"] == "Erin"
+    # another provider: another subject and user name, the same verified e-mail
+    provider.username, provider.sub = "erin.w", "new-provider-1"
+    assert sso_sign_in(new_client, provider).get("/api/v1/me").json()["username"] == "Erin"
+    # someone else with the name of a linked account gets their own, named by the subject
+    provider.username, provider.sub, provider.email = "Erin", "someone-else", None
+    assert sso_sign_in(new_client, provider).get("/api/v1/me").json()["username"] == "someone-else"
+    assert sql(db, "SELECT count(*) AS n FROM users")[0]["n"] == 3
 
 
 def test_nobody_can_register_while_single_sign_on_is_on(admin, new_client):
