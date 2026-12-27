@@ -77,7 +77,13 @@ const config: ExpoConfig = {
   web: {
     favicon: './assets/favicon.png',
   },
-  plugins: ['expo-router', 'expo-secure-store', 'expo-status-bar'],
+  plugins: [
+    'expo-router',
+    'expo-secure-store',
+    'expo-status-bar',
+    // Feedback takes pictures from the photo library only: no camera, no microphone.
+    ['expo-image-picker', { photosPermission: 'Better News adds the pictures you choose to your feedback.', cameraPermission: false, microphonePermission: false }],
+  ],
 };
 
 export default config;

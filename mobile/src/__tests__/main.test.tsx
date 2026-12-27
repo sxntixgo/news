@@ -8,6 +8,14 @@ import * as Reanimated from 'react-native-reanimated';
 import type { Account, AccountList, Article, ArticleDetail, BetterNewsClient, FeedList, Me } from '@shared/api';
 
 import { ApiError } from '@shared/api';
+import * as ImagePicker from 'expo-image-picker';
+
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(),
+  UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
+}));
+const library = ImagePicker.launchImageLibraryAsync as jest.Mock;
+const shot = (n: number, over: Record<string, unknown> = {}) => ({ uri: `file:///tmp/shot${n}.jpg`, mimeType: 'image/jpeg', fileSize: 200_000, width: 10, height: 10, ...over });
 import { theme } from '../daylight/theme.native';
 import { getPreferences, setPreference } from '../preferences';
 import { SessionProvider } from '../session';
@@ -754,9 +762,49 @@ describe('Feedback', () => {
     await fireEvent.changeText(screen.getByLabelText('Your feedback'), '  Scores feel random  ');
     await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('Your feedback was sent.')).toBeOnTheScreen();
-    expect(client.sendFeedback).toHaveBeenCalledWith('Scores feel random', 'phone app');
+    expect(client.sendFeedback).toHaveBeenCalledWith('Scores feel random', 'phone app', []);
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     expect(screen).toHavePathname('/settings');
+  });
+
+  it('sends up to three pictures from the photo library, and one can be taken out again', async () => {
+    library.mockReset();
+    library
+      .mockResolvedValueOnce({ canceled: false, assets: [shot(1), shot(2, { mimeType: 'image/png' })] })
+      .mockResolvedValueOnce({ canceled: true, assets: null })
+      .mockResolvedValueOnce({ canceled: false, assets: [shot(3), shot(4)] });
+    const client = fakeClient();
+    await open({ client, at: '/settings/feedback' });
+    await fireEvent.changeText(await screen.findByLabelText('Your feedback'), 'The tag overlaps the title');
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a picture' }));
+    expect(await screen.findByLabelText('Picture 2')).toBeOnTheScreen();
+    expect(library).toHaveBeenLastCalledWith(expect.objectContaining({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 3 }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add another picture' })); // cancelled
+    expect(screen.queryByLabelText('Picture 3')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add another picture' }));
+    expect(library).toHaveBeenLastCalledWith(expect.objectContaining({ allowsMultipleSelection: false, selectionLimit: 1 }));
+    expect(await screen.findByLabelText('Picture 3')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /^Add/ })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove picture 1' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('Your feedback was sent.')).toBeOnTheScreen();
+    const sent = client.sendFeedback.mock.calls[0][2] as { uri: string; name: string; type: string }[];
+    expect(sent.map((p) => [p.uri, p.type])).toEqual([['file:///tmp/shot2.jpg', 'image/png'], ['file:///tmp/shot3.jpg', 'image/jpeg']]);
+    expect(sent[0].name).toMatch(/\.png$/);
+  });
+
+  it('leaves out a picture over 5 MB and says why, and says so when the library will not open', async () => {
+    library.mockReset();
+    library
+      .mockResolvedValueOnce({ canceled: false, assets: [shot(1, { fileSize: 6_000_000 }), shot(2)] })
+      .mockRejectedValueOnce(new Error('no access'));
+    await open({ at: '/settings/feedback' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add a picture' }));
+    expect(await screen.findByText('A picture may be at most 5 MB.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Picture 1')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Picture 2')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add another picture' }));
+    expect(await screen.findByText('The photo library could not be opened.')).toBeOnTheScreen();
   });
 
   it("shows the server's sentence when it refuses", async () => {

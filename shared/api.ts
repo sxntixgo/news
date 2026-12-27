@@ -1104,10 +1104,12 @@ export class BetterNewsClient {
   }
 
   /** Words for whoever runs the server; it adds who sent them and passes them to the todo app. */
-  sendFeedback(message: string, page: string) {
+  /** `pictures` are React Native file parts ({uri, name, type}), sent as the web dialog sends its screenshots. */
+  sendFeedback(message: string, page: string, pictures: readonly { uri: string; name: string; type: string }[] = []) {
     const form = new FormData();
     form.append('message', message);
     form.append('page', page);
+    for (const p of pictures) form.append('pictures', p as unknown as Blob);
     return this.request<unknown>('/feedback', { method: 'POST', body: form });
   }
 
