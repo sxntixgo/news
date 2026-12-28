@@ -78,7 +78,7 @@ fi
 # and the scheduler is a separate binary that is simply never started here.
 export PORT=5001   # where web/vite.config.ts proxies /api; news-api defaults to 5000
 export DATABASE_URL \
-  FLASK_SECRET_KEY="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
+  APP_SECRET="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
   OLLAMA_HOST="http://127.0.0.1:9"
 
 # Build once; the same binary migrates and serves, as in production.

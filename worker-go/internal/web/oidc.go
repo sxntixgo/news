@@ -41,7 +41,7 @@ type oidcState struct {
 }
 
 // envSSO reports whether SSO is what the environment says and can't be changed in the app: there is
-// no manager, for want of a FLASK_SECRET_KEY to seal a client secret with.
+// no manager, for want of a APP_SECRET to seal a client secret with.
 func (s *Server) envSSO() bool { return s.ssoMgr == nil && s.Getenv("OIDC_ISSUER") != "" }
 
 // envSSOSettings is OIDC_* as the manager's start.

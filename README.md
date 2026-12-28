@@ -56,7 +56,7 @@ See [`CLAUDE.md`](CLAUDE.md) for a detailed codebase guide (key files, routes, D
 git clone https://github.com/sxntixgo/rss-reader.git
 cd rss-reader
 
-cp .env.example .env      # then edit .env — at minimum set FLASK_SECRET_KEY and OLLAMA_HOST
+cp .env.example .env      # then edit .env — at minimum set APP_SECRET and OLLAMA_HOST
 
 docker compose up --build
 ```
@@ -77,9 +77,9 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | `POLL_INTERVAL_MINUTES` | `30` | How often feeds are polled |
 | `ARCHIVE_URL` | `https://web.archive.org` | Where a page the site refuses to serve the worker (a bot wall) is read from instead: the Wayback Machine's latest copy. `off` never asks |
 | `BLUESKY_API` | `https://public.api.bsky.app` | Where a Bluesky post is read (its page needs JavaScript), with the article it links to. `off` reads posts from the feed alone |
-| `FLASK_SECRET_KEY` | — | **Set this to a random string** (name kept for compatibility; it seals the SSO client secret saved in the app and the short-lived SSO flow cookie — sessions themselves are server-side rows) |
+| `APP_SECRET` | — | **Set this to a random string** (name kept for compatibility; it seals the SSO client secret saved in the app and the short-lived SSO flow cookie — sessions themselves are server-side rows) |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | — | Single sign-on, until an admin saves it in the app (Settings → Single sign-on) |
-| `FEEDBACK_URL`, `FEEDBACK_KEY`, `FEEDBACK_LIST` | — | The Feedback button: a todo app's `…/api/v1/feedback` and a todo API token with only *Feedback: Send*. What people write (with up to three screenshots) becomes a task in that todo app's Feedback list; the key stays on the server. Only the start: an admin sets the address, the key, the receiving list (`FEEDBACK_LIST` to start; empty is the list named Feedback) and an On/Off switch in Settings, Feedback (saved with the key sealed by `FLASK_SECRET_KEY`), and that wins from then on. Off hides the button and the server refuses sends |
+| `FEEDBACK_URL`, `FEEDBACK_KEY`, `FEEDBACK_LIST` | — | The Feedback button: a todo app's `…/api/v1/feedback` and a todo API token with only *Feedback: Send*. What people write (with up to three screenshots) becomes a task in that todo app's Feedback list; the key stays on the server. Only the start: an admin sets the address, the key, the receiving list (`FEEDBACK_LIST` to start; empty is the list named Feedback) and an On/Off switch in Settings, Feedback (saved with the key sealed by `APP_SECRET`), and that wins from then on. Off hides the button and the server refuses sends |
 | `OIDC_NAME` | `SSO` | What the sign-in button calls it |
 | `PUBLIC_URL` | — | The app's address; with it, `OIDC_REDIRECT_URI` can be left out (`PUBLIC_URL/login/sso/callback`) |
 

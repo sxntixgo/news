@@ -199,9 +199,9 @@ func TestFeedbackSettings(t *testing.T) {
 		t.Fatalf("not an admin: %d", rec.Code)
 	}
 
-	// Without a usable FLASK_SECRET_KEY the panel explains and can't save.
+	// Without a usable APP_SECRET the panel explains and can't save.
 	short := start("short")
-	if d := doc(short); d["available"] != false || !strings.Contains(d["unavailable_reason"].(string), "FLASK_SECRET_KEY") {
+	if d := doc(short); d["available"] != false || !strings.Contains(d["unavailable_reason"].(string), "APP_SECRET") {
 		t.Fatalf("short secret: %v", d)
 	}
 	if code, _ := save(short, `{"enabled":false}`); code != 409 {

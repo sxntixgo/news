@@ -109,7 +109,7 @@ func newSessions(db *sql.DB, sink audit.Sink) (*session.Manager, *sqlstore.Store
 }
 
 // deriveFlowKey is the sealing key for the pending-SSO flow cookie:
-// HMAC-SHA256(FLASK_SECRET_KEY, "news-oidc-flow") — always 32 bytes, and the
+// HMAC-SHA256(APP_SECRET, "news-oidc-flow") — always 32 bytes, and the
 // context string keeps it separate from anything else the app signs with.
 func deriveFlowKey(secret string) []byte {
 	mac := hmac.New(sha256.New, []byte(secret))

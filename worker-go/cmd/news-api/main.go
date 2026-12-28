@@ -51,7 +51,10 @@ func run() error {
 	}
 	log := config.NewLogger(cfg.LogFormat, os.Stderr)
 	slog.SetDefault(log)
-	secret := os.Getenv("FLASK_SECRET_KEY")
+	secret := os.Getenv("APP_SECRET")
+	if secret == "" {
+		secret = os.Getenv("FLASK_SECRET_KEY") // the old name, until a deployed .env is renamed
+	}
 	if secret == "" {
 		secret = "dev-secret-change-me" // the Flask default, so a dev setup behaves the same
 	}

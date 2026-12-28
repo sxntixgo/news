@@ -263,12 +263,12 @@ export interface SSOSettings {
   button_label: string;
   scopes: string[];
   has_secret: boolean;
-  /** The stored secret no longer opens (FLASK_SECRET_KEY changed): enter it again. */
+  /** The stored secret no longer opens (APP_SECRET changed): enter it again. */
   secret_unreadable: boolean;
   redirect_url: string;
   updated_at: string;
   updated_by: string;
-  /** False when env-managed or no usable FLASK_SECRET_KEY: the panel is read-only. */
+  /** False when env-managed or no usable APP_SECRET: the panel is read-only. */
   available: boolean;
   unavailable_reason: string;
 }
@@ -290,11 +290,11 @@ export interface FeedbackSettings {
   key_set: boolean;
   /** The todo list that receives feedback; "" is the list named Feedback. */
   list?: string;
-  /** The stored key no longer opens (FLASK_SECRET_KEY changed): enter it again. */
+  /** The stored key no longer opens (APP_SECRET changed): enter it again. */
   key_unreadable?: boolean;
   updated_at?: string;
   updated_by?: string;
-  /** False without a usable FLASK_SECRET_KEY: the panel is read-only. */
+  /** False without a usable APP_SECRET: the panel is read-only. */
   available: boolean;
   unavailable_reason: string;
 }

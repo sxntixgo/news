@@ -7,7 +7,7 @@ package web
 // The Strict session cookie is the CSRF guard, as for every other POST.
 //
 // /api/v1/settings/feedback (admins): the todo app's address, the key and an On/Off switch, kept
-// in feedback_settings with the key sealed by FLASK_SECRET_KEY. FEEDBACK_URL and FEEDBACK_KEY are
+// in feedback_settings with the key sealed by APP_SECRET. FEEDBACK_URL and FEEDBACK_KEY are
 // only the start. Off is enforced here, not only by hiding the button.
 
 import (
@@ -25,7 +25,7 @@ import (
 	"github.com/sxntixgo/gokit/ssoconfig"
 )
 
-const noFeedbackKeyReason = "Saving feedback settings in the app needs FLASK_SECRET_KEY set to a random value of at least 32 characters (openssl rand -base64 48). Until then, feedback can only come from FEEDBACK_URL and FEEDBACK_KEY."
+const noFeedbackKeyReason = "Saving feedback settings in the app needs APP_SECRET set to a random value of at least 32 characters (openssl rand -base64 48). Until then, feedback can only come from FEEDBACK_URL and FEEDBACK_KEY."
 
 type senderKey struct{}
 

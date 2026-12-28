@@ -54,13 +54,13 @@ type Server struct {
 	feedback     http.Handler
 	feedbackOnce sync.Once
 	// fbStore keeps the feedback settings an admin saves (nil without a pool or a usable
-	// FLASK_SECRET_KEY); fbMgr is made from it with feedbackHandler, fbUnavailable says why not.
+	// APP_SECRET); fbMgr is made from it with feedbackHandler, fbUnavailable says why not.
 	fbStore       *sqlfeedback.Store
 	fbMgr         *feedback.Manager
 	fbUnavailable string
 	oidc          *oidcState
 	// ssoMgr holds the SSO settings an admin saves in the app (gokit ssoconfig);
-	// nil without a pool or without a usable FLASK_SECRET_KEY (ssoUnavailable
+	// nil without a pool or without a usable APP_SECRET (ssoUnavailable
 	// says why). OIDC_ISSUER in the environment wins over it, per request.
 	ssoMgr         *ssoconfig.Manager
 	ssoUnavailable string
@@ -73,7 +73,7 @@ type Server struct {
 	accounts *accounts.Manager
 }
 
-// New builds a server. secret is FLASK_SECRET_KEY: it no longer signs sessions
+// New builds a server. secret is APP_SECRET: it no longer signs sessions
 // (those are rows now), only the short-lived SSO flow cookie. A nil pool — the
 // unit-test servers that never reach the database — leaves the session and
 // audit middleware out of the chain; nothing there can work without a store.

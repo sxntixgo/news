@@ -96,13 +96,13 @@ test('an admin turns feedback on and off in Settings; the key is never shown', a
   expect(saves[1]).toEqual({ enabled: false, url: 'https://todo.example/api/v1/feedback', list: 'News bugs' });
 });
 
-test('without FLASK_SECRET_KEY the panel explains and is read-only', async ({ page }) => {
+test('without APP_SECRET the panel explains and is read-only', async ({ page }) => {
   await openApp(page);
   await page.route('**/api/v1/settings/feedback', (r) => r.fulfill({ json: {
-    source: 'off', enabled: false, url: '', key_set: false, available: false, unavailable_reason: 'Saving feedback settings in the app needs FLASK_SECRET_KEY.',
+    source: 'off', enabled: false, url: '', key_set: false, available: false, unavailable_reason: 'Saving feedback settings in the app needs APP_SECRET.',
   } }));
   await page.goto('/#settings/feedback');
   const form = page.getByRole('form', { name: 'Feedback' });
-  await expect(form.getByText('needs FLASK_SECRET_KEY')).toBeVisible();
+  await expect(form.getByText('needs APP_SECRET')).toBeVisible();
   await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
 });

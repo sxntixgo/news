@@ -26,7 +26,7 @@ def test_a_request_runs_at_once_and_a_bad_one_is_ignored(db, db_url, web, tmp_pa
     out = tmp_path / "worker.log"
     with out.open("w") as log:
         worker = subprocess.Popen(cmd, cwd=REPO / "worker-go", stdout=log, stderr=log, env={
-            **os.environ, "DATABASE_URL": db_url, "OLLAMA_HOST": web.base, "FLASK_SECRET_KEY": "worker-contract"})
+            **os.environ, "DATABASE_URL": db_url, "OLLAMA_HOST": web.base, "APP_SECRET": "worker-contract"})
     try:
         wait_for(lambda: "Listening for job requests" in out.read_text(), "the worker listens")
         seed(db, web, "Story One")

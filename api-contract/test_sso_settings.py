@@ -18,7 +18,7 @@ def provider(web):
 
 @pytest.fixture
 def server_env():
-    return {"FLASK_SECRET_KEY": LONG_SECRET, "PUBLIC_URL": "https://news.test/",
+    return {"APP_SECRET": LONG_SECRET, "PUBLIC_URL": "https://news.test/",
             "OIDC_ISSUER": None, "OIDC_CLIENT_ID": None, "OIDC_CLIENT_SECRET": None, "OIDC_REDIRECT_URI": None}
 
 

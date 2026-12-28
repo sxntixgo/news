@@ -870,9 +870,9 @@ describe('Feedback settings', () => {
   });
 
   it("is read-only with the server's reason when it can't save", async () => {
-    const c = client({ feedbackSettings: jest.fn(async () => ({ ...VIEW, available: false, unavailable_reason: 'No FLASK_SECRET_KEY here.', key_unreadable: true })) });
+    const c = client({ feedbackSettings: jest.fn(async () => ({ ...VIEW, available: false, unavailable_reason: 'No APP_SECRET here.', key_unreadable: true })) });
     await open({ client: c, at: '/settings/feedback-settings' });
-    expect(await screen.findByText('No FLASK_SECRET_KEY here.')).toBeOnTheScreen();
+    expect(await screen.findByText('No APP_SECRET here.')).toBeOnTheScreen();
     expect(screen.getByText('The API key has to be entered again')).toBeOnTheScreen();
     expect(screen.getByLabelText('List')).toHaveProp('editable', false);
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();

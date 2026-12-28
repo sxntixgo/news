@@ -14,7 +14,7 @@
 //	SUMMARY_MODEL          llama3.2:3b (pipeline.py)
 //	HIGH_SCORE_NOTIFY      0.8 (pipeline.py) — not read here yet
 //	LOG_FORMAT             unset = human-readable text; "json" = one JSON object per line (the old Flask app factory)
-//	FLASK_SECRET_KEY       dev-secret-change-me (the old Flask app factory) — web tier only, never the worker
+//	APP_SECRET       dev-secret-change-me (the old Flask app factory) — web tier only, never the worker
 //	RUN_SCHEDULER_IN_WEB   unset (the old Flask app factory) — web tier only: "1" hosts APScheduler in gunicorn
 //	WERKZEUG_RUN_MAIN      unset (the old Flask app factory) — Flask dev-server reloader marker only
 //	OIDC_ISSUER            unset = SSO from the in-app settings (Settings → Single sign-on), if any; set = env wins
@@ -24,7 +24,7 @@
 //	OIDC_REDIRECT_URI      no default; required alongside OIDC_ISSUER (views/oidc.py) — login screen only
 //	PUBLIC_URL             unset; in-app SSO's redirect URI is PUBLIC_URL + /login/sso/callback when OIDC_REDIRECT_URI is unset
 //	NEWS_SSO_GROUPS        "news-admins=admin,news-users=user": groups claim → role, strongest first (gokit rolemap)
-//	FLASK_SECRET_KEY       must be ≥ 32 chars for in-app SSO settings (it seals the stored client secret)
+//	APP_SECRET       must be ≥ 32 chars for in-app SSO settings (it seals the stored client secret)
 package config
 
 import (

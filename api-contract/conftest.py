@@ -259,7 +259,7 @@ class Server:
         self.base = f"http://127.0.0.1:{self.port}"
         cmd = _api_cmd()
         env = {**os.environ, "DATABASE_URL": db_url, "PORT": str(self.port),
-               "FLASK_SECRET_KEY": SECRET, "OLLAMA_HOST": web.base, "OLLAMA_TIMEOUT": "10",
+               "APP_SECRET": SECRET, "OLLAMA_HOST": web.base, "OLLAMA_TIMEOUT": "10",
                # the binary resolves STATIC_DIR relative to its cwd (worker-go/); the
                # login pages themselves are embedded in the Go binary.
                "STATIC_DIR": str(REPO / "static"), **extra_env}

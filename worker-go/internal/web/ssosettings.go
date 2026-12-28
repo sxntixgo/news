@@ -2,8 +2,8 @@ package web
 
 // SSO settings an admin edits in the app (gokit ssoconfig): GET/POST /api/v1/settings/sso and
 // POST /api/v1/settings/sso/test. OIDC_* in the environment is used until an admin saves
-// here. Without a usable FLASK_SECRET_KEY the panel is read-only and saving answers 409. The client
-// secret is sealed at rest with a key derived from FLASK_SECRET_KEY and never leaves the server. Roles from groups live in oidc.go (ssoAccount).
+// here. Without a usable APP_SECRET the panel is read-only and saving answers 409. The client
+// secret is sealed at rest with a key derived from APP_SECRET and never leaves the server. Roles from groups live in oidc.go (ssoAccount).
 
 import (
 	"context"
@@ -27,11 +27,11 @@ import (
 const (
 	ssoSettingsTable = "sso_settings"
 	ssoCallbackPath  = "/login/sso/callback"
-	noKeyReason      = "Saving SSO settings in the app needs FLASK_SECRET_KEY set to a random value of at least 32 characters (openssl rand -base64 48). Until then, SSO can only come from OIDC_* environment variables."
+	noKeyReason      = "Saving SSO settings in the app needs APP_SECRET set to a random value of at least 32 characters (openssl rand -base64 48). Until then, SSO can only come from OIDC_* environment variables."
 )
 
 // newSSOManager builds the manager, or explains why there is none. A stored secret that no longer
-// opens (FLASK_SECRET_KEY rotated) is not fatal: SSO starts off and the panel asks for it again.
+// opens (APP_SECRET rotated) is not fatal: SSO starts off and the panel asks for it again.
 func newSSOManager(db *sql.DB, secret string, sink audit.Sink, log *slog.Logger) (*ssoconfig.Manager, string) {
 	if len(secret) < 32 {
 		return nil, noKeyReason
