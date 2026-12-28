@@ -754,6 +754,22 @@ describe('Feedback', () => {
     expect(screen.queryByRole('button', { name: /^Send feedback/ })).toBeNull();
   });
 
+  it('shows up when an admin turns it on elsewhere and the app comes back to the front', async () => {
+    const listeners: ((s: string) => void)[] = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, fn: (s: string) => void) => {
+      listeners.push(fn);
+      return { remove: () => undefined };
+    }) as typeof AppState.addEventListener);
+    let on = false;
+    const client = fakeClient({ feedbackEnabled: jest.fn(async () => on) });
+    await open({ client, at: '/settings' });
+    await screen.findByRole('button', { name: /^Profile/ });
+    expect(screen.queryByRole('button', { name: /^Send feedback/ })).toBeNull();
+    on = true; // turned on on the web
+    await act(async () => listeners.forEach((fn) => fn('active')));
+    expect(await screen.findByRole('button', { name: /^Send feedback/ })).toBeOnTheScreen();
+  });
+
   it('sends what was written from its own page, then goes back to Settings', async () => {
     const client = fakeClient({ feedbackEnabled: jest.fn(async () => true) });
     await open({ client, at: '/settings' });

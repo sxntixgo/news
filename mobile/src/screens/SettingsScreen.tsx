@@ -1,5 +1,6 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Card, confirm, LinkRow, Page, PageHead, Row, Segments, SwitchRow, useDs, useLayout, type IconName } from '../ds';
 import { useLoad } from '../hooks/useLoad';
@@ -48,6 +49,14 @@ export function SettingsScreen() {
   // Shown only when the server has it set up; an older server without the route hides it too.
   const feedbackOn = useLoad(() => client.feedbackEnabled().catch(() => false));
   const feedback = feedbackOn.data === true;
+  // Asked again whenever Settings comes into view or the app comes back: an admin may have turned
+  // Feedback on (or off) on the web while this screen stayed mounted.
+  const reloadFeedback = feedbackOn.reload;
+  useFocusEffect(useCallback(() => void reloadFeedback(), [reloadFeedback]));
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void reloadFeedback());
+    return () => sub.remove();
+  }, [reloadFeedback]);
   // Hiding a section is not a permission: every endpoint behind these checks again.
   const sections = SECTIONS.filter((s) => !s.admin || me.role === 'admin');
   const askSignOut = () => confirm('Sign out of Better News?', 'You need your password or SSO to come back.', 'Sign out', signOut);
