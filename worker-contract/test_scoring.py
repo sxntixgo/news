@@ -15,7 +15,7 @@ import re
 
 import pytest
 
-from conftest import rss, sql
+from conftest import follow, rss, sql
 
 SCORING = "relevance scoring assistant"          # both scorers open with this line
 SUMMARIZE = "Summarize the following article"    # prompts.summarization_prompt
@@ -36,11 +36,11 @@ def seed(db, web, *titles, threshold=None):
     The feed is served empty, so polling adds nothing to what was seeded. An
     article's url is an unrouted path on the fake server: summarization fetches
     it, gets a local 404 and falls back to raw_snippet — nothing leaves localhost.
-    `threshold` is the feed's own score_threshold.
+    `threshold` is the readers' own threshold for the feed; every account follows it.
     """
     path = "/feed-" + titles[0].lower().replace(" ", "-") + ".xml"
-    feed_id = sql(db, "INSERT INTO feeds (url, score_threshold) VALUES (:u, :t) "
-                      "RETURNING id", u=web.serve(path, rss([])), t=threshold)[0]["id"]
+    feed_id = follow(db, sql(db, "INSERT INTO feeds (url) VALUES (:u) RETURNING id",
+                             u=web.serve(path, rss([])))[0]["id"], threshold)
     for title in titles:
         key = title.lower().replace(" ", "-")
         sql(db, "INSERT INTO articles (feed_id, guid, url, title, raw_snippet) "
@@ -215,3 +215,78 @@ def test_pipeline_run_row_reports_the_scored_count(db, web, run_worker):
     assert row["summarized_n"] == 0
     assert row["skipped"] is False
     assert row["finished_at"] is not None
+
+
+# ── per reader ─────────────────────────────────────────────────────────────────
+
+def add_reader(db, name: str, profile: str | None = None) -> int:
+    uid = sql(db, "INSERT INTO users (username, password_hash) VALUES (:u, 'x') RETURNING id", u=name)[0]["id"]
+    if profile is not None:
+        sql(db, "INSERT INTO preferences (user_id, profile_text) VALUES (:u, :p)", u=uid, p=profile)
+    return uid
+
+
+def test_each_follower_gets_their_own_score_from_their_own_profile(db, web, run_worker):
+    """One article, two followers: two scoring calls, each carrying that reader's profile, and
+    two scores. Wanted by one of them is enough to be summarized."""
+    ana = add_reader(db, "ana", "Ana likes chess tournaments.")
+    bo = add_reader(db, "bo", "Bo likes gardening.")
+    answer_scoring(web, score_of=lambda title: 0.7)
+    seed(db, web, "One story")
+    sql(db, "UPDATE feed_subscriptions SET score_threshold = 0.9 WHERE user_id = :u", u=bo)
+
+    run_worker()
+
+    prompts = [prompt(p) for p in scoring_requests(web)]
+    assert len(prompts) == 2
+    assert any("Ana likes chess" in p and "Bo likes" not in p for p in prompts)
+    assert any("Bo likes gardening" in p and "Ana likes" not in p for p in prompts)
+    rows = {r["user_id"]: r for r in sql(db, "SELECT user_id, score, status FROM article_scores")}
+    assert rows[ana]["status"] == "scored" and rows[bo]["status"] == "hidden"  # Bo's own 0.9
+    assert rows[ana]["score"] == pytest.approx(0.7)
+    assert sql(db, "SELECT status FROM articles") == [{"status": "scored"}]  # Ana wants it
+
+
+def test_an_article_is_hidden_only_once_every_follower_hid_it(db, web, run_worker):
+    add_reader(db, "ana")
+    add_reader(db, "bo")
+    answer_scoring(web, score_of=lambda title: 0.1)
+    seed(db, web, "Dull story")
+
+    run_worker()
+
+    assert sql(db, "SELECT count(*) AS n FROM article_scores WHERE status = 'hidden'") == [{"n": 2}]
+    assert sql(db, "SELECT status FROM articles") == [{"status": "hidden"}]
+
+
+def test_articles_of_a_feed_nobody_follows_are_not_scored(db, web, run_worker):
+    answer_scoring(web)
+    feed = sql(db, "INSERT INTO feeds (url) VALUES (:u) RETURNING id", u=web.serve("/x.xml", rss([])))[0]["id"]
+    sql(db, "INSERT INTO articles (feed_id, guid, url, title) VALUES (:f, 'g', 'http://feeds.invalid/x', 'X')", f=feed)
+
+    run_worker()
+
+    assert scoring_requests(web) == []
+    assert sql(db, "SELECT status FROM articles") == [{"status": "new"}]
+
+
+def test_a_new_follower_gets_the_last_days_scored_not_the_whole_history(db, web, run_worker):
+    """Someone follows a feed others read already: its recent articles are scored for them too."""
+    ana = add_reader(db, "ana")
+    answer_scoring(web)
+    feed = follow(db, sql(db, "INSERT INTO feeds (url) VALUES (:u) RETURNING id",
+                          u=web.serve("/f.xml", rss([])))[0]["id"])
+    for title, days in [("Recent story", 1), ("Old story", 10)]:
+        aid = sql(db, "INSERT INTO articles (feed_id, guid, url, title, status, score, created_at) "
+                      "VALUES (:f, :g, :u, :t, 'summarized', 0.8, now() - make_interval(days => :d)) RETURNING id",
+                  f=feed, g=title, u=f"http://feeds.invalid/{days}", t=title, d=days)[0]["id"]
+        sql(db, "INSERT INTO article_scores (user_id, article_id, score, status) VALUES (:u, :a, 0.8, 'scored')",
+            u=ana, a=aid)
+    bo = add_reader(db, "bo")
+    sql(db, "INSERT INTO feed_subscriptions (user_id, feed_id) VALUES (:u, :f)", u=bo, f=feed)
+
+    run_worker()
+
+    mine = sql(db, "SELECT a.title FROM article_scores s JOIN articles a ON a.id = s.article_id WHERE s.user_id = :u",
+               u=bo)
+    assert mine == [{"title": "Recent story"}]

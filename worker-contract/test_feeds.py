@@ -7,7 +7,7 @@ Ollama is answered with something that must not change any of these rows.
 
 from datetime import datetime
 
-from conftest import rss, sql
+from conftest import follow, rss, sql
 
 # The Go worker's auto-pause threshold (worker-go/internal/feeds), restated as
 # the contract: this suite may
@@ -16,7 +16,7 @@ AUTO_PAUSE_AFTER_FAILURES = 5
 
 
 def add_feed(db, url: str) -> int:
-    return sql(db, "INSERT INTO feeds (url) VALUES (:u) RETURNING id", u=url)[0]["id"]
+    return follow(db, sql(db, "INSERT INTO feeds (url) VALUES (:u) RETURNING id", u=url)[0]["id"])
 
 
 def feed_requests(web, path: str) -> list[dict]:
@@ -81,8 +81,8 @@ def test_successful_poll_updates_the_feed_row(db, web, run_worker):
     url = web.serve("/feed.xml", rss([{"title": "A", "link": "http://example.invalid/a"}],
                                      title="Weekend feed"))
     # A feed that failed before: a good poll clears its error state.
-    sql(db, "INSERT INTO feeds (url, last_error, consecutive_failures) "
-            "VALUES (:u, 'gone wrong', 3)", u=url)
+    follow(db, sql(db, "INSERT INTO feeds (url, last_error, consecutive_failures) "
+                       "VALUES (:u, 'gone wrong', 3) RETURNING id", u=url)[0]["id"])
 
     run_worker()
 
@@ -163,6 +163,7 @@ def test_not_modified_leaves_articles_alone_and_clears_the_streak(db, web, run_w
     feed_id = sql(db, "INSERT INTO feeds (url, etag, last_error, consecutive_failures) "
                       "VALUES (:u, :e, 'connection reset', 2) RETURNING id",
                   u=url, e='"v1"')[0]["id"]
+    follow(db, feed_id)
     sql(db, "INSERT INTO articles (feed_id, guid, url, title) VALUES "
             "(:f, 'http://feeds.invalid/a', 'http://example.invalid/a', 'A')", f=feed_id)
 
@@ -231,8 +232,8 @@ def test_paused_feed_is_not_fetched(db, web, run_worker):
     healthy = add_feed(db, web.serve(
         "/good.xml", rss([{"title": "A", "link": "http://example.invalid/a"}])))
     paused_url = web.serve("/paused.xml", rss([{"title": "B", "link": "http://example.invalid/b"}]))
-    sql(db, "INSERT INTO feeds (url, paused, consecutive_failures, last_polled_at) "
-            "VALUES (:u, true, 9, now())", u=paused_url)
+    follow(db, sql(db, "INSERT INTO feeds (url, paused, consecutive_failures, last_polled_at) "
+                       "VALUES (:u, true, 9, now()) RETURNING id", u=paused_url)[0]["id"])
 
     run_worker()
 
@@ -244,3 +245,15 @@ def test_paused_feed_is_not_fetched(db, web, run_worker):
                   "WHERE url = :u", u=paused_url)[0]
     assert row["paused"] is True
     assert row["failures"] == 9
+
+
+def test_a_feed_nobody_follows_is_not_fetched(db, web, run_worker):
+    mute_llm(web)
+    followed = add_feed(db, web.serve("/followed.xml", rss([{"title": "A", "link": "http://example.invalid/a"}])))
+    sql(db, "INSERT INTO feeds (url) VALUES (:u)",
+        u=web.serve("/orphan.xml", rss([{"title": "B", "link": "http://example.invalid/b"}])))
+
+    run_worker()
+
+    assert feed_requests(web, "/followed.xml") and feed_requests(web, "/orphan.xml") == []
+    assert followed

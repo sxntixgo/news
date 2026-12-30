@@ -73,15 +73,6 @@ func KindAffinity(ctx context.Context, pool *pgxpool.Pool, userID int) (map[stri
 		FROM votes WHERE user_id = $1 AND kind_snapshot IS NOT NULL GROUP BY 1`, userID)
 }
 
-// OwnerID is owner_id: the lowest voting user, or ok=false when nobody has voted.
-func OwnerID(ctx context.Context, pool *pgxpool.Pool) (int, bool, error) {
-	var id *int
-	if err := pool.QueryRow(ctx, "SELECT MIN(user_id) FROM votes").Scan(&id); err != nil || id == nil {
-		return 0, false, err
-	}
-	return *id, true, nil
-}
-
 // Adjust is affinity.adjust: (score, reason or "").
 func Adjust(llmScore float64, topics []string, topicAff map[string]float64, kind string, kindAff map[string]float64) (float64, string) {
 	var known []float64

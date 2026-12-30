@@ -36,7 +36,9 @@ func Poll(ctx context.Context, dsn string, log *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	rows, err := pool.Query(ctx, "SELECT id, url, etag, last_modified FROM feeds WHERE NOT paused")
+	// Only feeds somebody follows: a feed nobody reads is not fetched.
+	rows, err := pool.Query(ctx, `SELECT id, url, etag, last_modified FROM feeds f WHERE NOT paused
+		AND EXISTS (SELECT 1 FROM feed_subscriptions s WHERE s.feed_id = f.id)`)
 	if err != nil {
 		return err
 	}

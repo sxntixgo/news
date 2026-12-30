@@ -6,16 +6,16 @@ and the rows it leaves. The backoff windows restated here mirror internal/health
 RETRY_BACKOFF_HOURS; a change there has to fail here.
 """
 
-from conftest import rss, sql
+from conftest import follow, rss, sql
 from test_feeds import add_feed, feed_requests
 
 
 def paused_feed(db, url: str, failures: int = 5, polled_hours_ago: float = 3) -> int:
     """A feed auto-paused by `failures` strikes, last probed some hours back —
     the state health.due_for_retry reads."""
-    return sql(db, "INSERT INTO feeds (url, paused, consecutive_failures, last_error, last_polled_at) "
-                   "VALUES (:u, true, :f, 'gone wrong', now() - make_interval(mins => :m)) RETURNING id",
-               u=url, f=failures, m=int(polled_hours_ago * 60))[0]["id"]
+    return follow(db, sql(db, "INSERT INTO feeds (url, paused, consecutive_failures, last_error, last_polled_at) "
+                              "VALUES (:u, true, :f, 'gone wrong', now() - make_interval(mins => :m)) RETURNING id",
+                          u=url, f=failures, m=int(polled_hours_ago * 60))[0]["id"])
 
 
 def seed_article(db, feed_id: int, guid: str, created_days_ago: int,

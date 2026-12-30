@@ -12,7 +12,7 @@ must pass on "the body survived and the chrome did not", which is the actual con
 import json
 import re
 
-from conftest import rss, sql
+from conftest import follow, rss, sql
 
 SCORING = "relevance scoring assistant"          # both scorers open with this line
 SUMMARIZE = "Summarize the following article"    # prompts.summarization_prompt
@@ -73,8 +73,8 @@ def seed_story(db, web, *, page: str = "", status: int = 200, path="/story.html"
     `page`/`status` are what the extraction chain finds there; `feed_content` and
     `snippet` are the two rungs below it in worker-go/internal/extract.
     """
-    feed_id = sql(db, "INSERT INTO feeds (url) VALUES (:u) RETURNING id",
-                  u=web.serve("/feed.xml", rss([])))[0]["id"]
+    feed_id = follow(db, sql(db, "INSERT INTO feeds (url) VALUES (:u) RETURNING id",
+                             u=web.serve("/feed.xml", rss([])))[0]["id"])
     url = web.serve(path, page, status=status)
     sql(db, "INSERT INTO articles (feed_id, guid, url, title, raw_snippet, feed_content)"
             " VALUES (:f, :g, :u, :t, :s, :fc)",

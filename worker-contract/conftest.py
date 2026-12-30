@@ -177,3 +177,15 @@ def rss(items: list[dict], title: str = "Fake feed") -> str:
     return ('<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">'
             f"<channel><title>{title}</title><link>http://example.invalid/</link>"
             f"<description>d</description>{''.join(out)}</channel></rss>")
+
+
+def follow(db, feed_id: int, threshold: float | None = None) -> int:
+    """Every account follows the feed (`threshold` is their own for it); with no account yet, a
+    reader is made first. The worker fetches and scores only feeds somebody follows."""
+    users = [r["id"] for r in sql(db, "SELECT id FROM users")]
+    if not users:
+        users = [sql(db, "INSERT INTO users (username, password_hash) VALUES ('reader', 'x') RETURNING id")[0]["id"]]
+    for uid in users:
+        sql(db, "INSERT INTO feed_subscriptions (user_id, feed_id, score_threshold) VALUES (:u, :f, :t)",
+            u=uid, f=feed_id, t=threshold)
+    return feed_id

@@ -97,7 +97,8 @@ func dueForRetry(rows []pausedFeed, now time.Time) []pausedFeed {
 // pausedFeeds reads the list _due_for_retry_ judges: every paused feed.
 func pausedFeeds(ctx context.Context, pool *pgxpool.Pool) ([]pausedFeed, error) {
 	rows, err := pool.Query(ctx,
-		"SELECT id, url, consecutive_failures, last_polled_at FROM feeds WHERE paused")
+		`SELECT id, url, consecutive_failures, last_polled_at FROM feeds f WHERE paused
+		AND EXISTS (SELECT 1 FROM feed_subscriptions s WHERE s.feed_id = f.id)`) // nobody follows it: no retry
 	if err != nil {
 		return nil, err
 	}

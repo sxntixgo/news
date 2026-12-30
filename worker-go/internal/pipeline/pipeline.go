@@ -3,11 +3,14 @@ package pipeline
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/sxntixgo/news/worker-go/internal/affinity"
 	"github.com/sxntixgo/news/worker-go/internal/config"
@@ -86,14 +89,7 @@ func (r *Runner) Run(ctx context.Context) (bool, error) {
 	if err := pool.QueryRow(ctx, "INSERT INTO pipeline_runs (started_at) VALUES (now()) RETURNING id").Scan(&runID); err != nil {
 		return true, err
 	}
-	// articles.score is one shared column, driven by the owner's (lowest user id) profile.
-	var profile *string
-	_ = pool.QueryRow(ctx, "SELECT profile_text FROM preferences ORDER BY user_id LIMIT 1").Scan(&profile)
-	profileText := ""
-	if profile != nil {
-		profileText = *profile
-	}
-	scored, err := r.ScoreNew(ctx, profileText)
+	scored, err := r.ScoreNew(ctx)
 	if err != nil {
 		return true, err
 	}
@@ -150,6 +146,7 @@ func pyJSONSpacing(s string) string {
 	return b.String()
 }
 
+// article is one article to score for one reader: Threshold is that reader's own for its feed.
 type article struct {
 	ID        int
 	Title     string
@@ -157,25 +154,44 @@ type article struct {
 	Threshold *float64
 }
 
-// ScoreNew is score_new_articles: everything waiting (50 at most), batched, with fallbacks.
-func (r *Runner) ScoreNew(ctx context.Context, profile string) (int, error) {
+// backlog is how far back a new follower's articles are scored: a feed followed today shows
+// what it brought in the last days, not its whole history (each one is an LLM call).
+const backlog = "3 days"
+
+// pendingQuery is every (reader, article) pair still to score, oldest article first: each
+// follower of the article's feed who has no score for it, for an article still new or one that
+// came in shortly before they followed. 50 pairs per run, as there were 50 articles.
+const pendingQuery = `SELECT fs.user_id, a.id, a.title, a.raw_snippet, fs.score_threshold
+	FROM articles a JOIN feed_subscriptions fs ON fs.feed_id = a.feed_id
+	WHERE NOT EXISTS (SELECT 1 FROM article_scores sc WHERE sc.user_id = fs.user_id AND sc.article_id = a.id)
+	AND (a.status = 'new' OR a.created_at >= fs.created_at - interval '` + backlog + `')
+	ORDER BY a.id, fs.user_id LIMIT 50`
+
+// ScoreNew is score_new_articles, per reader: each follower of an article's feed gets their own
+// score, against their own profile, votes and threshold. Batched per reader, with fallbacks.
+// It returns how many (reader, article) scores it stored.
+func (r *Runner) ScoreNew(ctx context.Context) (int, error) {
 	pool := r.DB.Pool()
-	rows, err := pool.Query(ctx, `SELECT a.id, a.title, a.raw_snippet, f.score_threshold
-		FROM articles a JOIN feeds f ON f.id = a.feed_id WHERE a.status='new' LIMIT 50`)
+	rows, err := pool.Query(ctx, pendingQuery)
 	if err != nil {
 		return 0, err
 	}
-	var arts []article
+	byReader := map[int][]article{}
+	var readers []int
 	for rows.Next() {
+		var uid int
 		var a article
-		if err := rows.Scan(&a.ID, &a.Title, &a.Snippet, &a.Threshold); err != nil {
+		if err := rows.Scan(&uid, &a.ID, &a.Title, &a.Snippet, &a.Threshold); err != nil {
 			rows.Close()
 			return 0, err
 		}
-		arts = append(arts, a)
+		if _, seen := byReader[uid]; !seen {
+			readers = append(readers, uid)
+		}
+		byReader[uid] = append(byReader[uid], a)
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil || len(arts) == 0 {
+	if err := rows.Err(); err != nil || len(readers) == 0 {
 		return 0, err
 	}
 
@@ -187,17 +203,6 @@ func (r *Runner) ScoreNew(ctx context.Context, profile string) (int, error) {
 	ruleMap, err := topics.Rules(ctx, pool)
 	if err != nil {
 		return 0, err
-	}
-	var aff, kindAff map[string]float64
-	if owner, ok, err := affinity.OwnerID(ctx, pool); err != nil {
-		return 0, err
-	} else if ok {
-		if aff, err = affinity.TopicAffinity(ctx, pool, owner); err != nil {
-			return 0, err
-		}
-		if kindAff, err = affinity.KindAffinity(ctx, pool, owner); err != nil {
-			return 0, err
-		}
 	}
 	overrides, err := prompts.LoadOverrides(ctx, r.DB.GetSetting)
 	if err != nil {
@@ -214,6 +219,43 @@ func (r *Runner) ScoreNew(ctx context.Context, profile string) (int, error) {
 		}
 	}
 
+	scored := 0
+	for _, uid := range readers {
+		var profile *string // no preferences row: an empty profile, as before
+		if err := pool.QueryRow(ctx, "SELECT profile_text FROM preferences WHERE user_id = $1", uid).Scan(&profile); err != nil &&
+			!errors.Is(err, pgx.ErrNoRows) {
+			return scored, err
+		}
+		aff, err := affinity.TopicAffinity(ctx, pool, uid)
+		if err != nil {
+			return scored, err
+		}
+		kindAff, err := affinity.KindAffinity(ctx, pool, uid)
+		if err != nil {
+			return scored, err
+		}
+		reader := scoring{uid: uid, profile: deref(profile), model: model, base: base, vocab: vocab, overrides: overrides,
+			rules: ruleMap, threshold: threshold, aff: aff, kindAff: kindAff, kindVocab: kindVocab}
+		scored += r.scoreFor(ctx, reader, byReader[uid])
+	}
+	return scored, nil
+}
+
+// scoring is what one reader's scores are made with.
+type scoring struct {
+	uid              int
+	profile          string
+	model, base      string
+	vocab, kindVocab []string
+	overrides        prompts.Overrides
+	rules            map[string]topics.Rule
+	threshold        float64
+	aff, kindAff     map[string]float64
+}
+
+// scoreFor scores one reader's articles in batches; it returns how many it stored.
+func (r *Runner) scoreFor(ctx context.Context, sc scoring, arts []article) int {
+	profile, model, base, vocab, overrides := sc.profile, sc.model, sc.base, sc.vocab, sc.overrides
 	scored := 0
 	size := r.Cfg.ScoringBatchSize
 	for start := 0; start < len(arts); start += size {
@@ -234,14 +276,14 @@ func (r *Runner) ScoreNew(ctx context.Context, profile string) (int, error) {
 				r.Log.Warn(fmt.Sprintf("Scoring skipped for article id=%d (no LLM response)", a.ID))
 				continue
 			}
-			if err := r.persistScore(ctx, a, res, ruleMap, threshold, aff, kindAff, kindVocab); err != nil {
-				r.Log.Error(fmt.Sprintf("Error scoring article id=%d: %v", a.ID, err))
+			if err := r.persistScore(ctx, sc, a, res); err != nil {
+				r.Log.Error(fmt.Sprintf("Error scoring article id=%d for user %d: %v", a.ID, sc.uid, err))
 				continue
 			}
 			scored++
 		}
 	}
-	return scored, nil
+	return scored
 }
 
 func (r *Runner) snippet(a article) string {
@@ -310,10 +352,11 @@ func (r *Runner) scoreIndividually(ctx context.Context, chunk []article, profile
 	return out
 }
 
-// persistScore is _persist_score: affinity replaces the model's score where the reader
-// has a record, then the admin topic rules, then the threshold decides hidden or scored.
-func (r *Runner) persistScore(ctx context.Context, a article, res map[string]any, rules map[string]topics.Rule,
-	globalThreshold float64, aff, kindAff map[string]float64, kindVocab []string) error {
+// persistScore is _persist_score for one reader: affinity replaces the model's score where the
+// reader has a record, then the admin topic rules, then the reader's threshold decides hidden or
+// scored. The score is theirs (article_scores); the article moves on once it is decided.
+func (r *Runner) persistScore(ctx context.Context, sc scoring, a article, res map[string]any) error {
+	rules, globalThreshold, aff, kindAff, kindVocab := sc.rules, sc.threshold, sc.aff, sc.kindAff, sc.kindVocab
 	raw, present := res["score"]
 	if !present {
 		raw = 0.5
@@ -350,10 +393,42 @@ func (r *Runner) persistScore(ctx context.Context, a article, res map[string]any
 	if len(artTopics) > 0 {
 		topicsArg = artTopics
 	}
-	if _, err := r.DB.Pool().Exec(ctx, "UPDATE articles SET score=$1, score_reason=$2, status=$3, topics=$4, kind=$5 WHERE id=$6",
-		score, reason, status, topicsArg, kind, a.ID); err != nil {
+	tx, err := r.DB.Pool().Begin(ctx)
+	if err != nil {
 		return err
 	}
-	r.Log.Info(fmt.Sprintf("Scored article id=%d score=%.2f status=%s", a.ID, score, status))
+	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after Commit
+	for _, st := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO article_scores (user_id, article_id, score, score_reason, status, topics, kind)
+			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (user_id, article_id) DO UPDATE SET score = EXCLUDED.score,
+			score_reason = EXCLUDED.score_reason, status = EXCLUDED.status, topics = EXCLUDED.topics, kind = EXCLUDED.kind,
+			scored_at = now()`, []any{sc.uid, a.ID, score, reason, status, topicsArg, kind}},
+		// The article's own score/topics/kind are its first follower's (or the first made): the
+		// topic filters and the admin statistics read them.
+		{`UPDATE articles a SET score = $2, score_reason = $3, topics = $4, kind = $5 WHERE a.id = $1
+			AND (a.score IS NULL OR $6 = (SELECT MIN(user_id) FROM feed_subscriptions WHERE feed_id = a.feed_id))`,
+			[]any{a.ID, score, reason, topicsArg, kind, sc.uid}},
+		{`UPDATE articles SET topics = COALESCE(topics, $2), kind = COALESCE(kind, $3) WHERE id = $1`,
+			[]any{a.ID, topicsArg, kind}},
+		// Wanted by anyone: summarize it. Hidden: once every follower has scored it.
+		{`UPDATE articles a SET status = CASE WHEN EXISTS (SELECT 1 FROM article_scores s
+				WHERE s.article_id = a.id AND s.status = 'scored') THEN 'scored' ELSE 'hidden' END
+			WHERE a.id = $1 AND (
+				(a.status IN ('new', 'hidden') AND EXISTS (SELECT 1 FROM article_scores s WHERE s.article_id = a.id AND s.status = 'scored'))
+				OR (a.status = 'new' AND NOT EXISTS (SELECT 1 FROM feed_subscriptions fs WHERE fs.feed_id = a.feed_id
+					AND NOT EXISTS (SELECT 1 FROM article_scores s WHERE s.article_id = a.id AND s.user_id = fs.user_id))))`,
+			[]any{a.ID}},
+	} {
+		if _, err := tx.Exec(ctx, st.sql, st.args...); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	r.Log.Info(fmt.Sprintf("Scored article id=%d for user %d score=%.2f status=%s", a.ID, sc.uid, score, status))
 	return nil
 }
