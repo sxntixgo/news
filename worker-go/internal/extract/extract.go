@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-shiori/go-readability"
 	"github.com/markusmobius/go-trafilatura"
+	"github.com/sxntixgo/news/worker-go/internal/netguard"
 )
 
 const (
@@ -66,7 +67,7 @@ const archiveLatest = "29991231000000id_"
 
 // NewFetcher is httpx.get(timeout=10, follow_redirects=True).
 func NewFetcher(log *slog.Logger) *Fetcher {
-	return &Fetcher{Client: &http.Client{Timeout: 10 * time.Second}, Log: log}
+	return &Fetcher{Client: netguard.Client(10 * time.Second), Log: log} // public addresses only
 }
 
 // fetch is _fetch: the body on a 2xx, else "" (Python's None).

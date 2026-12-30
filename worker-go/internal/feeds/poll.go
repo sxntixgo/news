@@ -11,9 +11,11 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mmcdole/gofeed"
+	"github.com/sxntixgo/news/worker-go/internal/netguard"
 )
 
 // userAgent is the one feeds.py sends; publishers whitelist it.
@@ -32,6 +34,9 @@ func pollFeed(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, f feed)
 
 // fetchAndWrite does everything between the GET and the commit; a non-nil
 // return is the failure message _poll_feed would have logged.
+// fetchClient fetches feeds: public addresses only (a reader, not only an admin, adds feeds).
+var fetchClient = netguard.Client(60 * time.Second)
+
 func fetchAndWrite(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, f feed) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url, nil)
 	if err != nil {
@@ -45,7 +50,7 @@ func fetchAndWrite(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, f 
 		req.Header.Set("If-Modified-Since", *f.modified)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := fetchClient.Do(req)
 	if err != nil {
 		return err
 	}
