@@ -44,6 +44,7 @@ func newSSOManager(db *sql.DB, secret string, sink audit.Sink, log *slog.Logger)
 		Store:       sqlsso.New(db, sqlstore.Postgres, ssoSettingsTable, sealer),
 		Env:         envSSOSettings(os.Getenv),
 		RedirectURL: ssoRedirectURL(os.Getenv),
+		NeedScopes:  []string{"email", "groups"}, // e-mail finds people, groups decide who may sign in (Authelia sends them only when asked)
 		Audit:       sink,
 	})
 	if err != nil {

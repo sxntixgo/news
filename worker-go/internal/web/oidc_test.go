@@ -149,7 +149,7 @@ func TestSSOStartRedirect(t *testing.T) {
 		"response_type":         "code",
 		"client_id":             "news",
 		"redirect_uri":          "http://localhost:5000/login/sso/callback",
-		"scope":                 "openid profile",
+		"scope":                 "openid profile email groups",
 		"code_challenge_method": "S256",
 	} {
 		if got := q.Get(key); got != want {

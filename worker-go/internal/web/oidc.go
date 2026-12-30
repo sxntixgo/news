@@ -95,7 +95,7 @@ func (s *Server) provider() *gokitoidc.Provider {
 		ClientID:     s.Getenv("OIDC_CLIENT_ID"),
 		ClientSecret: s.Getenv("OIDC_CLIENT_SECRET"),
 		RedirectURL:  s.Getenv("OIDC_REDIRECT_URI"),
-		Scopes:       []string{"openid", "profile"},
+		Scopes:       []string{"openid", "profile", "email", "groups"},
 	})
 	if s.oidc.providers == nil {
 		s.oidc.providers = map[string]*gokitoidc.Provider{}
