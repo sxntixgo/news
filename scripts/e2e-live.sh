@@ -146,6 +146,10 @@ SELECT f.id, 'e2e-' || i, 'https://e2e.example.com/a/' || i,
        'A seeded summary of seeded event ' || i || '.',
        0.5 + (i % 40) / 100.0, 'summarized'
 FROM generate_series(0, 59) AS i, feeds f WHERE f.url = 'https://e2e.example.com/rss';
+-- Scores are each reader's own: the seeded ones are the follower's (the e2e user).
+INSERT INTO article_scores (user_id, article_id, score, status)
+SELECT fs.user_id, a.id, a.score, 'scored'
+FROM articles a JOIN feed_subscriptions fs ON fs.feed_id = a.feed_id WHERE a.guid LIKE 'e2e-%';
 UPDATE feeds SET last_polled_at = now(), last_success_at = now();
 SQL
 
