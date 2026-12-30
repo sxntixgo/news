@@ -1,7 +1,8 @@
 package web
 
-// Reading: the removed Python api/articles.py over repo/articles.py. Article rows are shared; read, saved,
-// dismissed and opinion are per reader (user_article_state), and every query takes the reader.
+// Reading: the removed Python api/articles.py over repo/articles.py. Article rows are shared; their score
+// and whether they are hidden are each reader's (article_scores), as are read, saved, dismissed and
+// opinion (user_article_state); a reader sees the feeds they follow. Every query takes the reader as $1.
 
 import (
 	"archive/zip"
@@ -93,11 +94,19 @@ func (c *ctx) idArg(key string) (int64, bool) {
 
 // ── the card ───────────────────────────────────────────────────────────────────
 
-const cardCols = `a.id, a.url, a.title, a.summary, a.score, a.score_reason, a.status, a.thumbnail_url,
+const cardCols = `a.id, a.url, a.title, a.summary, sc.score, sc.score_reason, sc.status, a.thumbnail_url,
 	a.raw_snippet, a.clean_title, a.title_was_clickbait, a.feed_id, a.topics,
 	s.read_at, s.saved_at, s.opinion, s.dismissed_at, substr(a.full_text, 1, 400)`
 
-const cardFrom = ` FROM articles a LEFT JOIN user_article_state s ON s.article_id = a.id AND s.user_id = $1`
+const cardFrom = ` FROM articles a LEFT JOIN article_scores sc ON sc.article_id = a.id AND sc.user_id = $1
+	LEFT JOIN user_article_state s ON s.article_id = a.id AND s.user_id = $1`
+
+// shown: this reader wants it (their score passed their threshold) and its summary is made.
+// following: it is from a feed this reader follows. Both over cardFrom's aliases.
+const (
+	shown     = `(sc.status = 'scored' AND a.status = 'summarized')`
+	following = `a.feed_id IN (SELECT feed_id FROM feed_subscriptions WHERE user_id = $1)`
+)
 
 type card struct {
 	ID                             int64
@@ -207,14 +216,21 @@ func (c *ctx) listFilter() listFilter {
 	return f
 }
 
-func statusesFor(f listFilter) string {
-	if f.saved && !f.hidden {
-		return "('summarized', 'hidden')"
+// visibleFor is which articles a list holds for this reader: what they want, what they hid, or
+// for Saved both. Saved also keeps articles of feeds they no longer follow; the rest don't.
+func visibleFor(f listFilter) string {
+	if f.saved && !f.hidden { // saved is saved, whoever scored it: its summary is all it needs
+		return "(a.status IN ('summarized', 'hidden') OR sc.status = 'hidden')"
 	}
 	if f.hidden {
-		return "('hidden')"
+		return "sc.status = 'hidden' AND " + following
 	}
-	return "('summarized')"
+	return shown + " AND " + following
+}
+
+// inFolder is this reader's folder (the arg placeholder) as a filter on a.feed_id.
+func inFolder(placeholder string) string {
+	return "a.feed_id IN (SELECT feed_id FROM feed_subscriptions WHERE user_id = $1 AND folder_id = " + placeholder + ")"
 }
 
 func (s *Server) listArticles(c *ctx) {
@@ -223,7 +239,7 @@ func (s *Server) listArticles(c *ctx) {
 	limit, offset := c.limit(), c.offset()
 	args := []any{c.userID}
 	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
-	where := []string{"a.status IN " + statusesFor(f)}
+	where := []string{visibleFor(f)}
 	if !f.saved {
 		if f.dismissed {
 			where = append(where, "s.dismissed_at IS NOT NULL")
@@ -243,11 +259,11 @@ func (s *Server) listArticles(c *ctx) {
 		where = append(where, "a.feed_id = "+arg(*f.feedID))
 	}
 	if f.folderID != nil {
-		where = append(where, "a.feed_id IN (SELECT id FROM feeds WHERE folder_id = "+arg(*f.folderID)+")")
+		where = append(where, inFolder(arg(*f.folderID)))
 	}
 	sortByScore := c.arg("sort") != "" && c.arg("sort") != "date"
 	cluster := "COALESCE(a.cluster_id, CAST(a.id AS TEXT))"
-	effective := fmt.Sprintf("(COALESCE(a.score, 0) + (CASE WHEN COALESCE(a.topics, '{}') && %s THEN %v ELSE 0 END))", boostedTopics, boost)
+	effective := fmt.Sprintf("(COALESCE(sc.score, 0) + (CASE WHEN COALESCE(a.topics, '{}') && %s THEN %v ELSE 0 END))", boostedTopics, boost)
 	within := "a.published_at DESC NULLS LAST, a.id DESC"
 	outer := "published_at DESC NULLS LAST, id DESC"
 	if sortByScore {
@@ -277,7 +293,7 @@ func (s *Server) listArticles(c *ctx) {
 	}
 	var diag any
 	if offset == 0 && len(out) == 0 {
-		diag = s.diagnose(ctx)
+		diag = s.diagnose(ctx, c.userID)
 	}
 	c.json(map[string]any{"articles": out, "next_offset": next, "diagnosis": diag})
 }
@@ -391,7 +407,7 @@ func (s *Server) search(c *ctx) {
 	}
 	ctx := c.Context()
 	rows, err := s.DB.Query(ctx, "SELECT "+cardCols+cardFrom+` WHERE a.search_vector @@ websearch_to_tsquery('english', $2)
-		AND a.status IN ('summarized', 'hidden')
+		AND (`+shown+` OR sc.status = 'hidden') AND (`+following+` OR s.saved_at IS NOT NULL)
 		ORDER BY ts_rank(a.search_vector, websearch_to_tsquery('english', $2)) DESC LIMIT $3`, c.userID, q, c.limit())
 	must(err)
 	defer rows.Close()
@@ -410,12 +426,12 @@ func (s *Server) dismissAll(c *ctx) {
 	f := c.listFilter()
 	args := []any{c.userID}
 	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
-	where := []string{"a.status IN " + statusesFor(f)}
+	where := []string{visibleFor(f)}
 	if f.feedID != nil {
 		where = append(where, "a.feed_id = "+arg(*f.feedID))
 	}
 	if f.folderID != nil {
-		where = append(where, "a.feed_id IN (SELECT id FROM feeds WHERE folder_id = "+arg(*f.folderID)+")")
+		where = append(where, inFolder(arg(*f.folderID)))
 	}
 	if f.topic != "" {
 		where = append(where, arg(f.topic)+" = ANY(a.topics)")
@@ -424,7 +440,8 @@ func (s *Server) dismissAll(c *ctx) {
 		where = append(where, "EXISTS (SELECT 1 FROM user_article_state x WHERE x.article_id = a.id AND x.user_id = $1 AND x.saved_at IS NOT NULL)")
 	}
 	rows, err := s.DB.Query(c.Context(), `INSERT INTO user_article_state (user_id, article_id, dismissed_at)
-		SELECT $1, a.id, now() FROM articles a WHERE `+strings.Join(where, " AND ")+`
+		SELECT $1, a.id, now() FROM articles a LEFT JOIN article_scores sc ON sc.article_id = a.id AND sc.user_id = $1
+		WHERE `+strings.Join(where, " AND ")+`
 		ON CONFLICT (user_id, article_id) DO UPDATE SET dismissed_at = now() RETURNING article_id`, args...)
 	must(err)
 	n := 0
@@ -471,7 +488,7 @@ type exportRow struct {
 }
 
 func (s *Server) buildZip(ctx context.Context, uid int64, scope string) ([]byte, int) {
-	cond := "a.status = 'summarized'"
+	cond := shown + " AND " + following
 	switch scope {
 	case "saved":
 		cond = "s.saved_at IS NOT NULL"
@@ -479,8 +496,9 @@ func (s *Server) buildZip(ctx context.Context, uid int64, scope string) ([]byte,
 		cond = "s.opinion = 'liked'"
 	}
 	rows, err := s.DB.Query(ctx, `SELECT a.id, a.title, a.clean_title, a.url, a.summary, a.full_text, a.published_at,
-		a.score, a.topics, f.title, f.url, s.saved_at, s.read_at, s.opinion
+		sc.score, a.topics, f.title, f.url, s.saved_at, s.read_at, s.opinion
 		FROM articles a JOIN feeds f ON f.id = a.feed_id
+		LEFT JOIN article_scores sc ON sc.article_id = a.id AND sc.user_id = $1
 		LEFT JOIN user_article_state s ON s.article_id = a.id AND s.user_id = $1
 		WHERE s.dismissed_at IS NULL AND `+cond+` ORDER BY a.published_at DESC NULLS LAST`, uid)
 	must(err)

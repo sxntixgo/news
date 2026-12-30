@@ -147,7 +147,8 @@ func TestMobilePasswordLogin(t *testing.T) {
 	// cheapest audited call whose outcome cannot drift.)
 	var feedID int64
 	must2(t, s.DB.QueryRow(context.Background(),
-		`INSERT INTO feeds (url, title) VALUES ('https://example.com/feed.xml', 'Example') RETURNING id`).Scan(&feedID))
+		`WITH f AS (INSERT INTO feeds (url, title) VALUES ('https://example.com/feed.xml', 'Example') RETURNING id),
+		sub AS (INSERT INTO feed_subscriptions (user_id, feed_id) SELECT 1, id FROM f) SELECT id FROM f`).Scan(&feedID))
 	if rec := bearerCall(t, s, http.MethodDelete, "/api/v1/feeds/"+fmt.Sprint(feedID), "", tok); rec.Code != 200 {
 		t.Fatalf("delete feed: %d %s", rec.Code, rec.Body.String())
 	}

@@ -420,14 +420,14 @@ func pyStrAny(v any) string {
 }
 
 // diagnose is pipeline_status.diagnose, shaped as the API sends it (action is the label only).
-func (s *Server) diagnose(ctx context.Context) map[string]any {
+func (s *Server) diagnose(ctx context.Context, uid int64) map[string]any {
 	d := func(kind, title, detail string, action any, adminOnly bool) map[string]any {
 		return map[string]any{"kind": kind, "title": title, "detail": detail, "action": action, "admin_only": adminOnly}
 	}
 	var feeds int64
-	must(s.DB.QueryRow(ctx, "SELECT count(*) FROM feeds").Scan(&feeds))
-	if feeds == 0 {
-		return d("no_feeds", "No feeds yet", "Add a feed and the reader will start filling up.", "Manage feeds", true)
+	must(s.DB.QueryRow(ctx, "SELECT count(*) FROM feed_subscriptions WHERE user_id = $1", uid).Scan(&feeds))
+	if feeds == 0 { // anyone may follow feeds now
+		return d("no_feeds", "No feeds yet", "Add a feed and the reader will start filling up.", "Manage feeds", false)
 	}
 	c := s.pipelineCounts(ctx)
 	if c.Total == 0 {

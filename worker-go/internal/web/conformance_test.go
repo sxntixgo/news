@@ -216,8 +216,8 @@ func TestPasswordChangeRotatesSessions(t *testing.T) {
 	}
 }
 
-// Deleting a feed records the named event with its typed target. The caller must
-// be admin, so register through the API first: the first account is the admin.
+// Deleting (unfollowing) a feed records the named event with its typed target. The caller must
+// follow it, so register through the API first and subscribe the first account (id 1).
 func TestDeleteFeedRecordsEvent(t *testing.T) {
 	pool := migratedDB(t)
 	s := New(pool, "test-secret", discardLogger())
@@ -229,7 +229,8 @@ func TestDeleteFeedRecordsEvent(t *testing.T) {
 
 	var id int64
 	must2(t, pool.QueryRow(context.Background(),
-		`INSERT INTO feeds (url, title) VALUES ('https://example.com/feed.xml', 'Example') RETURNING id`).Scan(&id))
+		`WITH f AS (INSERT INTO feeds (url, title) VALUES ('https://example.com/feed.xml', 'Example') RETURNING id),
+		sub AS (INSERT INTO feed_subscriptions (user_id, feed_id) SELECT 1, id FROM f) SELECT id FROM f`).Scan(&id))
 
 	rec = apiCall(t, s, http.MethodDelete, "/api/v1/feeds/"+fmt.Sprint(id), token, ``)
 	if rec.Code != 200 {

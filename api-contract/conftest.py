@@ -406,18 +406,32 @@ def assert_error(r, status: int):
 
 # ── seeding ────────────────────────────────────────────────────────────────────
 
-def add_feed(db, url="https://example.test/feed.xml", title="A feed", **cols) -> int:
+def add_feed(db, url="https://example.test/feed.xml", title="A feed", followers=None, **cols) -> int:
+    """A feed, followed by `followers` (user ids; every account there is now, by default)."""
     cols = {"url": url, "title": title, **cols}
     names = ", ".join(cols)
     params = ", ".join(f":{k}" for k in cols)
-    return sql(db, f"INSERT INTO feeds ({names}) VALUES ({params}) RETURNING id", **cols)[0]["id"]
+    feed_id = sql(db, f"INSERT INTO feeds ({names}) VALUES ({params}) RETURNING id", **cols)[0]["id"]
+    if followers is None:
+        followers = [r["id"] for r in sql(db, "SELECT id FROM users")]
+    for uid in followers:
+        sql(db, "INSERT INTO feed_subscriptions (user_id, feed_id) VALUES (:u, :f)", u=uid, f=feed_id)
+    return feed_id
 
 
 def add_article(db, feed_id, n=1, **cols) -> int:
+    """An article; once past 'new', each follower of its feed has scored it with its score
+    (hidden when the article is hidden), as the pipeline would have."""
     base = {"feed_id": feed_id, "guid": f"g{n}-{uuid.uuid4().hex[:6]}", "url": f"https://example.test/a/{n}",
             "title": f"Article {n}", "raw_snippet": f"Snippet {n}.", "summary": f"Summary {n}.",
             "status": "summarized", "score": 0.5}
     cols = {**base, **cols}
     names = ", ".join(cols)
     params = ", ".join(f":{k}" for k in cols)
-    return sql(db, f"INSERT INTO articles ({names}) VALUES ({params}) RETURNING id", **cols)[0]["id"]
+    aid = sql(db, f"INSERT INTO articles ({names}) VALUES ({params}) RETURNING id", **cols)[0]["id"]
+    if cols["status"] != "new" and cols["score"] is not None:
+        sql(db, "INSERT INTO article_scores (user_id, article_id, score, score_reason, status, topics) "
+                "SELECT user_id, :a, :s, :r, :st, :t FROM feed_subscriptions WHERE feed_id = :f",
+            a=aid, s=cols["score"], r=cols.get("score_reason"), t=cols.get("topics"), f=feed_id,
+            st="hidden" if cols["status"] == "hidden" else "scored")
+    return aid

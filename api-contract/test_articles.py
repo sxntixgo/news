@@ -98,12 +98,13 @@ def test_state_is_per_reader(admin, reader, db):
 
 def test_feed_folder_and_topic_filters(reader, admin, db):
     f1, f2 = add_feed(db, url="https://a.test/f"), add_feed(db, url="https://b.test/f")
-    folder = admin.post("/api/v1/folders", {"name": "Tech"}).json()["id"]
-    admin.post(f"/api/v1/feeds/{f2}/folder", {"folder_id": folder})
+    folder = reader.post("/api/v1/folders", {"name": "Tech"}).json()["id"]
+    reader.post(f"/api/v1/feeds/{f2}/folder", {"folder_id": folder})
     a1 = add_article(db, f1, 1, topics=["ai"])
     a2 = add_article(db, f2, 2, topics=["football"])
     assert ids(listing(reader, f"?feed={f1}")) == [a1]
     assert ids(listing(reader, f"?folder={folder}")) == [a2]
+    assert ids(listing(admin, f"?folder={folder}")) == []  # a folder is its owner's alone
     assert ids(listing(reader, "?topic=football")) == [a2]
     assert ids(listing(reader, "?feed=abc")) != []  # a non-numeric feed is ignored, not an error
 
@@ -159,7 +160,7 @@ def test_paging_is_exact_and_limits_are_clamped(reader, db):
 def test_diagnosis_explains_an_empty_first_page_only(reader, admin, db):
     d = listing(reader)["diagnosis"]
     assert_shape(d, "Diagnosis")
-    assert d["kind"] == "no_feeds" and d["admin_only"] is True and d["action"] == "Manage feeds"
+    assert d["kind"] == "no_feeds" and d["admin_only"] is False and d["action"] == "Manage feeds"  # anyone adds feeds
     f = add_feed(db)
     assert listing(reader)["diagnosis"]["kind"] == "not_polled"
     add_article(db, f, 1, status="hidden")

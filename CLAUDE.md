@@ -1,7 +1,8 @@
 # Better News — Codebase Guide
 
 ## What this is
-Single-user, self-hosted RSS reader with LLM-powered relevance ranking.
+Self-hosted RSS reader with LLM-powered relevance ranking, for one person or a few: each reader
+follows their own feeds and gets their own scores.
 **Everything is Go and React**: `news-api` (`worker-go/cmd/news-api`; the JSON API, the sign-in
 pages, and the built SPA via `WEB_DIR`) and `news-worker` (`worker-go/cmd/news-worker`, the
 scheduler), plus a one-shot `news-api migrate`. The database is Postgres (`betterread` in moon's
@@ -15,8 +16,10 @@ Go-only on moon since 2026-12-21.
 - `worker-go/cmd/news-api/main.go` — API process: config, router, `migrate` subcommand. Start here.
 - `worker-go/internal/config/` — every environment variable in one place (`config.Load`).
 - `worker-go/internal/db/` — pgx pool + `GetSetting`/`SetSetting`. Queries live with their
-  feature (`internal/web`, `internal/feeds`, …), always keyed by `user_id`: article rows are
-  shared, read state is not.
+  feature (`internal/web`, `internal/feeds`, …), always keyed by `user_id`: feed and article rows
+  are shared (a feed two people follow is fetched once); who follows what, folders, thresholds,
+  tags (`feed_subscriptions`, `folders.user_id`), scores and hidden (`article_scores`) and read
+  state are each reader's. `articles.status` is only where an article is in the pipeline.
 - `worker-go/internal/web/` — **the JSON API** (`/api/v1`) plus the surviving HTML routes
   (`/login`, `/register`, `/logout`, `/health`, OIDC callback). `router.go` is the whole route
   table; `auth.go` holds the bearer-token-or-session guard (`@api_auth`'s successor) and the
