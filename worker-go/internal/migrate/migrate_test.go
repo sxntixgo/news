@@ -401,3 +401,94 @@ func upTo(t *testing.T, pool *pgxpool.Pool, rev string) {
 		}
 	}
 }
+
+// --- 4f5ced9b6f5c: feeds per person --------------------------------------------------
+
+// seedFeedsAtB6d0 seeds two accounts (the second owns the scoring profile), two folders, two feeds
+// and an article in each status at b6d0f2e8a735, the revision before feeds per person.
+func seedFeedsAtB6d0(t *testing.T, url string, withUsers bool) {
+	t.Helper()
+	stmts := `
+INSERT INTO folders (id, name) VALUES (1, 'Tech'), (2, 'World');
+INSERT INTO feeds (id, url, folder_id, score_threshold, tags) VALUES
+	(1, 'https://example.com/a', 1, 0.7, 'go,db'),
+	(2, 'https://example.com/b', NULL, NULL, NULL);
+INSERT INTO articles (id, feed_id, guid, url, title, status, score, score_reason, topics, kind) VALUES
+	(1, 1, 'g1', 'https://e.com/1', 'new one', 'new', NULL, NULL, NULL, NULL),
+	(2, 1, 'g2', 'https://e.com/2', 'scored', 'scored', 0.9, 'fits', '{go}', 'news'),
+	(3, 2, 'g3', 'https://e.com/3', 'hidden', 'hidden', 0.1, 'off topic', NULL, NULL),
+	(4, 2, 'g4', 'https://e.com/4', 'summarized', 'summarized', 0.8, 'good', '{db,go}', 'analysis');`
+	if withUsers {
+		stmts = `
+INSERT INTO users (id, username, password_hash, role) VALUES (1, 'first', 'x', 'admin'), (2, 'reader', 'y', 'user');
+INSERT INTO preferences (user_id, profile_text) VALUES (2, 'the profile that scored');` + stmts
+	}
+	if err := adminExec(context.Background(), url, stmts); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+}
+
+func TestFeedsPerPersonBackfill(t *testing.T) {
+	cases := []struct {
+		name                  string
+		withUsers             bool
+		subs, folders, scores string
+	}{
+		{"the profile's owner gets everything", true,
+			"2|1|1|0.7|go,db\n2|2|<nil>|<nil>|<nil>\n",
+			"1|Tech|2\n2|World|2\n",
+			"2|2|0.9|fits|scored|[go]|news\n2|3|0.1|off topic|hidden|[]|<nil>\n2|4|0.8|good|scored|[db go]|analysis\n"},
+		{"no accounts: nothing to own", false, "", "1|Tech|<nil>\n2|World|<nil>\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			url, pool := newDB(t)
+			upTo(t, pool, "b6d0f2e8a735")
+			seedFeedsAtB6d0(t, url, tc.withUsers)
+			if err := Up(context.Background(), pool); err != nil {
+				t.Fatalf("Up: %v", err)
+			}
+			if got := queryDump(t, url, `SELECT user_id, feed_id, folder_id, score_threshold, tags FROM feed_subscriptions ORDER BY user_id, feed_id`); got != tc.subs {
+				t.Errorf("feed_subscriptions = %q, want %q", got, tc.subs)
+			}
+			if got := queryDump(t, url, `SELECT id, name, user_id FROM folders ORDER BY id`); got != tc.folders {
+				t.Errorf("folders = %q, want %q", got, tc.folders)
+			}
+			if got := queryDump(t, url, `SELECT user_id, article_id, score, score_reason, status, COALESCE(topics, '{}'), kind FROM article_scores ORDER BY article_id`); got != tc.scores {
+				t.Errorf("article_scores = %q, want %q", got, tc.scores)
+			}
+			// The old shared columns are untouched, so today's code reads what it always did.
+			if got := queryDump(t, url, `SELECT folder_id, score_threshold, tags FROM feeds WHERE id = 1`); got != "1|0.7|go,db\n" {
+				t.Errorf("feeds row 1 = %q", got)
+			}
+		})
+	}
+}
+
+// With no profile the lowest-id admin owns today's feeds; folder names are unique per person only.
+func TestFeedsPerPersonOwnerFallbackAndFolderNames(t *testing.T) {
+	url, pool := newDB(t)
+	upTo(t, pool, "b6d0f2e8a735")
+	if err := adminExec(context.Background(), url, `
+INSERT INTO users (id, username, password_hash, role) VALUES (1, 'reader', 'x', 'user'), (2, 'boss', 'y', 'admin');
+INSERT INTO folders (id, name) VALUES (1, 'Tech');
+INSERT INTO feeds (id, url) VALUES (1, 'https://example.com/a');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Up(context.Background(), pool); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if got := queryDump(t, url, `SELECT user_id, feed_id FROM feed_subscriptions`); got != "2|1\n" {
+		t.Errorf("subscriptions = %q, want the admin's", got)
+	}
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `INSERT INTO folders (id, name, user_id) VALUES (2, 'tech', 1)`); err != nil {
+		t.Errorf("another person's folder with the same name: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO folders (id, name, user_id) VALUES (3, 'TECH', 2)`); err == nil {
+		t.Error("the same person got two folders named tech")
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO folders (id, name) VALUES (4, 'Mine'), (5, 'mine')`); err == nil {
+		t.Error("two ownerless folders named mine")
+	}
+}
