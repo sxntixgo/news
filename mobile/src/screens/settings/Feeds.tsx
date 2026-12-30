@@ -13,8 +13,9 @@ import { useSession } from '../../session';
 const nameOf = (f: ManagedFeed) => f.title ?? f.url;
 
 /**
- * Feeds and their folders. Changing anything is for admins, on the server too; everyone can read the
- * page, because seeing that a feed fails is not a privilege. Import and export stay on the web.
+ * Your feeds and your folders: every reader follows the feeds they want and sorts them into their own
+ * folders; a feed two people follow is fetched once. Pausing a feed stops it for everyone, so that
+ * stays an admin's (the server checks too). Import and export stay on the web.
  */
 export function Feeds({ onChanged }: { onChanged: () => void }) {
   const { colors, type } = useDs();
@@ -46,26 +47,26 @@ export function Feeds({ onChanged }: { onChanged: () => void }) {
 
   const more = (f: ManagedFeed) => showMenu(nameOf(f), [
     { text: 'Edit feed', onPress: () => setEditing(f) },
-    f.paused
+    // Pausing stops the feed for everyone who follows it: an admin's.
+    ...(admin ? [f.paused
       ? { text: 'Resume feed', onPress: () => void run(() => client.resumeFeed(f.id), `Resumed ${nameOf(f)}.`) }
-      : { text: 'Pause feed', onPress: () => void run(() => client.pauseFeed(f.id), `Paused ${nameOf(f)}.`) },
+      : { text: 'Pause feed', onPress: () => void run(() => client.pauseFeed(f.id), `Paused ${nameOf(f)}.`) }] : []),
     {
-      text: 'Delete feed', destructive: true,
-      onPress: () => confirm(`Delete ${nameOf(f)}?`, "Its articles go too. This can't be undone.", 'Delete feed', () => void run(() => client.deleteFeed(f.id), `Deleted ${nameOf(f)}.`)),
+      text: 'Unfollow', destructive: true,
+      onPress: () => confirm(`Unfollow ${nameOf(f)}?`, 'Its articles leave your list. Once nobody follows it, the feed and its articles are deleted.', 'Unfollow',
+        () => void run(() => client.deleteFeed(f.id), `Unfollowed ${nameOf(f)}.`)),
     },
   ]);
   const removeFolder = (d: FolderWithCount) => confirm(`Delete the folder ${d.name}?`, 'Its feeds stay, just not in a folder.', 'Delete folder', () => void run(() => client.deleteFolder(d.id), `Deleted ${d.name}.`));
 
   return (
     <>
-      {admin && (
-        <Panel title="Add a feed">
-          <Field ariaLabel="Feed address" placeholder="https://example.com/feed.xml" keyboardType="url" autoCapitalize="none" autoCorrect={false} value={url} onChangeText={setUrl} style={styles.space} />
-          <Button variant="primary" icon="plus" disabled={!url.trim()} style={styles.space}
-                  onPress={() => void run(() => client.addFeed(url.trim()), 'Added the feed.').then((ok) => { if (ok) setUrl(''); })}>Add feed</Button>
-        </Panel>
-      )}
-      {data.feeds.length === 0 && <Card><Empty icon="feeds" title="No feeds yet">{admin ? 'Add the address of one above.' : 'An admin can add them.'}</Empty></Card>}
+      <Panel title="Add a feed">
+        <Field ariaLabel="Feed address" placeholder="https://example.com/feed.xml" keyboardType="url" autoCapitalize="none" autoCorrect={false} value={url} onChangeText={setUrl} style={styles.space} />
+        <Button variant="primary" icon="plus" disabled={!url.trim()} style={styles.space}
+                onPress={() => void run(() => client.addFeed(url.trim()), 'Added the feed.').then((ok) => { if (ok) setUrl(''); })}>Add feed</Button>
+      </Panel>
+      {data.feeds.length === 0 && <Card><Empty icon="feeds" title="No feeds yet">Add the address of one above.</Empty></Card>}
       {groupFeedsByFolder(data.feeds, data.folders).map((g) => g.feeds.length > 0 && (
         <Panel key={g.id ?? 'none'} title={g.name || 'No folder'}>
           {g.feeds.map((f, i) => (
@@ -76,23 +77,18 @@ export function Feeds({ onChanged }: { onChanged: () => void }) {
                 <Facts feed={f} />
                 {f.last_error && <ErrorText>{`Failed ${plural(f.consecutive_failures, 'time')}: ${f.last_error}`}</ErrorText>}
               </View>
-              {admin && <IconButton icon="more" label={`${nameOf(f)}, more`} onPress={() => more(f)} />}
+              <IconButton icon="more" label={`${nameOf(f)}, more`} onPress={() => more(f)} />
             </View>
           ))}
         </Panel>
       ))}
       <Panel title="Folders">
         {data.folders.length === 0 && <Text style={[type.phoneSmall, { color: colors.textMuted }]}>Folders group feeds in the menu.</Text>}
-        {data.folders.map((d) => (admin
-          ? <FolderLine key={`${d.id}:${d.name}`} folder={d} onRename={(name) => run(() => client.renameFolder(d.id, name), 'Renamed the folder.')} onDelete={() => removeFolder(d)} />
-          : <Text key={d.id} style={[type.phoneBody, styles.space, { color: colors.text }]}>{`${d.name}, ${plural(d.feeds, 'feed')}`}</Text>))}
-        {admin && (
-          <>
-            <Field label="New folder" value={folder} onChangeText={setFolder} style={styles.space} />
-            <Button icon="plus" disabled={!folder.trim()} style={styles.space}
-                    onPress={() => void run(() => client.createFolder(folder.trim()), 'Added the folder.').then((ok) => { if (ok) setFolder(''); })}>Add folder</Button>
-          </>
-        )}
+        {data.folders.map((d) => (
+          <FolderLine key={`${d.id}:${d.name}`} folder={d} onRename={(name) => run(() => client.renameFolder(d.id, name), 'Renamed the folder.')} onDelete={() => removeFolder(d)} />))}
+        <Field label="New folder" value={folder} onChangeText={setFolder} style={styles.space} />
+        <Button icon="plus" disabled={!folder.trim()} style={styles.space}
+                onPress={() => void run(() => client.createFolder(folder.trim()), 'Added the folder.').then((ok) => { if (ok) setFolder(''); })}>Add folder</Button>
       </Panel>
       <Modal visible={!!editing} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setEditing(null)} supportedOrientations={['portrait', 'portrait-upside-down', 'landscape']}>
         {editing && <EditFeed feed={editing} folders={data.folders} onClose={() => setEditing(null)} onSaved={() => { toast(`Saved ${nameOf(editing)}.`); setEditing(null); void reload(); onChanged(); }} />}

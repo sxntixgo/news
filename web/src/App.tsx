@@ -418,7 +418,7 @@ export default function App() {
   );
   let page;
   if (view === 'feeds') {
-    page = <FeedsPage feeds={feeds} filter={filter} isAdmin={isAdmin} onChoose={choose} go={go2} />;
+    page = <FeedsPage feeds={feeds} filter={filter} onChoose={choose} go={go2} />;
   } else if (view === 'log' && isAdmin) page = <CallLog onBack={() => go2('settings', 'server')} />;
   else if (view === 'settings' && me) {
     page = <Settings section={section} me={me} prefs={prefs} onPrefs={changePrefs} go={go2} onSignOut={signOut}

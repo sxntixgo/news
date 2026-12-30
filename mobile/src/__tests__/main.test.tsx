@@ -703,7 +703,7 @@ describe('settings that change things', () => {
   const menu = () => jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
   const press = (spy: jest.SpyInstance, text: string) => act(async () => { const [o, cb] = spy.mock.calls.at(-1); cb(o.options.indexOf(text)); });
 
-  it('asks before a feed is deleted, and says why one fails', async () => {
+  it('asks before a feed is unfollowed, and says why one fails', async () => {
     const client = forFeeds();
     await open({ client });
     await tap('Feeds');
@@ -712,10 +712,44 @@ describe('settings that change things', () => {
     const sheet = menu();
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await tap('Tech Daily, more');
-    await press(sheet, 'Delete feed');
+    await press(sheet, 'Unfollow');
     expect((client as unknown as { deleteFeed: jest.Mock }).deleteFeed).not.toHaveBeenCalled();
-    await answer(alert, 'Delete feed');
+    await answer(alert, 'Unfollow');
     expect((client as unknown as { deleteFeed: jest.Mock }).deleteFeed).toHaveBeenCalledWith(1);
+  });
+
+  // Feeds are each reader's own; pausing one stops it for everyone, so that stays an admin's.
+  it('lets a reader add, sort and unfollow feeds, but not pause one', async () => {
+    const client = fakeClient({
+      manageFeeds: jest.fn(async () => ({ feeds: [managed] })),
+      folders: jest.fn(async () => ({ folders: [{ id: 5, name: 'Tech', feeds: 1 }] })),
+      addFeed: jest.fn(async () => { throw new ApiError(409, 'You already follow that feed.'); }),
+    });
+    await open({ client, me: { ...ADMIN, role: 'user' } });
+    await tap('Feeds');
+    await tap('Edit feeds');
+    await screen.findByText('Failed 4 times: HTTP 500');
+    expect(screen.getByLabelText('Name of folder Tech')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Delete folder Tech' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('New folder')).toBeOnTheScreen();
+    const sheet = menu();
+    await tap('Tech Daily, more');
+    const options: string[] = sheet.mock.calls.at(-1)![0].options;
+    expect(options).toEqual(expect.arrayContaining(['Edit feed', 'Unfollow']));
+    expect(options).not.toContain('Pause feed');
+    await fireEvent.changeText(screen.getByLabelText('Feed address'), 'https://t.example/feed');
+    await tap('Add feed');
+    expect(await screen.findByText('You already follow that feed.')).toBeOnTheScreen();
+  });
+
+  it('gives an admin the pause too', async () => {
+    await open({ client: forFeeds() });
+    await tap('Feeds');
+    await tap('Edit feeds');
+    await screen.findByText('Failed 4 times: HTTP 500');
+    const sheet = menu();
+    await tap('Tech Daily, more');
+    expect(sheet.mock.calls.at(-1)![0].options).toContain('Pause feed');
   });
 
   it('sends only what changed in a feed, and only a good limit', async () => {

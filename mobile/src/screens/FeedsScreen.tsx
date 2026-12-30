@@ -10,11 +10,11 @@ export function FeedsScreen() {
   const { colors } = useDs();
   const router = useRouter();
   const { phone } = useLayout();
-  const { admin, feeds, selection, choose } = useNews();
+  const { feeds, selection, choose } = useNews();
   if (!phone) return <Redirect href="/" />;
   return (
     <Page>
-      <PageHead title="Feeds">{admin && <Button onPress={() => router.push('/settings/feeds')} style={{ backgroundColor: colors.surface }}>Edit feeds</Button>}</PageHead>
+      <PageHead title="Feeds"><Button onPress={() => router.push('/settings/feeds')} style={{ backgroundColor: colors.surface }}>Edit feeds</Button></PageHead>
       <Card style={styles.nav}><FeedTree feeds={feeds} base={selection.base} onSelect={choose} /></Card>
       <Card style={styles.nav}><KeptRows feeds={feeds} base={selection.base} onSelect={choose} /></Card>
     </Page>

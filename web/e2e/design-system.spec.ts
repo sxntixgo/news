@@ -41,7 +41,7 @@ test.describe('dialogs', () => {
   test('a dangerous confirmation starts on Cancel', async ({ page }) => {
     await visit(page, 'settings/feeds');
     await page.getByRole('button', { name: 'The Verge, more' }).click();
-    await page.getByRole('menuitem', { name: 'Delete feed' }).click();
+    await page.getByRole('menuitem', { name: 'Unfollow' }).click();
     await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' })).toBeFocused();
   });
 });

@@ -18,15 +18,38 @@ test('a feed that fails says why, and how often', async ({ page }) => {
   await expect(feed(page, 'Broken')).toContainText('Paused');
 });
 
-test('a reader sees the feeds and folders but none of the controls', async ({ page }) => {
+// Feeds are each reader's own: a plain reader adds, sorts and unfollows them too. Pausing stops a
+// feed for everyone who follows it, so that stays with an admin.
+test('a reader manages their own feeds and folders, but cannot pause one', async ({ page }) => {
   await page.route('**/api/v1/me', (r) => r.fulfill({ json: PLAIN }));
   await page.reload();
   await expect(feed(page, 'The Verge')).toContainText('Tech');
-  for (const name of ['Add feed', 'The Verge, more', 'Add folder', 'Delete folder Tech']) {
-    await expect(page.getByRole('button', { name })).toHaveCount(0);
+  for (const name of ['Add feed', 'The Verge, more', 'Add folder', 'Delete folder Tech', 'Export feeds']) {
+    await expect(page.getByRole('button', { name })).toBeVisible();
   }
-  await expect(page.locator('input[type=file]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Export feeds' })).toBeVisible();
+  await expect(page.locator('input[type=file]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'The Verge, more' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Edit feed' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Unfollow' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /Pause feed|Resume feed/ })).toHaveCount(0);
+});
+
+test('unfollowing asks first, then leaves the feed', async ({ page }) => {
+  await feedAction(page, 'The Verge', 'Unfollow');
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('Once nobody follows it, the feed and its articles are deleted.');
+  const gone = page.waitForRequest((r) => r.url().endsWith('/feeds/7') && r.method() === 'DELETE');
+  await ask.getByRole('button', { name: 'Unfollow' }).click();
+  await gone;
+});
+
+test('a feed you already follow says so', async ({ page }) => {
+  await page.route('**/api/v1/feeds', (r) => r.request().method() === 'POST'
+    ? r.fulfill({ status: 409, json: { error: 'You already follow that feed.' } })
+    : r.fallback());
+  await page.getByLabel('Add a feed').fill('https://example.com/feed.xml');
+  await page.getByRole('button', { name: 'Add feed' }).click();
+  await expect(page.getByRole('alert')).toContainText('You already follow that feed.');
 });
 
 test('exporting downloads the file with the name the server gave it', async ({ page }) => {
