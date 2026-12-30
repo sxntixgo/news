@@ -371,6 +371,24 @@ func TestEntityDecodeStep(t *testing.T) {
 	}
 }
 
+// upFrom applies the revisions after from, up to and including to, on a database at from.
+func upFrom(t *testing.T, pool *pgxpool.Pool, from, to string) {
+	t.Helper()
+	started := false
+	for i, r := range revisions {
+		if started {
+			if err := applyRevision(context.Background(), pool, r, revisions[i-1].id); err != nil {
+				t.Fatalf("apply %s: %v", r.id, err)
+			}
+			if r.id == to {
+				return
+			}
+		}
+		started = started || r.id == from
+	}
+	t.Fatalf("no revisions from %q to %q", from, to)
+}
+
 // upTo drives the Go runner only as far as rev, reusing applyRevision — what the
 // parity tests need to seed mid-chain. The public API is Up (always head); this
 // exists because a test that cannot stop halfway cannot set up a half-migrated
@@ -445,9 +463,7 @@ func TestFeedsPerPersonBackfill(t *testing.T) {
 			url, pool := newDB(t)
 			upTo(t, pool, "b6d0f2e8a735")
 			seedFeedsAtB6d0(t, url, tc.withUsers)
-			if err := Up(context.Background(), pool); err != nil {
-				t.Fatalf("Up: %v", err)
-			}
+			upFrom(t, pool, "b6d0f2e8a735", "4f5ced9b6f5c")
 			if got := queryDump(t, url, `SELECT user_id, feed_id, folder_id, score_threshold, tags FROM feed_subscriptions ORDER BY user_id, feed_id`); got != tc.subs {
 				t.Errorf("feed_subscriptions = %q, want %q", got, tc.subs)
 			}
@@ -460,6 +476,17 @@ func TestFeedsPerPersonBackfill(t *testing.T) {
 			// The old shared columns are untouched, so today's code reads what it always did.
 			if got := queryDump(t, url, `SELECT folder_id, score_threshold, tags FROM feeds WHERE id = 1`); got != "1|0.7|go,db\n" {
 				t.Errorf("feeds row 1 = %q", got)
+			}
+			// The next revision drops them; what was copied stays.
+			if err := Up(context.Background(), pool); err != nil {
+				t.Fatalf("Up: %v", err)
+			}
+			if got := queryDump(t, url, `SELECT count(*) FROM information_schema.columns WHERE table_name = 'feeds'
+				AND column_name IN ('folder_id', 'score_threshold', 'tags')`); got != "0\n" {
+				t.Errorf("shared feed columns left: %q", got)
+			}
+			if got := queryDump(t, url, `SELECT user_id, feed_id, folder_id, score_threshold, tags FROM feed_subscriptions ORDER BY user_id, feed_id`); got != tc.subs {
+				t.Errorf("after the drop, feed_subscriptions = %q, want %q", got, tc.subs)
 			}
 		})
 	}
