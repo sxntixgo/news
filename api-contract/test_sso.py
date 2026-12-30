@@ -95,7 +95,7 @@ def test_the_redirect_carries_pkce_and_state(client, provider):
     assert location.startswith(provider.web.base + "/idp/authorize?")
     q = {k: v[0] for k, v in parse_qs(urlsplit(location).query).items()}
     assert q["response_type"] == "code" and q["client_id"] == CLIENT_ID and q["redirect_uri"] == REDIRECT
-    assert q["scope"] == "openid profile" and q["code_challenge_method"] == "S256"
+    assert q["scope"] == "openid profile email groups" and q["code_challenge_method"] == "S256"
     assert len(q["state"]) >= 20 and len(q["code_challenge"]) == 43
 
 
