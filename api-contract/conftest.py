@@ -323,7 +323,12 @@ class Client:
     def request(self, method, path, **kw):
         headers = {**self.headers, **kw.pop("headers", {})}
         kw.setdefault("allow_redirects", False)
-        return self.s.request(method, self.base + path, headers=headers, timeout=20, **kw)
+        r = self.s.request(method, self.base + path, headers=headers, timeout=20, **kw)
+        for cookie in self.s.cookies:
+            # The browser's side is https in production (the front door ends TLS); here it is http, over which
+            # requests would keep a Secure cookie to itself.
+            cookie.secure = False
+        return r
 
     def get(self, path, **kw):
         return self.request("GET", path, **kw)
