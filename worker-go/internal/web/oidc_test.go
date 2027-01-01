@@ -162,6 +162,18 @@ func TestSSOStartRedirect(t *testing.T) {
 	if len(q.Get("code_challenge")) != 43 {
 		t.Errorf("code_challenge = %q, want 43 base64url chars", q.Get("code_challenge"))
 	}
+	var flow *http.Cookie
+	for _, ck := range rec.Result().Cookies() {
+		if ck.Name == flowCookie && ck.Value != "" {
+			flow = ck
+		}
+	}
+	if flow == nil {
+		t.Fatal("ssoStart set no flow cookie; the attempt would be lost at the callback")
+	}
+	if !flow.Secure || !flow.HttpOnly || flow.SameSite != http.SameSiteLaxMode {
+		t.Errorf("flow cookie = %+v, want Secure + HttpOnly + SameSite=Lax", flow)
+	}
 }
 
 func TestSSOCallbackStateMismatch(t *testing.T) {
@@ -184,7 +196,8 @@ func TestSSOCallbackStateMismatch(t *testing.T) {
 
 func hasClearedFlowCookie(rec *httptest.ResponseRecorder) bool {
 	for _, ck := range rec.Result().Cookies() {
-		if ck.Name == flowCookie && ck.Value == "" && (ck.MaxAge < 0 || !ck.Expires.IsZero()) {
+		// Secure must match the setting cookie or browsers keep the old one.
+		if ck.Name == flowCookie && ck.Value == "" && ck.Secure && (ck.MaxAge < 0 || !ck.Expires.IsZero()) {
 			return true
 		}
 	}
