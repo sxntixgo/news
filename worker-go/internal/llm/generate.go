@@ -41,13 +41,16 @@ type Client struct {
 	mu           sync.Mutex      // guards the two fields below: one Client is shared across goroutines
 	lastErr      *CallError
 	jsonRejected map[string]bool // targets that 400'd on response_format: never send it to them again
+
+	loadMu         sync.Mutex      // one model check or load at a time; guards contextChecked
+	contextChecked map[string]bool // endpoint and model pairs ensureContext has looked at
 }
 
 // NewClient sets the timeout per call (OLLAMA_TIMEOUT) and default endpoint. The
 // http.Client follows redirects like follow_redirects=True: without it a proxy
 // upgrading HTTP to HTTPS 308s every call in silence.
 func NewClient(timeout time.Duration, baseURL string) *Client {
-	return &Client{http: &http.Client{Timeout: timeout}, baseURL: strings.TrimRight(baseURL, "/"), retry: []time.Duration{time.Second, 3 * time.Second}, jsonRejected: map[string]bool{}} // _RETRY_BACKOFF sans the never-slept 7s
+	return &Client{http: &http.Client{Timeout: timeout}, baseURL: strings.TrimRight(baseURL, "/"), retry: []time.Duration{time.Second, 3 * time.Second}, jsonRejected: map[string]bool{}, contextChecked: map[string]bool{}} // _RETRY_BACKOFF sans the never-slept 7s
 }
 
 func (c *Client) LastError() *CallError { // last_error: why the last call failed; nil once a reply arrived
@@ -92,6 +95,7 @@ func (c *Client) Generate(ctx context.Context, prompt, model string, expectJSON 
 	if expectJSON && c.acceptsJSONMode(target) { // JSON mode; a remembered 400 (LM Studio) never sends it again
 		payload["response_format"] = map[string]string{"type": "json_object"}
 	}
+	c.ensureContext(ctx, target, model)
 	started := time.Now()
 	for attempt := 0; attempt < maxRetries; { // the JSON-mode retry below is free: only network failures count here
 		status, body, err := c.post(ctx, target, payload)

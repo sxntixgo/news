@@ -43,6 +43,8 @@ Go-only on moon since 2026-12-21.
   it; the JSON is then recovered by scanning from the *last* opening brace (reasoning models
   quote the schema first, answer last). Follows redirects — a proxy that upgrades HTTP→HTTPS
   otherwise fails every call with a 308.
+  `modelload.go`: LM Studio auto-loads a model with only 8,192 tokens of context, so the first
+  call of each run loads it with 262,144 (or raises a smaller one); other servers are left alone.
 - **Every LLM job and its model** are registered in `internal/web/llmconfig.go` (the per-action
   settings registry); adding a `Generate()` call means registering an action there, and the
   Settings UI offers it.

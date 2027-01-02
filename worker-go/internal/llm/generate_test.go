@@ -25,11 +25,23 @@ func (r *recorder) sink(rec CallRecord) { r.recs = append(r.recs, rec) }
 func newClient(t *testing.T, h http.HandlerFunc) (*Client, string, *recorder) {
 	t.Helper()
 	rec := &recorder{}
-	srv := httptest.NewServer(h)
+	srv := httptest.NewServer(chatOnly(h))
 	t.Cleanup(srv.Close)
 	c := NewClient(5*time.Second, "http://env-default:9")
 	c.Sink, c.retry = rec.sink, []time.Duration{0, 0}
 	return c, srv.URL, rec
+}
+
+// chatOnly is a server without LM Studio's own API: the context check gets a 404 and h sees
+// only the chat requests.
+func chatOnly(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			http.NotFound(w, r)
+			return
+		}
+		h(w, r)
+	}
 }
 
 // reply writes one chat-completion body; message is choices[0].message.
@@ -163,9 +175,9 @@ func TestGenerateKeepsJSONModeWhenAccepted(t *testing.T) {
 // for B (B pays its own 400), and afterwards neither pays again.
 func TestJSONRejectedIsPerTarget(t *testing.T) {
 	var aPayloads, bPayloads []map[string]any
-	srvA := httptest.NewServer(rejectingServer(&aPayloads))
+	srvA := httptest.NewServer(chatOnly(rejectingServer(&aPayloads)))
 	t.Cleanup(srvA.Close)
-	srvB := httptest.NewServer(rejectingServer(&bPayloads))
+	srvB := httptest.NewServer(chatOnly(rejectingServer(&bPayloads)))
 	t.Cleanup(srvB.Close)
 	c := NewClient(5*time.Second, "http://env-default:9")
 	c.retry = []time.Duration{0, 0}
