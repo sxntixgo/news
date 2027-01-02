@@ -65,6 +65,15 @@ func ssoRedirectURL(getenv func(string) string) string {
 	return ""
 }
 
+// sessionCookieSecure decides the session cookie's Secure flag from the address
+// the app advertises: an https PUBLIC_URL or OIDC_REDIRECT_URI means the reader
+// only ever reaches it over TLS, so the 30-day cookie must never travel plain
+// http. Schemes are case-insensitive (RFC 3986), hence the lowercase compare;
+// nothing set — like http://localhost in dev — keeps the cookie usable over http.
+func sessionCookieSecure(getenv func(string) string) bool {
+	return strings.HasPrefix(strings.ToLower(ssoRedirectURL(getenv)), "https://")
+}
+
 // ssoRoles is the groups → role mapping; a malformed NEWS_SSO_GROUPS refuses every SSO sign-in
 // (and says so in the log) rather than guessing.
 func ssoRoles(log *slog.Logger) rolemap.Map {

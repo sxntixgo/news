@@ -84,21 +84,22 @@ func shortID(id string) string {
 
 // newSessions builds the session manager on news' own database: cookie
 // "session" under path /, HttpOnly, SameSite Strict (news has no CSRF tokens —
-// Strict is its protection, as before; the old cookie never set Secure and
-// neither does this one), 30-day idle / 90-day absolute lifetimes. The store is
-// returned too: change-password needs DeleteUserExcept, which the Manager does
-// not expose.
+// Strict is its protection, as before), Secure when secure says so (the app's
+// advertised address is https; sessionCookieSecure decides), 30-day idle /
+// 90-day absolute lifetimes. The store is returned too: change-password needs
+// DeleteUserExcept, which the Manager does not expose.
 //
 // AllowBearer lets Load resolve a session from an Authorization: Bearer header,
 // which is how phone-app sessions authenticate; it only widens what Load and
 // the middleware accept — auth.go's authenticate() still decides who may use a
 // bearer session (never together with a cookie), and API tokens keep their own
 // "bn_" path there.
-func newSessions(db *sql.DB, sink audit.Sink) (*session.Manager, *sqlstore.Store) {
+func newSessions(db *sql.DB, sink audit.Sink, secure bool) (*session.Manager, *sqlstore.Store) {
 	store := sqlstore.New(db, sqlstore.Postgres, sessionsTable)
 	return session.New(session.Config{
 		Store:       store,
 		CookieName:  sessionCookie,
+		Secure:      secure,
 		SameSite:    http.SameSiteStrictMode,
 		IdleTTL:     30 * 24 * time.Hour,
 		AbsoluteTTL: 90 * 24 * time.Hour,
