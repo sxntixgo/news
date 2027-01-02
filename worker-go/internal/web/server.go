@@ -86,7 +86,7 @@ func New(pool *pgxpool.Pool, secret string, log *slog.Logger) *Server {
 		// still leaves operator-visible events.
 		s.auditStore = sqlaudit.New(db, sqlstore.Postgres, auditTable)
 		s.auditSink = audit.Multi(s.auditStore, audit.NewSlog(log))
-		s.sessions, s.sessStore = newSessions(db, s.auditSink)
+		s.sessions, s.sessStore = newSessions(db, s.auditSink, sessionCookieSecure(s.Getenv))
 		s.ssoMgr, s.ssoUnavailable = newSSOManager(db, secret, s.auditSink, log)
 		s.fbStore = newFeedbackStore(db, secret)
 		s.gate = newSetupGate(pool, s.auditSink, log)

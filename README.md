@@ -83,7 +83,7 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | `OIDC_NAME` | `SSO` | What the sign-in button calls it |
 | `PUBLIC_URL` | — | The app's address; with it, `OIDC_REDIRECT_URI` can be left out (`PUBLIC_URL/login/sso/callback`) |
 
-Additional tuning vars (`SCORING_SNIPPET_CHARS`, `SCORING_BATCH_SIZE`, `LOG_FORMAT`) are documented in `CLAUDE.md`.
+Additional tuning vars (`SCORING_SNIPPET_CHARS`, `SCORING_BATCH_SIZE`, `LOG_FORMAT`) are documented in `CLAUDE.md`. With an https `PUBLIC_URL` or `OIDC_REDIRECT_URI` the session cookie is marked `Secure`, so sign-in then works only over https.
 
 ### Phone sign-in
 

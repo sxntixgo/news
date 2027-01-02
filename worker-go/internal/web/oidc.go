@@ -168,7 +168,7 @@ func (s *Server) ssoStart(c *ctx) {
 		s.ssoFail(c, "Single sign-on is unavailable right now. Sign in with your password.", 502)
 		return
 	}
-	http.SetCookie(c.w, gokitoidc.FlowCookie(flowCookie, sealed, flowPath, false, flowMaxAge))
+	http.SetCookie(c.w, gokitoidc.FlowCookie(flowCookie, sealed, flowPath, true, flowMaxAge))
 	c.redirect(loc)
 }
 
@@ -194,7 +194,7 @@ func (s *Server) ssoCallback(c *ctx) {
 			s.Log.Warn("SSO flow cookie refused", "err", merr)
 		}
 	}
-	http.SetCookie(c.w, gokitoidc.ClearCookie(flowCookie, flowPath, false))
+	http.SetCookie(c.w, gokitoidc.ClearCookie(flowCookie, flowPath, true))
 	args := c.r.URL.Query()
 	if args.Get("error") != "" {
 		s.auditSignInFailed(c, "", "", "sso_refused")
